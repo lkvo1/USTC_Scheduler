@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <instrumentation android:name=".OverlayChecks"
+        android:targetPackage="cn.edu.ustc.scheduler.fixture"
+        android:label="蜗壳合成浮层自检" />
+</manifest>

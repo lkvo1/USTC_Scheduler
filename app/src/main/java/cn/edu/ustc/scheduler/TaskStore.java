@@ -22,7 +22,12 @@ public final class TaskStore extends SQLiteOpenHelper {
     private final Context app;
 
     public TaskStore(Context context) {
-        super(context.getApplicationContext(), "scheduler.db", null, 2);
+        this(context, "scheduler.db");
+    }
+
+    // Package-private so debug checks can exercise upgrades without touching the user's database.
+    TaskStore(Context context, String databaseName) {
+        super(context.getApplicationContext(), databaseName, null, 3);
         app = context.getApplicationContext();
     }
 
@@ -31,17 +36,32 @@ public final class TaskStore extends SQLiteOpenHelper {
                 + "source TEXT NOT NULL, original_text TEXT NOT NULL, notes TEXT NOT NULL, "
                 + "due_at INTEGER NOT NULL, created_at INTEGER NOT NULL, completed_at INTEGER NOT NULL, "
                 + "calendar_event_id INTEGER NOT NULL DEFAULT -1, completed INTEGER NOT NULL DEFAULT 0, "
-                + "priority INTEGER NOT NULL DEFAULT 2, import_key TEXT UNIQUE)");
+                + "priority INTEGER NOT NULL DEFAULT 2, import_key TEXT UNIQUE, "
+                + "notification_import INTEGER NOT NULL DEFAULT 0)");
         db.execSQL("CREATE INDEX tasks_due ON tasks(completed,due_at)");
         createDeletionQueue(db);
+        createIgnoredImports(db);
     }
 
     @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
         if (oldVersion < 2) createDeletionQueue(db);
+        if (oldVersion < 3) {
+            db.execSQL("ALTER TABLE tasks ADD COLUMN notification_import INTEGER NOT NULL DEFAULT 0");
+            createIgnoredImports(db);
+            // Schema 2 did not record the import channel. These were the listener's source labels.
+            db.execSQL("UPDATE tasks SET notification_import=1 WHERE import_key IS NOT NULL AND "
+                    + "(source='QQ' OR source GLOB 'QQ · *' OR source='微信' OR source GLOB '微信 · *' "
+                    + "OR source='调试通知（模拟消息）' OR source GLOB '调试通知（模拟消息） · *')");
+        }
     }
 
     private static void createDeletionQueue(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE IF NOT EXISTS pending_calendar_deletes (event_id INTEGER PRIMARY KEY NOT NULL)");
+    }
+
+    private static void createIgnoredImports(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS ignored_imports "
+                + "(import_key TEXT PRIMARY KEY NOT NULL, deleted_at INTEGER NOT NULL)");
     }
 
     public synchronized List<Task> all() {
@@ -81,6 +101,11 @@ public final class TaskStore extends SQLiteOpenHelper {
     }
 
     public synchronized void delete(String id) {
+        delete(id, true);
+    }
+
+    /** Test/demo cleanup can skip remembering this deletion; existing user decisions are retained. */
+    public synchronized void delete(String id, boolean rememberImported) {
         synchronized (WRITE_LOCK) {
             Task task = get(id);
             if (task == null) return;
@@ -88,6 +113,18 @@ public final class TaskStore extends SQLiteOpenHelper {
             long eventId = task.calendarEventId;
             db.beginTransaction();
             try {
+                if (rememberImported) {
+                    try (Cursor cursor = db.query("tasks", new String[]{"import_key", "notification_import"},
+                            "id=?", new String[]{id}, null, null, null)) {
+                        if (cursor.moveToFirst() && !cursor.isNull(0) && cursor.getInt(1) != 0) {
+                            ContentValues ignored = new ContentValues();
+                            // Read the stored key: a user may have edited every visible task field.
+                            ignored.put("import_key", cursor.getString(0));
+                            ignored.put("deleted_at", System.currentTimeMillis());
+                            db.insertWithOnConflict("ignored_imports", null, ignored, SQLiteDatabase.CONFLICT_IGNORE);
+                        }
+                    }
+                }
                 if (eventId >= 0) {
                     ContentValues values = new ContentValues();
                     values.put("event_id", eventId);
@@ -115,17 +152,31 @@ public final class TaskStore extends SQLiteOpenHelper {
         }
     }
 
-    /** Returns only newly inserted tasks. Repeated notification updates are idempotent. */
+    /** Explicit user import. Returns newly inserted tasks and permits previously deleted text. */
     public synchronized List<Task> importText(String text, String source) {
         return importText(text, source, System.currentTimeMillis());
     }
 
-    /** Relative dates in a bundled notification are based on the message's own timestamp. */
     public synchronized List<Task> importText(String text, String source, long receivedAt) {
-        synchronized (WRITE_LOCK) { return importLocked(text, source, receivedAt); }
+        synchronized (WRITE_LOCK) { return importLocked(text, source, receivedAt, false); }
     }
 
-    private List<Task> importLocked(String text, String source, long receivedAt) {
+    /** Automatic listener import; relative dates use the original message's timestamp. */
+    public synchronized List<Task> importNotification(String text, String source, long receivedAt) {
+        if (!notificationSource(source)) return new ArrayList<>();
+        synchronized (WRITE_LOCK) { return importLocked(text, source, receivedAt, true); }
+    }
+
+    private static boolean notificationSource(String source) {
+        return hasSourceLabel(source, "QQ") || hasSourceLabel(source, "微信")
+                || (BuildConfig.DEBUG && hasSourceLabel(source, "调试通知（模拟消息）"));
+    }
+
+    private static boolean hasSourceLabel(String source, String label) {
+        return label.equals(source) || (source != null && source.startsWith(label + " · "));
+    }
+
+    private List<Task> importLocked(String text, String source, long receivedAt, boolean notification) {
         List<Task> inserted = new ArrayList<>();
         if (text == null || text.trim().isEmpty()) return inserted;
         String boundedText = text.length() > 32000 ? text.substring(0, 32000) : text;
@@ -139,8 +190,16 @@ public final class TaskStore extends SQLiteOpenHelper {
             normalize(task);
             if (task.originalText.isEmpty()) task.originalText = boundedText;
             if (task.source.isEmpty()) task.source = safe(source);
+            String key = fingerprint(task);
+            if (notification) {
+                try (Cursor ignored = db.query("ignored_imports", new String[]{"import_key"},
+                        "import_key=?", new String[]{key}, null, null, null)) {
+                    if (ignored.moveToFirst()) continue;
+                }
+            }
             ContentValues values = values(task);
-            values.put("import_key", fingerprint(task));
+            values.put("import_key", key);
+            values.put("notification_import", notification ? 1 : 0);
             // SQLite's UNIQUE index also protects against two listener callbacks racing.
             long rowId = db.insertWithOnConflict("tasks", null, values, SQLiteDatabase.CONFLICT_IGNORE);
             if (rowId == -1) continue;

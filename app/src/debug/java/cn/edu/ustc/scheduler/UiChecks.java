@@ -4,6 +4,8 @@ import android.accessibilityservice.AccessibilityServiceInfo;
 import android.app.Instrumentation;
 import android.app.UiAutomation;
 import android.content.ContentUris;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.database.Cursor;
@@ -49,6 +51,7 @@ public final class UiChecks {
         final Context context;
         final String manualMarker = "UI测试" + UUID.randomUUID();
         final String shareMarker = "UI测试" + UUID.randomUUID();
+        final String processMarker = "UI测试" + UUID.randomUUID();
         final Set<String> ownedIds = new LinkedHashSet<>();
         final StringBuilder report = new StringBuilder();
         UiAutomation automation;
@@ -79,6 +82,8 @@ public final class UiChecks {
                 flagsChanged = true;
                 manualFormFlow();
                 shareFlow();
+                selectedTextFlow();
+                chatFlow();
             } catch (Exception error) {
                 failure = new Exception("UI 回归失败 [" + step + "]：" + safeReason(error), error);
             } finally {
@@ -204,6 +209,51 @@ public final class UiChecks {
             report.append("PASS: ACTION_SEND → 提取入口 → 真实预览 → 保存任务与系统日历\n");
         }
 
+        void selectedTextFlow() throws Exception {
+            step = "ACTION_PROCESS_TEXT 无日期任务";
+            String selected="请提交"+processMarker+"实验报告";
+            context.startActivity(new Intent(context,MainActivity.class).setAction(Intent.ACTION_PROCESS_TEXT)
+                    .setType("text/plain").putExtra(Intent.EXTRA_PROCESS_TEXT,selected)
+                    .putExtra(Intent.EXTRA_PROCESS_TEXT_READONLY,true)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP));
+            tap(text("提取日程与截止日期"),"选中文字后的提取入口",false);
+            awaitNode(node->node.isEditable()&&selected.equals(chars(node.getText())),"选中文字已传入",false);
+            tap(resource("android:id/button1"),"无日期文本预览",false);
+            awaitNode(node->chars(node.getText()).contains(processMarker)&&chars(node.getText()).contains("待确认截止时间"),"预览明确披露日期待确认",false);
+            tap(resource("android:id/button1"),"保存待确认任务",false);
+            Task saved=awaitTask(processMarker,SHARE_SOURCE,null,false,false);
+            if(saved.dueAt!=0||saved.calendarEventId>=0)throw new UiFailure("无日期任务被错误分配截止时间或日历事件");
+            report.append("PASS: ACTION_PROCESS_TEXT → 日期待确认预览 → 本地保存且不创建日历事件\n");
+        }
+
+        void chatFlow() throws Exception {
+            step="分享文字进行本地沟通分析";
+            String message="组长：明天18点前必须提交实验报告初稿，请确认进度。";
+            context.startActivity(new Intent(context,MainActivity.class).setAction(Intent.ACTION_SEND)
+                    .setType("text/plain").putExtra(Intent.EXTRA_TEXT,message)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP));
+            tap(text("分析这段沟通"),"分享后的沟通入口",false);
+            awaitNode(node->node.isEditable()&&message.equals(chars(node.getText())),"合成沟通文字已填入",false);
+            tap(text("本地分析"),"本地分析按钮",true);
+            String expected=ChatAnalyzer.analyze(message);
+            awaitNode(text(expected),"完整本地分析结果",true);
+            ClipboardManager clipboard=context.getSystemService(ClipboardManager.class);
+            ClipData previous=clipboard.getPrimaryClip();
+            try {
+                tap(text("复制分析内容"),"复制本地分析",true);
+                await("复制内容与已显示结果一致",()->{
+                    ClipData current=clipboard.getPrimaryClip();
+                    return current!=null&&current.getItemCount()==1&&expected.equals(chars(current.getItemAt(0).getText()));
+                });
+            } finally {
+                // Keep any prior clipboard only in memory, never in logs or reports.
+                if(previous!=null)clipboard.setPrimaryClip(previous);
+                else if(android.os.Build.VERSION.SDK_INT>=28)clipboard.clearPrimaryClip();
+            }
+            report.append("PASS: ACTION_SEND → 沟通入口 → 本地分析 → 复制一致；未调用云模型\n");
+            tap(description("今天"),"返回首页",false);
+        }
+
         Task awaitTask(String marker, String source, String expectedTitle, boolean completed, boolean needCalendar) throws Exception {
             final Task[] found = new Task[1];
             await("本轮测试任务持久化", () -> {
@@ -254,7 +304,7 @@ public final class UiChecks {
                 if (current == null) continue; // Already deleted by the tested UI flow.
                 if (!isOwned(current)) throw new UiFailure("本轮任务的 marker 或来源改变，拒绝误删");
                 long eventId = current.calendarEventId;
-                store.delete(id);
+                store.delete(id,false);
                 if (store.get(id) != null) throw new UiFailure("本轮测试任务未清理成功");
                 if (eventId > 0) await("本轮清理对应的系统日历事件", () -> calendarDeleted(eventId));
             }
@@ -262,7 +312,7 @@ public final class UiChecks {
 
         boolean isOwned(Task task) {
             return MANUAL_SOURCE.equals(task.source) && hasMarker(task, manualMarker)
-                    || SHARE_SOURCE.equals(task.source) && hasMarker(task, shareMarker);
+                    || SHARE_SOURCE.equals(task.source) && (hasMarker(task, shareMarker)||hasMarker(task,processMarker));
         }
 
         void setText(NodeMatch match, String value, String label) throws Exception {

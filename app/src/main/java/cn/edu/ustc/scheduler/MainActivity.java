@@ -70,6 +70,8 @@ public class MainActivity extends Activity {
         }
         String taskId=i.getStringExtra("task_id");
         if(taskId!=null){i.removeExtra("task_id");Task task=store.get(taskId);if(task!=null){tab=1;render();detail(task);}}
+        String planKind=i.getStringExtra(ReminderReceiver.EXTRA_PLAN_KIND);
+        if(planKind!=null){i.removeExtra(ReminderReceiver.EXTRA_PLAN_KIND);if("morning".equals(planKind)||"evening".equals(planKind)){tab=0;render();showPlan("evening".equals(planKind));}}
     }
     @Override protected void onResume(){
         super.onResume();
@@ -84,7 +86,17 @@ public class MainActivity extends Activity {
         boolean previouslyGranted=prefs().getBoolean("calendar_access_last_seen",false);
         prefs().edit().putBoolean("calendar_access_last_seen",calendarGranted).apply();
         if(calendarGranted&&!previouslyGranted)worker.execute(()->store.refreshIntegrations());
+        refreshNotificationAccess();
         ticker.removeCallbacks(updateCountdowns);ticker.postDelayed(updateCountdowns,30000);
+    }
+    private void refreshNotificationAccess(){
+        boolean allowed=ReminderReceiver.canNotify(this);
+        boolean previouslyAllowed=prefs().getBoolean(ReminderReceiver.NOTIFICATION_ACCESS_LAST_SEEN,allowed);
+        prefs().edit().putBoolean(ReminderReceiver.NOTIFICATION_ACCESS_LAST_SEEN,allowed).apply();
+        if(allowed&&!previouslyAllowed)worker.execute(()->{
+            long now=System.currentTimeMillis();
+            for(Task task:store.all())if(!task.completed&&task.dueAt>now)ReminderScheduler.schedule(getApplicationContext(),task);
+        });
     }
     @Override protected void onPause(){super.onPause();ticker.removeCallbacks(updateCountdowns);if(registered){unregisterReceiver(changes);registered=false;}}
     @android.annotation.SuppressLint("UnspecifiedRegisterReceiverFlag")
@@ -263,8 +275,8 @@ public class MainActivity extends Activity {
         toggle(model,"聊天界面实时云建议","cloud_live_enabled",false,"开启后，QQ / 微信当前可见消息变化时会自动上传并分析；需要上方服务开关与完整配置。每 30 秒至多一次，可能产生费用。",null);body.addView(model);gap(body,14);
 
         LinearLayout about=card(WHITE);about.addView(label("为校园里忙碌的你而做",16,INK,true));gap(about,8);
-        about.addView(label("蜗壳日程 0.1.0\n任务保存在这台手机，不依赖电脑连接。通知权限不能读取完整聊天历史，未展示的消息也不会自动补齐。",12,MUTED,false));
-        about.addView(link("体验提取示例",v->demo()));about.addView(link("清理演示与测试日程",v->new AlertDialog.Builder(this).setTitle("清理演示数据？").setMessage("只移除内置示例和调试通知产生的日程。").setNegativeButton("取消",null).setPositiveButton("清理",(d,w)->saveWork(()->{for(Task t:store.all())if("演示示例".equals(t.source)||"自动测试".equals(t.source)||t.source.startsWith("调试通知（模拟消息）"))store.delete(t.id);},"演示数据已清理")).show()));body.addView(about);
+        about.addView(label("蜗壳日程 "+BuildConfig.VERSION_NAME+"\n任务保存在这台手机，不依赖电脑连接。通知权限不能读取完整聊天历史，未展示的消息也不会自动补齐。",12,MUTED,false));
+        about.addView(link("体验提取示例",v->demo()));about.addView(link("清理演示与测试日程",v->new AlertDialog.Builder(this).setTitle("清理演示数据？").setMessage("只移除内置示例和调试通知产生的日程。").setNegativeButton("取消",null).setPositiveButton("清理",(d,w)->saveWork(()->{for(Task t:store.all())if("演示示例".equals(t.source)||"自动测试".equals(t.source)||t.source.startsWith("调试通知（模拟消息）"))store.delete(t.id,false);},"演示数据已清理")).show()));body.addView(about);
     }
     private void chooseHour(boolean evening){
         String[] hours=new String[24];for(int h=0;h<24;h++)hours[h]=String.format(Locale.CHINA,"%02d:00",h);
@@ -282,7 +294,7 @@ public class MainActivity extends Activity {
     }
     private boolean notificationAccess(){String enabled=Settings.Secure.getString(getContentResolver(),"enabled_notification_listeners");return enabled!=null&&enabled.contains(getPackageName()+"/");}
     private boolean accessibilityEnabled(){String enabled=Settings.Secure.getString(getContentResolver(),Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);return enabled!=null&&enabled.contains(getPackageName()+"/");}
-    @Override public void onRequestPermissionsResult(int r,String[] p,int[] grants){super.onRequestPermissionsResult(r,p,grants);if(r==11&&CalendarBridge.hasPermission(this))saveWork(()->store.refreshIntegrations(),"日历已授权并同步");else render();}
+    @Override public void onRequestPermissionsResult(int r,String[] p,int[] grants){super.onRequestPermissionsResult(r,p,grants);if(r==12)refreshNotificationAccess();if(r==11&&CalendarBridge.hasPermission(this))saveWork(()->store.refreshIntegrations(),"日历已授权并同步");else render();}
     private void status(LinearLayout parent,String title,boolean ok,String desc,View.OnClickListener click){
         LinearLayout line=row();line.setPadding(0,dp(10),0,dp(10));LinearLayout text=column();text.addView(label(title,14,INK,true));gap(text,3);text.addView(label(desc,11,MUTED,false));line.addView(text,new LinearLayout.LayoutParams(0,-2,1));space(line,7);TextView state=label(ok?"已开启  ›":"去开启  ›",12,ok?GREEN:ORANGE,true);line.addView(state);line.setOnClickListener(click);line.setContentDescription(title+(ok?"已开启":"去开启"));parent.addView(line);
     }

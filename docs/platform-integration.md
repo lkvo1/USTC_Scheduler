@@ -3,6 +3,7 @@
 ## 对主界面的接口
 
 - `TaskStore` 实现约定中的所有接口，另有 `get(id)`、`refreshIntegrations()`、`pendingCalendarDeletionCount()`。用完可 `close()`。授予日历/精确闹钟权限后调用 `refreshIntegrations()`，补写尚未同步的日历、重试待删除的日历事件，并重新安排提醒；它会发送包内 `TASKS_CHANGED` 广播。
+- 通知监听调用 `importNotification(text, source, receivedAt)`；显式粘贴/分享继续调用 `importText`。`delete(id)` 表示用户删除，会记住自动通知任务的原始导入指纹；`delete(id, false)` 用于定向测试/演示清理，只跳过新增忽略记录，不撤销已有的用户忽略决定。
 - `CalendarBridge.hasPermission(context)` 需要同时具备读写日历权限。`Task.calendarEventId >= 0` 代表成功写入过事件；权限被撤销或事件被外部修改后的状态须重新刷新确认。
 - `ReminderScheduler.hasExactAlarmAccess(context)`、`ReminderReceiver.canNotify(context)` 可用于设置页显示状态。没有精确闹钟权限会使用系统允许的非精确提醒，不承诺准点。
 - 设置文件 `settings` 增加计数：`last_notification_at`（long）、`notification_count`（int）、`imported_count`（int）、`last_reminder_at`（long）、`listener_connected`（boolean）。计数不包含正文，不可当作真实 QQ/微信链路已经通过的证明。
@@ -35,6 +36,16 @@ android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED
 5. App 自身提醒提前 15 分钟；导入时已不足 15 分钟则在截止时提醒。过期/无日期/已完成任务不建立新的截止闹钟。每个截止时刻只发一次本应用提醒；同时开启系统日历提醒时，日历应用也可能发出独立提醒。
 6. 清晨/晚间按 `morning_hour`（默认 8）和 `evening_hour`（默认 21）独立调度，每次触发后预约下一天。计划与复盘明确写明“根据本机任务生成 · 本地规则”。重启、升级、系统时钟或时区改变后恢复未来提醒。
 7. 所有通知带来源说明，锁屏公共版本仅显示“打开应用查看任务提醒”。关闭通知权限不会删除本地任务。
+
+## 用户删除后的通知去重
+
+Schema 3 增加 `tasks.notification_import` 与 `ignored_imports(import_key, deleted_at)`。通知入口只接受 QQ、微信及 DEBUG 模拟通知的来源标签，并设置自动导入标记。用户删除自动任务时，在删除任务行的同一事务内保存其原始指纹；忽略表不保存正文。重复通知更新即使包含这条旧消息，也不会重新生成被删任务。编辑任务不会覆盖原始指纹或自动导入标记，因此编辑后删除仍能抑制原消息。同文解析为不同截止时间时指纹不同，允许作为新任务导入。
+
+人工 `importText` 不检查忽略表，也不设置自动导入标记，因此用户可以明确重新导入以前删掉的文字；它仍遵守当前任务行的唯一约束，不会重复插入仍存在的任务。人工重导不会清除之前保存的忽略决定。
+
+从 schema 2 升级时保留全部任务字段、指纹、索引与待删除日历队列；对具有 `import_key` 且来源严格等于 `QQ`、`微信`、`调试通知（模拟消息）`，或以这些标签加 ` · ` 开头的旧任务补上自动导入标记。旧版未保存独立导入渠道，升级只能依据这些旧监听器标签判断；已改成其他来源的旧任务无法可靠追溯，升级前已删除任务的指纹也无法恢复。新版本起人工调用即使使用相同显示来源，也不会被标记为自动导入。
+
+DEBUG 检查入口为 `ImportDeletionChecks.run(Context)`：创建 UUID 命名的独立测试库，用旧版结构验证升级与字段保留，再验证存活去重、删除及重开后抑制、编辑后原指纹、同文新截止、人工重导和定向清理。测试只生成合成任务；正常结束清除其日历/提醒并删除整个隔离库及忽略记录。若外部日历清理失败，检查会失败并保留隔离库的删除队列以便处理，不会静默丢弃。该检查入口需要实际设备运行；本地编译不代表运行已通过。
 
 ## 端到端验收建议
 

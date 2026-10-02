@@ -27,6 +27,9 @@ public final class ReminderScheduler {
         if (task.completed || task.dueAt <= System.currentTimeMillis()) {
             NotificationManager notifications = context.getSystemService(NotificationManager.class);
             if (notifications != null) notifications.cancel("task:" + task.id, 1);
+            // Restoring a completed task should allow its unchanged future deadline to remind again.
+            // Merely becoming overdue must not reset the already-delivered reminder marker.
+            if (task.completed) settings(context).edit().remove("reminded_due_" + task.id).apply();
             return;
         }
         if (settings(context).getLong("reminded_due_" + task.id, 0) == task.dueAt) return;

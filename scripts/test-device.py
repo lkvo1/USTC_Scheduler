@@ -9,7 +9,7 @@ import sys
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('-s', '--serial', default=os.environ.get('ADB_SERIAL'))
-parser.add_argument('--phases', nargs='+', choices=['core', 'alarm', 'daily', 'model', 'ui'],
+parser.add_argument('--phases', nargs='+', choices=['core', 'alarm', 'daily', 'model', 'ui', 'reminder_lifecycle', 'import_deletion'],
                     default=['core', 'alarm', 'daily', 'model', 'ui'])
 parser.add_argument('--report', default='artifacts/device-tests.log')
 args = parser.parse_args()
@@ -22,7 +22,7 @@ for phase in args.phases:
     try:
         run = subprocess.run(adb + ['shell', 'am', 'instrument', '-r', '-w', '-e', 'phase', phase,
                                    'cn.edu.ustc.scheduler/.DeviceChecks'],
-                             text=True, capture_output=True, timeout=240 if phase == 'ui' else 70)
+                             text=True, capture_output=True, timeout=240 if phase in ('ui', 'reminder_lifecycle') else 70)
         output = run.stdout + run.stderr
         parts.append(f'[{phase}]\n{output}')
         report.write_text('\n'.join(parts), encoding='utf-8')

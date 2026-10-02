@@ -19,6 +19,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public final class ReminderReceiver extends BroadcastReceiver {
+    static final String EXTRA_PLAN_KIND = "daily_plan";
+    static final String NOTIFICATION_ACCESS_LAST_SEEN = "notification_access_last_seen";
     private static final String CHANNEL_TASKS = "task_deadlines";
     private static final String CHANNEL_DAILY = "daily_plans";
     private static final String CHANNEL_IMPORTS = "import_results";
@@ -81,7 +83,11 @@ public final class ReminderReceiver extends BroadcastReceiver {
 
     private static boolean post(Context context, String channelId, String tag, int id,
                                 String title, String text, String taskId) {
-        if (!canNotify(context)) return false;
+        if (!canNotify(context)) {
+            // Also remember denial observed while the activity is in the background.
+            ReminderScheduler.settings(context).edit().putBoolean(NOTIFICATION_ACCESS_LAST_SEEN, false).apply();
+            return false;
+        }
         NotificationManager manager = context.getSystemService(NotificationManager.class);
         createChannels(manager);
         NotificationChannel channel = manager.getNotificationChannel(channelId);
@@ -91,6 +97,11 @@ public final class ReminderReceiver extends BroadcastReceiver {
         launch.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         if (taskId != null) launch.putExtra("task_id", taskId).setData(
                 new Uri.Builder().scheme("ustc-scheduler").authority("task").appendPath(taskId).build());
+        else if (CHANNEL_DAILY.equals(channelId)) {
+            String planKind = "daily:evening".equals(tag) ? "evening" : "morning";
+            launch.putExtra(EXTRA_PLAN_KIND, planKind).setData(
+                    new Uri.Builder().scheme("ustc-scheduler").authority("plan").appendPath(planKind).build());
+        }
         PendingIntent open = PendingIntent.getActivity(context, 0, launch,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         String bounded = text.length() > 6000 ? text.substring(0, 6000) : text;

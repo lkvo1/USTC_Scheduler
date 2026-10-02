@@ -55,7 +55,7 @@ public final class MessageListener extends NotificationListenerService {
             int imported = 0;
             try (TaskStore store = new TaskStore(this)) {
                 for (DeliveredText text : texts) {
-                    try { imported += store.importText(text.text, source, text.when).size(); }
+                    try { imported += store.importNotification(text.text, source, text.when).size(); }
                     catch (RuntimeException ignored) { }
                 }
             } catch (RuntimeException ignored) { }
