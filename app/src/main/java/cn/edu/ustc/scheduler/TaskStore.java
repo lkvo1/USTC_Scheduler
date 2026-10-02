@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 /** SQLite is the source of truth; external integrations never prevent a local save. */
 public final class TaskStore extends SQLiteOpenHelper {
@@ -137,7 +138,7 @@ public final class TaskStore extends SQLiteOpenHelper {
             if (eventId >= 0 && task.calendarEventId < 0) {
                 db.delete("pending_calendar_deletes", "event_id=?", new String[]{String.valueOf(eventId)});
             }
-            try { ReminderScheduler.cancel(app, task); } catch (RuntimeException ignored) { }
+            try { ReminderScheduler.cancelCurrent(app, task); } catch (RuntimeException ignored) { }
             changed();
         }
     }
@@ -220,6 +221,38 @@ public final class TaskStore extends SQLiteOpenHelper {
         }
     }
 
+    /** Read and use a task atomically with save/complete/delete, including across store instances. */
+    synchronized void withCurrentTask(String id, Consumer<Task> action) {
+        synchronized (WRITE_LOCK) { action.accept(get(id)); }
+    }
+
+    /** Returns whether the task still exists; a missing/completed task cannot regain an alarm. */
+    public synchronized boolean rescheduleReminder(String id) {
+        if (id == null || id.isEmpty()) return false;
+        synchronized (WRITE_LOCK) {
+            Task current = get(id);
+            if (current == null) {
+                Task deleted = new Task();
+                deleted.id = id;
+                ReminderScheduler.cancelCurrent(app, deleted);
+                return false;
+            }
+            ReminderScheduler.scheduleCurrent(app, current);
+            return true;
+        }
+    }
+
+    /** The initial list supplies IDs only; each task is re-read under the shared write lock. */
+    public void rescheduleReminders() {
+        for (Task task : all()) {
+            try { rescheduleReminder(task.id); } catch (RuntimeException ignored) { }
+        }
+    }
+
+    static void requireWriteLock() {
+        if (!Thread.holdsLock(WRITE_LOCK)) throw new IllegalStateException("Task reminder requires current store state");
+    }
+
     public synchronized int pendingCalendarDeletionCount() {
         try (Cursor cursor = getReadableDatabase().rawQuery("SELECT COUNT(*) FROM pending_calendar_deletes", null)) {
             return cursor.moveToFirst() ? cursor.getInt(0) : 0;
@@ -250,7 +283,7 @@ public final class TaskStore extends SQLiteOpenHelper {
             values.put("calendar_event_id", task.calendarEventId);
             getWritableDatabase().update("tasks", values, "id=?", new String[]{task.id});
         }
-        try { ReminderScheduler.schedule(app, task); } catch (RuntimeException ignored) { }
+        try { ReminderScheduler.scheduleCurrent(app, task); } catch (RuntimeException ignored) { }
     }
 
     private void changed() {

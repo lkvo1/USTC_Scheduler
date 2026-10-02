@@ -17,6 +17,11 @@ final class LiveCloudThrottle {
         return delay;
     }
     void started(long now) { lastStarted = now; hasStarted = true; handled = true; }
-    void handledManually() { handled = true; }
+    void manualStarted(boolean submitsCurrentExcerpt, boolean cancelsCurrentAutoRequest) {
+        if (submitsCurrentExcerpt) handled = true;
+        // A frozen older card must not consume the current excerpt's canceled automatic attempt.
+        // Keep stableSince and lastStarted so resuming still obeys debounce and the 30-second limit.
+        else if (cancelsCurrentAutoRequest) handled = false;
+    }
     void clear() { handled = true; }
 }

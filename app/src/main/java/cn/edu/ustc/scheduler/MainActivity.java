@@ -50,7 +50,7 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         store=new TaskStore(this);
         // Reopening after a user force-stop must recreate alarms from persisted tasks.
-        worker.execute(()->{for(Task task:store.all())ReminderScheduler.schedule(getApplicationContext(),task);});
+        worker.execute(()->store.rescheduleReminders());
         if(state!=null){tab=state.getInt("tab");chatDraft=state.getString("chat","");analysis=state.getString("analysis","");}
         ReminderScheduler.scheduleDaily(this);
         render();
@@ -93,10 +93,7 @@ public class MainActivity extends Activity {
         boolean allowed=ReminderReceiver.canNotify(this);
         boolean previouslyAllowed=prefs().getBoolean(ReminderReceiver.NOTIFICATION_ACCESS_LAST_SEEN,allowed);
         prefs().edit().putBoolean(ReminderReceiver.NOTIFICATION_ACCESS_LAST_SEEN,allowed).apply();
-        if(allowed&&!previouslyAllowed)worker.execute(()->{
-            long now=System.currentTimeMillis();
-            for(Task task:store.all())if(!task.completed&&task.dueAt>now)ReminderScheduler.schedule(getApplicationContext(),task);
-        });
+        if(allowed&&!previouslyAllowed)worker.execute(()->store.rescheduleReminders());
     }
     @Override protected void onPause(){super.onPause();ticker.removeCallbacks(updateCountdowns);if(registered){unregisterReceiver(changes);registered=false;}}
     @android.annotation.SuppressLint("UnspecifiedRegisterReceiverFlag")

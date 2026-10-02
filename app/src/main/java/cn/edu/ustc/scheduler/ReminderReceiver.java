@@ -37,18 +37,7 @@ public final class ReminderReceiver extends BroadcastReceiver {
         WORK.execute(() -> {
             try (TaskStore store = new TaskStore(app)) {
                 if (ReminderScheduler.ACTION_TASK.equals(action)) {
-                    Task task = store.get(intent.getStringExtra("task_id"));
-                    if (task == null || task.completed || task.dueAt <= 0
-                            || intent.getLongExtra("due_at", -1) != task.dueAt) return;
-                    if (ReminderScheduler.settings(app).getLong("reminded_due_" + task.id, 0) == task.dueAt) return;
-                    String time = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
-                            .format(new Date(task.dueAt));
-                    String text = "截止：" + time + "\n来源：" + task.source
-                            + (task.notes.isEmpty() ? "" : "\n" + task.notes);
-                    if (post(app, CHANNEL_TASKS, "task:" + task.id, 1, task.title, text, task.id)) {
-                        ReminderScheduler.settings(app).edit().putLong("reminded_due_" + task.id, task.dueAt)
-                                .putLong("last_reminder_at", System.currentTimeMillis()).apply();
-                    }
+                    deliverTaskReminder(app, store, intent.getStringExtra("task_id"), intent.getLongExtra("due_at", -1));
                 } else {
                     boolean evening = ReminderScheduler.ACTION_EVENING.equals(action);
                     List<Task> tasks = store.all();
@@ -64,6 +53,22 @@ public final class ReminderReceiver extends BroadcastReceiver {
                     try { ReminderScheduler.scheduleDaily(app); } catch (RuntimeException ignored) { }
                 }
                 result.finish();
+            }
+        });
+    }
+
+    /** Uses the same critical section as deletion/completion, so no stale post or marker can follow them. */
+    static void deliverTaskReminder(Context app, TaskStore store, String id, long expectedDue) {
+        store.withCurrentTask(id, task -> {
+            if (task == null || task.completed || task.dueAt <= 0 || expectedDue != task.dueAt) return;
+            if (ReminderScheduler.settings(app).getLong("reminded_due_" + task.id, 0) == task.dueAt) return;
+            String time = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
+                    .format(new Date(task.dueAt));
+            String text = "截止：" + time + "\n来源：" + task.source
+                    + (task.notes.isEmpty() ? "" : "\n" + task.notes);
+            if (post(app, CHANNEL_TASKS, "task:" + task.id, 1, task.title, text, task.id)) {
+                ReminderScheduler.settings(app).edit().putLong("reminded_due_" + task.id, task.dueAt)
+                        .putLong("last_reminder_at", System.currentTimeMillis()).apply();
             }
         });
     }

@@ -24,9 +24,7 @@ public final class BootReceiver extends BroadcastReceiver {
         PendingResult result = goAsync();
         WORK.execute(() -> {
             try (TaskStore store = new TaskStore(app)) {
-                for (Task task : store.all()) {
-                    try { ReminderScheduler.schedule(app, task); } catch (RuntimeException ignored) { }
-                }
+                store.rescheduleReminders();
                 ReminderScheduler.scheduleDaily(app);
             } catch (RuntimeException ignored) {
                 // Keep the receiver finishable even if local storage is temporarily unavailable.

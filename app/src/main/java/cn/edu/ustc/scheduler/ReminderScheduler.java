@@ -19,12 +19,15 @@ public final class ReminderScheduler {
 
     private ReminderScheduler() { }
 
-    public static void schedule(Context context, Task task) {
+    /** Only TaskStore may pass a snapshot while holding its shared write lock. */
+    static void scheduleCurrent(Context context, Task task) {
+        TaskStore.requireWriteLock();
         AlarmManager manager = context.getSystemService(AlarmManager.class);
         if (manager == null) return;
         PendingIntent pending = taskIntent(context, task);
         manager.cancel(pending);
         if (task.completed || task.dueAt <= System.currentTimeMillis()) {
+            pending.cancel();
             NotificationManager notifications = context.getSystemService(NotificationManager.class);
             if (notifications != null) notifications.cancel("task:" + task.id, 1);
             // Restoring a completed task should allow its unchanged future deadline to remind again.
@@ -32,7 +35,10 @@ public final class ReminderScheduler {
             if (task.completed) settings(context).edit().remove("reminded_due_" + task.id).apply();
             return;
         }
-        if (settings(context).getLong("reminded_due_" + task.id, 0) == task.dueAt) return;
+        if (settings(context).getLong("reminded_due_" + task.id, 0) == task.dueAt) {
+            pending.cancel();
+            return;
+        }
         setAlarm(manager, reminderAt(task, System.currentTimeMillis()), pending, true);
     }
 
@@ -42,9 +48,12 @@ public final class ReminderScheduler {
         return early > now ? early : task.dueAt;
     }
 
-    public static void cancel(Context context, Task task) {
+    static void cancelCurrent(Context context, Task task) {
+        TaskStore.requireWriteLock();
         AlarmManager manager = context.getSystemService(AlarmManager.class);
-        if (manager != null) manager.cancel(taskIntent(context, task));
+        PendingIntent pending = taskIntent(context, task);
+        if (manager != null) manager.cancel(pending);
+        pending.cancel();
         NotificationManager notifications = context.getSystemService(NotificationManager.class);
         if (notifications != null) notifications.cancel("task:" + task.id, 1);
         settings(context).edit().remove("reminded_due_" + task.id).apply();

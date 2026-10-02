@@ -19,6 +19,7 @@ public final class CoreTest {
         parserDates();
         parserUncertainty();
         parserNoiseAndLists();
+        parserCompletedBackground();
         plannerOrder();
         plannerSummary();
         timeZoneBehavior();
@@ -107,6 +108,24 @@ public final class CoreTest {
         for (Task task : shared) eq(at(2026, 10, 3, 18, 0), task.dueAt, "shared heading inherited");
         eq(1, RuleParser.extract("明天提交报告\n明天提交报告", "群通知", now).size(), "same extraction deduplicated");
         eq("文本导入", RuleParser.extract("明天提交报告", null, now).get(0).source, "default source");
+    }
+
+    private static void parserCompletedBackground() {
+        due("已完成初稿，请于明天18:00提交终稿", 2026, 10, 3, 18, 0);
+        due("作业已提交，明天18:00参加答辩", 2026, 10, 3, 18, 0);
+        due("已完成初稿，明天18:00截止前提交终稿", 2026, 10, 3, 18, 0);
+        due("已经报名的同学请于明天18:00提交材料", 2026, 10, 3, 18, 0);
+        Task conditional = one("已经报名的同学，请于明天18:00提交材料");
+        eq(at(2026, 10, 3, 18, 0), conditional.dueAt, "conditional audience date");
+        contains(conditional.originalText, "已经报名的同学", "audience condition retained in original");
+        contains(conditional.notes, "适用对象条件", "audience condition requires confirmation");
+        eq("提交材料", conditional.title, "completed audience is not part of the new action title");
+        for (String closed : Arrays.asList("已完成初稿", "作业已提交，截止时间明天18:00",
+                "作业已提交，提交截止时间明天18:00", "已经报名的同学很多",
+                "明天18:00提交作业，已提交", "已完成初稿，请明天18:00提交终稿，终稿也已提交",
+                "已经报名的同学明天不用再提交材料", "作业已提交，明天18:00不用交作业")) {
+            eq(0, RuleParser.extract(closed, "群通知", now).size(), "completed background is not a request: " + closed);
+        }
     }
 
     private static void plannerOrder() {

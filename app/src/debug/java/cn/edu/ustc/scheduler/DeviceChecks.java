@@ -76,6 +76,8 @@ public class DeviceChecks extends Instrumentation {
                 out.append(DailyClockChecks.run(this,store));
             }else if("reminder_lifecycle".equals(phase)){
                 out.append(ReminderLifecycleChecks.run(this));
+            }else if("reminder_snapshot".equals(phase)){
+                out.append(ReminderSnapshotChecks.run(c));
             }else if("import_deletion".equals(phase)){
                 out.append(ImportDeletionChecks.run(c));
             }else if("core".equals(phase)){

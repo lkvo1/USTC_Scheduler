@@ -392,9 +392,10 @@ public final class ChatAssistantService extends AccessibilityService implements 
     private void startCloud() {
         if (!expanded || cardText.isEmpty() || !prefs.getBoolean("cloud_enabled", false)) return;
         cancelCloud();
+        // Capture the current automatic request before cancelLive clears it. An older frozen card
+        // takes priority temporarily; its cancellation must leave the current excerpt eligible.
+        liveThrottle.manualStarted(cardText.equals(currentText), liveFuture != null);
         cancelLive();
-        // A manual request takes priority; do not auto-upload the same current excerpt again.
-        if (cardText.equals(currentText)) liveThrottle.handledManually();
         final long generation = requestGeneration;
         final String submittedText = cardText;
         final String submittedPackage = currentPackage;

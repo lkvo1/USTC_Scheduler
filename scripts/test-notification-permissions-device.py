@@ -32,7 +32,7 @@ SAFE_STEPS = (
     '只通过原主界面 onResume 恢复提醒', '等待恢复后的真实 AlarmManager',
 )
 SAFE_ASSERTIONS = (
-    '本检查只验证 API 30 的 POST_NOTIFICATION appop', '初始通知必须已允许；未开始权限变更',
+    '本检查只验证 API 30 的 POST_NOTIFICATION appop', '本检查只验证 API 30 的通知权限恢复', '初始通知必须已允许；未开始权限变更',
     '短时检查需要精确闹钟权限', '本轮 UUID 尚未使用', '已真正启动主界面',
     '保存任务已生成初始提醒', '本轮初始提醒已移除，不能掩盖恢复重排', '发送前保留原允许状态',
     '失败发送时 canNotify=false', '失败通知不能记为已提醒', '被禁止时没有本轮活动通知',

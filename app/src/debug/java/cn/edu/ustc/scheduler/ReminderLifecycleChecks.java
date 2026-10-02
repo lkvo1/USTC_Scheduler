@@ -113,7 +113,7 @@ public final class ReminderLifecycleChecks {
                     && ReminderScheduler.settings(context).getLong(marker, 0) == task.dueAt);
 
             step = "保持正常已提醒去重";
-            ReminderScheduler.schedule(context, task);
+            store.rescheduleReminder(task.id);
             if (ReminderScheduler.settings(context).getLong(marker, 0) != task.dueAt) {
                 throw new CheckFailure("普通重排错误地清除了已提醒标记");
             }

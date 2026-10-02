@@ -42,6 +42,12 @@ public final class RuleParser {
             "已(?:经)?(?:完成|提交|上交|报名|缴费|结束|取消)|提交成功|报名成功|支付成功|"
                     + "(?:会议|考试|讲座|任务|活动)(?:已经)?取消|(?:不用|无需|不必|不要)(?:再)?(?:交|提交|上交|完成|报名|参加|开会|缴费|签到|打卡|考试)|"
                     + "交完(?:了)?(?:作业|报告)|任务完成");
+    private static final Pattern COMPLETED_AUDIENCE = Pattern.compile(
+            "^已(?:经)?(?:完成|提交|上交|报名|缴费)[^，,。；;\\n]{0,40}?的(?:各位)?(?:同学们?|成员|人员|小组|同事)[，,\\s]*");
+    // A deadline restatement alone must not turn a completed task into a new request.
+    private static final Pattern REQUEST_ACTION = Pattern.compile(
+            "提交|上交|补交|递交|交付|上传|交给|交(?:一下|下|一份)?(?:作业|报告|材料|论文|申请|实验)|"
+                    + "缴费|缴纳|报名|签到|打卡|开会|集合|考试|答辩|上课|开课|参加|预约|完成|填写|填报|汇报|准备|阅读|复习|预习|批改");
     private static final Pattern QUESTION = Pattern.compile(
             "什么时候|何时|是否|是不是|要不要|(?:吗|么|没|没有|了没)[?？!！]*$|(?:交|截止|提交)(?:[?？])$");
     private static final Pattern JUNK = Pattern.compile(
@@ -70,6 +76,10 @@ public final class RuleParser {
                 context = segment;
                 continue;
             }
+            String originalSegment = segment;
+            Matcher audience = COMPLETED_AUDIENCE.matcher(segment);
+            boolean conditionalAudience = audience.find();
+            if (conditionalAudience) segment = segment.substring(audience.end()).trim();
             if (!ACTION.matcher(segment).find() || CLOSED.matcher(segment).find()
                     || QUESTION.matcher(segment).find() || JUNK.matcher(segment).find()) continue;
 
@@ -79,10 +89,14 @@ public final class RuleParser {
             Task task = new Task();
             task.createdAt = now;
             task.source = source == null || source.trim().isEmpty() ? "文本导入" : source.trim();
-            task.originalText = combined;
+            task.originalText = conditionalAudience
+                    ? (hasDate(segment) || context.isEmpty() ? originalSegment : context + " " + originalSegment)
+                    : combined;
             task.title = title(segment);
             task.dueAt = resolution.dueAt;
             task.notes = resolution.notes;
+            if (conditionalAudience) task.notes += (task.notes.isEmpty() ? "" : "；")
+                    + "原通知含适用对象条件，请核对是否需要处理";
             task.priority = LOW_PRIORITY.matcher(segment).find() ? 3 : HIGH_PRIORITY.matcher(segment).find() ? 1 : 2;
             String key = task.title + "\u0000" + task.dueAt;
             if (seen.add(key)) result.add(task);
@@ -95,10 +109,22 @@ public final class RuleParser {
         for (String sentence : text.split("[\\n;；。]+")) {
             String[] clauses = sentence.split("[,，]");
             boolean independent = clauses.length > 1;
+            boolean closedBackground = false;
+            boolean freshRequest = false;
+            boolean closedAfterRequest = false;
+            boolean separableBackground = clauses.length > 1;
             for (String clause : clauses) {
                 if (!ACTION.matcher(clause).find() || !hasDate(clause)) independent = false;
+                if (CLOSED.matcher(clause).find()) {
+                    closedBackground = true;
+                    if (freshRequest) closedAfterRequest = true;
+                }
+                else if (hasDate(clause) && REQUEST_ACTION.matcher(clause.replaceAll(
+                        "(?:报名|提交|上交|缴费)?(?:截止|截至|到期)(?:时间|日期)?", "")).find()) freshRequest = true;
+                else separableBackground = false;
             }
-            if (independent) {
+            if (!closedAfterRequest && !COMPLETED_AUDIENCE.matcher(sentence.trim()).find()
+                    && (independent || (separableBackground && closedBackground && freshRequest))) {
                 for (String clause : clauses) result.add(clause);
             } else result.add(sentence);
         }

@@ -19,7 +19,7 @@ import android.service.notification.StatusBarNotification;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/** One continuous instrumentation session, with host app-op changes between status handshakes. */
+/** One continuous instrumentation session, with host notification-setting changes between status handshakes. */
 final class NotificationPermissionChecks {
     private NotificationPermissionChecks() { }
 
@@ -57,7 +57,7 @@ final class NotificationPermissionChecks {
         }
 
         String execute() throws Exception {
-            check(Build.VERSION.SDK_INT == 30, "本检查只验证 API 30 的 POST_NOTIFICATION appop");
+            check(Build.VERSION.SDK_INT == 30, "本检查只验证 API 30 的通知权限恢复");
             check(ReminderReceiver.canNotify(context), "初始通知必须已允许；未开始权限变更");
             check(ReminderScheduler.hasExactAlarmAccess(context), "短时检查需要精确闹钟权限");
             check(store.get(task.id) == null, "本轮 UUID 尚未使用");
@@ -140,7 +140,7 @@ final class NotificationPermissionChecks {
                         check(task.title.equals(saved.title) && task.source.equals(saved.source), "仅清理本轮合成任务");
                         store.delete(task.id, false);
                     }
-                    // On a host-side failure, allow its finally block time to restore the original app-op.
+                    // On a host-side failure, allow its finally block time to restore the original notification setting.
                     if (!ReminderReceiver.canNotify(context)) signal("abort");
                     await("清理时原通知允许状态恢复", 22000, () -> ReminderReceiver.canNotify(context));
                     for (StatusBarNotification original : previousNotifications) {
@@ -160,7 +160,7 @@ final class NotificationPermissionChecks {
                 }
             }
             if (failure != null) throw new Exception(failure.getMessage());
-            return "PASS: notification_permissions：真实 canNotify=false，失败通知不记已提醒；恢复原 appop 后仅同一 MainActivity.onResume 重排，等待真实 AlarmManager 通知；本轮任务及原通知/设置已清理恢复\n";
+            return "PASS: notification_permissions：真实 canNotify=false，失败通知不记已提醒；恢复原通知设置后仅同一 MainActivity.onResume 重排，等待真实 AlarmManager 通知；本轮任务及原通知/设置已清理恢复\n";
         }
 
         Intent mainIntent() {
