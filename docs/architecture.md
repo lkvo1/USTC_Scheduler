@@ -9,8 +9,8 @@
 * `DailyPlanner.summary(List<Task> tasks,long now,boolean evening)` 返回本地计划/复盘；`DailyPlanner.sorted(List<Task>,long)` 返回未完成任务按紧急程度排序。由核心模块实现。
 * `TaskStore(Context)`：`List<Task> all()`、`Task save(Task)`、`void delete(String id)`、`void setCompleted(String id,boolean)`；数据库 SQLite，保存时同步日历及提醒（有授权时）。`importText(text,source)` 用于明确的人工导入，`importNotification(text,source,receivedAt)` 用于自动通知并遵守已删除任务的原始指纹。`delete(id)` 默认记住自动导入记录；`delete(id,false)` 用于测试/演示清理，不新增忽略记录。schema 3 在无损升级时标识既有通知来源，编辑保留原始导入指纹。发送包内广播 `cn.edu.ustc.scheduler.TASKS_CHANGED`。由平台模块实现。
 * `CalendarBridge.sync(Context,Task)`、`CalendarBridge.delete(Context,Task)`、`CalendarBridge.hasPermission(Context)`；Calendar Provider 有权限时创建本应用本地日历，事件写入该日历。失败不得影响本地任务保存。
-* `ReminderScheduler.schedule(Context,Task)`、`cancel(Context,Task)`、`scheduleDaily(Context)`。静态函数，由平台模块实现。`ReminderReceiver`、`BootReceiver`、`MessageListener` 同属平台模块。
-* `ChatAnalyzer.analyze(String)` 静态返回可读中文分析，清楚写明规则参考，包含可能意图/紧急等级/建议行动/可复制回复，不断言他人真实意图。`ChatAssistantService` 无障碍服务仅白名单微信/QQ，获取可见文本；使用 TYPE_ACCESSIBILITY_OVERLAY 浮动入口，用户点开后展示分析，支持开关 `SettingsStore` 中 `chat_enabled`。由聊天模块实现。
+* 提醒恢复使用 `TaskStore.rescheduleReminder(id)` / `rescheduleReminders()`；旧列表只提供 ID，按“实例锁 → 全局写锁”读取最新任务后排程。底层 `ReminderScheduler.scheduleCurrent` / `cancelCurrent` 仅限持有全局写锁时调用，外部不得提交旧 Task 快照。任务提醒发送的读取、校验、通知与去重标记也经 `withCurrentTask` 使用相同临界区。`scheduleDaily(Context)` 单独串行重排早晚提醒；`ReminderReceiver`、`BootReceiver`、`MessageListener` 同属平台模块。
+* `ChatAnalyzer.analyze(String)` 静态返回可读中文分析，清楚写明规则参考，包含可能意图/紧急等级/建议行动/可复制回复，不断言他人真实意图。`ChatAssistantService` 无障碍服务仅白名单微信/QQ，获取可见文本；使用 TYPE_ACCESSIBILITY_OVERLAY 浮动入口，用户点开后展示分析，支持 SharedPreferences `settings` 中的 `chat_enabled` 开关。由聊天模块实现。
 * 配置统一使用 SharedPreferences `settings`。key：`auto_import` boolean 默认 true；`chat_enabled` 默认 false；`morning_hour` int 默认8；`evening_hour` int 默认21；`model_endpoint`, `model_name`, `model_key` String 默认空；`cloud_enabled` 和 `cloud_live_enabled` boolean 默认false。后者只有用户主动启用、前者开启且服务配置完整时，才允许聊天界面的实时云请求。所有模块可直接 Context.getSharedPreferences("settings",0)。由主代理实现配置UI。
 * `ModelClient.analyze(Context,String)` 可选云分析，后台线程调用，未配置抛明晰异常；不记录正文或密钥，不自动发送聊天，云服务开启前 UI 明示上传内容。由聊天模块实现。
 

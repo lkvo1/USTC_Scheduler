@@ -24,27 +24,36 @@ python3 scripts/test-doze-device.py -s SERIAL --report artifacts/doze-device.log
 
 必须明确设备序列号或 `ADB_SERIAL`，手机已解锁且屏幕开启，应用已有所需日历和通知权限。初始已经强制 idle、屏幕关闭、准备阶段太慢或提醒提前出现时，脚本拒绝将其判为通过；不会尝试关屏或模拟拔电。不要同时操作其他测试。
 
-## 待验证：系统通知禁止后重新允许（首次失败）
+## 已通过：API 30 实际系统通知总开关关闭后恢复
 
-首次实测 [notification-permissions-device.log](../artifacts/notification-permissions-device.log) 未通过：`设备未达到通知检查阶段：restore`。脚本已恢复原 `default` 模式并清理本轮 UUID 任务。该日志保留，不覆盖；未将本项记录为通过。
+**0.1.3 / code 4 已再次通过**：[notification-settings-0.1.3.log](../artifacts/notification-settings-0.1.3.log) 最终 `RESULT: PASS`，[设备端输出](../artifacts/notification-settings-0.1.3-output.log) 为 code -1。同样操作真实 Settings 总开关，没有写 AppOp：关闭后实际 canNotify=false、失败发送不记已提醒，恢复后仅由同一 MainActivity.onResume 重排，再等待真实 AlarmManager 送达。本轮唯一 UUID `711012a0-9294-47a6-ae87-bc0258b99bd5` 已定向清理，原开关、通知和测试设置恢复。
 
-首版脚本未保存设备端失败断言，随后增加了固定白名单诊断，只输出本测试预定义步骤/断言、已知错误类别及数值 `INSTRUMENTATION_CODE`，不复制任意设备输出或通知正文。[诊断复测](../artifacts/notification-permissions-device-diagnostic.log) 确认 `step=deny` 后失败在“等待超时：canNotify 实际变为 false”，code 0；原 `default` 模式和本轮合成任务均已恢复/清理。两份失败日志保留。
+新版 [device-0.1.3.log](../artifacts/device-0.1.3.log) 的 core、reminder_snapshot、reminder_lifecycle 与平台预检也均 PASS/code -1：跨存储实例完成/删除与恢复/派发竞争后无遗留通知、标记或 PendingIntent；旧截止不提醒，新截止由真实闹钟提醒，通知/标记及日历时间为最新值。[收尾服务检查](../artifacts/phone-0.1.3-services.log) 确认原授权保留、无障碍 Bound、通知监听连接、自动导入开启、云双开关关闭。这些测试不包括真实 QQ/微信接入。
 
-已确认单独修改 appop 没有触发本机应用所观察到的通知关闭状态。现有脚本保留为该机制的诊断，不能称为实际 NMS 通知总开关测试，也没有得到本机“关闭通知→重新允许”的通过证据。原诊断运行命令如下；既有失败日志应保留，不覆盖：
+首次通过记录保留：P780 / Android 11 已解锁后，使用 **0.1.2 安装包**完成真实 Android Settings 总开关验证。[notification-permissions-settings-device.log](../artifacts/notification-permissions-settings-device.log) 最终 `RESULT: PASS`，[设备端输出](../artifacts/notification-permissions-settings-device-output.log) 为 `INSTRUMENTATION_CODE: -1`。实际操作的是经截图确认的本应用通知总开关，没有写 AppOp；[开始前截图](../artifacts/notification-settings-run-before.png) 和 [关闭后截图](../artifacts/notification-settings-run-denied.png) 保留为现场证据。
+
+0.1.2 首轮使用唯一合成任务 `b5adf278-ac85-4dc6-90e0-e9dbafd7dacf`，两版实际验证顺序相同：
+
+1. 保持同一个 MainActivity 实例并退到后台，在系统设置中关闭原先开启的通知总开关，设备端确实观察到 `canNotify=false`。
+2. 移除合成任务的初始提醒，触发一次 Receiver 并等待处理结束；确认禁止期间没有本轮活动通知，也没有写入“已提醒”标记。
+3. 将总开关恢复为原先开启状态，回到原 MainActivity；检查实例没有重建，只依赖既有 `onResume` 路径重新安排未来任务，恢复阶段没有直接调用调度器或重新保存任务。
+4. 等待真实 AlarmManager 到期并查询到本 UUID 提醒；定向清理任务，恢复原通知和测试设置，总开关保持原先开启状态。
+
+0.1.2 设备端原编译提示仍写“恢复原 appop”，但操纵方法以宿主记录及截图为准，实际为 Settings 总开关；0.1.3 源码及复跑输出已将提示改为“恢复原通知设置”。本轮证明该 API 30 手机的通知总开关恢复路径，不能外推 Android 13+ 运行时通知权限、不同机型或真实 QQ/微信接入。
+
+第一次手动往返操作超过测试的 20 秒握手窗口，[失败输出](../artifacts/notification-permissions-settings-device-raw.log) 保留，开关已恢复且无本轮残留。之后按已观察的控件位置连续操作并取得上述 PASS。早先读取设置页曾受手机自动安全锁屏阻塞；该阻塞已在本轮解锁后解除，没有修改或绕过安全锁。
+
+### 历史 AppOp 诊断失败
+
+[首次诊断](../artifacts/notification-permissions-device.log) 失败于未达到 `restore` 阶段；随后 [白名单诊断复测](../artifacts/notification-permissions-device-diagnostic.log) 明确定位到 `step=deny` 后“等待超时：canNotify 实际变为 false”，code 0。两次均恢复原 `default` 模式并清理本轮 UUID，日志保留，不覆盖。
+
+`test-notification-permissions-device.py` 仍是 API 30 AppOp 诊断入口。它只修改 `POST_NOTIFICATION` 模式；在本机没有触发 `canNotify=false`，未进入恢复验证，不能将该脚本等同于上述真实 Settings 操作。原诊断运行方式如下，另取报告名避免覆盖旧证据：
 
 ```bash
-python3 scripts/test-notification-permissions-device.py -s SERIAL --report artifacts/notification-permissions-device-diagnostic.log
+python3 scripts/test-notification-permissions-device.py -s SERIAL --report artifacts/notification-permissions-device-diagnostic-new.log
 ```
 
-原诊断流程仅支持 API 30。电脑先读取 `POST_NOTIFICATION` 原模式，初始为禁止或不支持的模式时拒绝修改；设备端还会验证 `canNotify=true`。单次持续 instrumentation 保持同一个 MainActivity，先退到桌面，再由电脑实际将本应用通知 appop 设为 `ignore`。本机运行在随后等待 `canNotify=false` 时失败，没有进入恢复提醒的验证阶段。
-
-尚待实测的后续断言设计为：使用唯一 UUID 任务，移除该任务的初始提醒，发送一次合成 Receiver 调用并等待其处理完成，确认 `canNotify=false`、没有活动通知且没有“已提醒”标记。重新允许通知后，回到同一个主界面，要求没有新建 Activity；只能依赖既有 `onResume` 恢复逻辑重排，随后等待真实 AlarmManager 到期提醒。恢复阶段不主动调用调度器或重新保存任务，避免掩盖恢复问题。这些后续断言不能因脚本存在而记作已执行通过。
-
-原活动通知只保留在设备内存，测试结束后恢复；报告不写通知正文。此流程变更的是应用的 `POST_NOTIFICATION` appop，与通知读取服务的授权和连接不同，也未证明本机 NMS 总开关已关闭。脚本实现及本地测试通过不算本项真机验收通过。
-
-该诊断与 Android 11 的 [NotificationManagerService 源码](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-11.0.0_r1/services/core/java/com/android/server/notification/NotificationManagerService.java#L3098) 一致：`areNotificationsEnabledForPackage()` 查询包的通知 importance，单独修改 `POST_NOTIFICATION` appop 不足以保证 `canNotify=false`。必须以手机上的实际状态断言为准，不能把 appop 命令成功当成应用已经观察到系统通知关闭。本轮不是 AppOp 杀死 instrumentation：诊断有受控超时断言和 code 0，手机事件核验也未观察到 AppOp 直接杀死本应用或本应用崩溃的依据。
-
-后续准备读取本应用系统通知设置页时，手机已经自动锁屏；只读状态为 `deviceidle screen=false`、`keyguard showing=true`、`secure=true`，因此没有取得总开关的真实节点结构。没有绕过或修改安全锁，也不猜 resource-id、坐标或 Binder 编号。真正的系统总开关恢复测试等待用户解锁或另一台可操作的 API 30 测试设备。API 35 模拟器的控件结构、运行时通知权限或测试结果必须单独记录，不能外推到本台 API 30 手机。
+诊断只输出固定步骤/断言、已知错误类别及数值 instrumentation code，不复制任意设备正文。Android 11 的 [NotificationManagerService 源码](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-11.0.0_r1/services/core/java/com/android/server/notification/NotificationManagerService.java#L3098) 中，`areNotificationsEnabledForPackage()` 查询包的通知 importance，单独修改 AppOp 不足以保证总开关实际关闭。失败有受控超时及 code 0，事件核验没有观察到 AppOp 直接杀死本应用或本应用崩溃的依据。该历史诊断失败与后续真实总开关通过分别记录。
 
 ## 已通过：真实 00:00 配置时刻的早晚通知
 
@@ -87,9 +96,9 @@ python3 scripts/test-device.py -s SERIAL --phases daily_clock --report artifacts
 测试影响本应用通知及短时设备 idle 状态。USB 断连、脚本中断或系统服务异常时，先恢复本轮改变的状态，再进行其他测试。
 
 - Doze 脚本保存与日志同名的 `.json` 恢复记录，含本轮 UUID、原 idle/电池/服务授权元数据及恢复标志，文件权限为仅当前用户可读写。若已有 `recovery_required=true`，脚本拒绝覆盖。只在记录确认本轮尝试强制 idle 且尚未解除时执行 `adb -s SERIAL shell dumpsys deviceidle unforce`，再查询 `dumpsys deviceidle get force` 与 `dumpsys deviceidle get deep`，应分别为 `false`、`ACTIVE`。不要解除其他任务原先已存在的强制 idle。
-- 通知权限脚本的 `finally` 尝试恢复原 appop。若报告未恢复，按报告里的**原模式**执行 `adb -s SERIAL shell cmd appops set cn.edu.ustc.scheduler POST_NOTIFICATION 原模式`，再用同一命令的 `get` 查询确认。不能一律写 `allow`，原模式可能是 `default`。
+- 历史 AppOp 诊断脚本的 `finally` 尝试恢复原 appop。若报告未恢复，按报告里的**原模式**执行 `adb -s SERIAL shell cmd appops set cn.edu.ustc.scheduler POST_NOTIFICATION 原模式`，再用同一命令的 `get` 查询确认。不能一律写 `allow`，原模式可能是 `default`。
 - 合成任务清理失败时，只使用本次日志/恢复记录中的 UUID：`adb -s SERIAL shell am instrument -r -w -e phase cleanup -e task_ids 本轮UUID cn.edu.ustc.scheduler/.DeviceChecks`，同时要求 `PASS: cleanup` 和 `INSTRUMENTATION_CODE: -1`。没有得到可验证 UUID 时保留恢复记录，人工核对本轮合成记录，不枚举或批量删除其他任务。
-- 设备端权限检查正常结束会恢复原活动通知和相关测试设置；设备进程异常终止时不能仅凭电脑端 appop 已恢复就声称原通知已完整恢复。保留失败结果，检查本应用状态。
+- 真实 Settings 测试需在本应用设置页核对并恢复原总开关状态，不能用 AppOp 查询代替。设备端检查正常结束会恢复原活动通知和相关测试设置；设备进程异常终止时，不能只凭开关或 AppOp 恢复就声称原通知也已完整恢复。保留失败结果，检查本应用状态。
 - `daily_clock` 的正常退出和异常路径均会恢复原小时设置并重排。若设备进程中断，执行 `python3 scripts/test-device.py -s SERIAL --phases daily_clock_restore --report artifacts/daily-clock-restore.log`，读取持久化恢复记录并恢复原时刻/键是否存在，重新调度后清除记录；要求 `PASS: daily_clock_restore` 与 code -1。接收器工作未结束或写入失败会保留记录供重试。原通知正文只在设备内存中，整个进程异常结束后不能声称原活动通知也已恢复；须另外核对，不将未完成测试记作通过。
 - instrumentation 可能打断通知监听或无障碍连接。测试后按此前授权元数据检查本应用原有服务，只恢复此前已允许的授权/连接，不扩大授权范围。本设备已有“测试后重新连接原已授权通知监听，外部批量通知随后通过”的证据，见 [notification-batch-v3-rebound.log](../artifacts/notification-batch-v3-rebound.log)；这不是无条件后台自动恢复的证明。
 
@@ -97,4 +106,4 @@ python3 scripts/test-device.py -s SERIAL --phases daily_clock --report artifacts
 
 本轮只读预检确认手机存在安全锁，`secure=true`。重启后无法无人完成首次解锁，因此没有执行重启，也没有关闭、更换或绕过安全锁。需要用户能够完成重启后的解锁，才能验证实际重启、解锁、任务保留及后续提醒；当前只保留待验状态。
 
-已有 [强停后重开证据](../artifacts/reopen-device.log)、短时强制 Doze 及无安全锁 API 35 AVD 重启均不能替代这台手机的重启验收。[phone-0.1.2-install.log](../artifacts/phone-0.1.2-install.log) 仅确认新版本安装、原服务重连/无障碍 Bound、08/21 小时及云双开关关闭状态保留；手机安全锁未改、未解锁，也没有重启。真实安全锁浮层清理、自然长期省电、真实 QQ/微信和真实云模型仍未由本页测试验证。
+已有 [强停后重开证据](../artifacts/reopen-device.log)、短时强制 Doze 及无安全锁 API 35 AVD 重启均不能替代这台手机的重启验收。[phone-0.1.2-install.log](../artifacts/phone-0.1.2-install.log) 仅确认新版本安装、原服务重连/无障碍 Bound、08/21 小时及云双开关关闭状态保留；当次手机安全锁未改、未解锁，也没有重启。后续已解锁并通过上述实际通知总开关测试，但仍未执行该手机的重启。真实安全锁浮层清理、自然长期省电、真实 QQ/微信和真实云模型仍未由本页测试验证。

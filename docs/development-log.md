@@ -70,7 +70,7 @@ P780 / Android 11 的 [doze-device.log](../artifacts/doze-device.log) 已通过�
 
 API 30 通知恢复检查保留了 [首次失败](../artifacts/notification-permissions-device.log) 与 [白名单诊断复测](../artifacts/notification-permissions-device-diagnostic.log)。后者明确为 `step=deny` 后“等待超时：canNotify 实际变为 false”、code 0：单独修改 `POST_NOTIFICATION` appop 没有关闭本机应用所观察到的 NMS 总开关状态，未进入恢复提醒断言。原 default 模式及本轮 UUID 已恢复和清理，没有将该机制失败写作系统通知重新授权通过，也未归因为 AppOp 杀进程。诊断只记录固定检查标签、已知异常类别和 instrumentation code，不保存任意设备正文。
 
-准备读取真实系统通知设置总开关时，P780 已自动安全锁屏；只读状态为 `screen=false`、`keyguard showing=true`、`secure=true`。当前等待用户解锁或另 API 30 测试设备，未绕过或修改安全锁，也不猜开关 resource-id、坐标或 Binder 编号。API 35 设置结构或权限行为不能直接外推到该手机。
+准备读取真实系统通知设置总开关时，P780 已自动安全锁屏；只读状态为 `screen=false`、`keyguard showing=true`、`secure=true`。当时等待用户解锁或另 API 30 测试设备，未绕过或修改安全锁，也不猜开关 resource-id、坐标或 Binder 编号。后续解锁并实际验证的结果见下一节。API 35 设置结构或权限行为不能直接外推到该手机。
 
 0.1.2 的 [platform-api35.log](../artifacts/platform-api35.log) 最初记录 notifications/calendar=true、exact_alarms=false、secure_lock=false、user_unlocked=true。之后仅为本轮新 AVD 授予精确闹钟权限，真实重启预检已确认该权限为 true；不能继续把较早的 false 当作重启测试条件，也不宣称新安装默认获得精确闹钟权限。
 
@@ -80,4 +80,18 @@ API 30 通知恢复检查保留了 [首次失败](../artifacts/notification-perm
 
 [phone-0.1.2-install.log](../artifacts/phone-0.1.2-install.log) 确认 USB 手机已成功安装 0.1.2/code 3，原通知监听与无障碍连接已恢复，无障碍 Bound；原 08/21 时刻、云双开关关闭状态已保留。安全锁设置未改变，没有尝试解锁。安装和状态核对不代表全部 0.1.1 业务检查已经在新包重跑。[device-script-tests-background.log](../artifacts/device-script-tests-background.log) 的全部 **87 条 Python 脚本模拟测试通过**，其范围是宿主编排和故障恢复逻辑，不能代替真机执行。
 
-仍待真实 QQ/微信、真实云模型、实际 API 30 系统通知总开关、自然长期 Doze、真实安全锁与更多机型验证。已完成范围和中断恢复见 [后台验证记录](background-validation.md)。
+截至上述阶段，真实 QQ/微信、真实云模型、实际 API 30 系统通知总开关、自然长期 Doze、真实安全锁与更多机型仍待验证；系统通知总开关在下述后续阶段补齐。已完成范围和中断恢复见 [后台验证记录](background-validation.md)。
+
+## 2026-10-03：实际系统通知设置恢复与 0.1.3 修复
+
+当前源码版本已更新为 **0.1.3 / versionCode 4**，数据库保持 schema 3。[build-0.1.3.log](../artifacts/build-0.1.3.log) 中 debug/release、fixture、lint 均 BUILD SUCCESSFUL，lint 为 **0 errors / 18 warnings**。交付包 [USTC-Scheduler-0.1.3-debug.apk](../artifacts/USTC-Scheduler-0.1.3-debug.apk) 的 SHA-256 已核对为 `86e9e91f318cab998d3cf7181648154a61bcc635bec22370f6fd6f099d62d3d9`；[USB 安装](../artifacts/phone-0.1.3-install.log) Success。新版 [device-0.1.3.log](../artifacts/device-0.1.3.log) 的 platform_status、core、reminder_snapshot 和 reminder_lifecycle 已全部 PASS/code -1。0.1.2、0.1.1 和 0.1.0 的产物及原 hash 保留。
+
+本轮修复三个实际问题：“已完成初稿，请明天提交终稿”或“已经报名的同学请…”不再因前置完成背景漏掉新请求，原适用对象条件保留，后置已提交状态仍保守拒绝；开机、重新授权等恢复列表只提供任务 ID，在跨 TaskStore 实例的共享锁中重读当前任务，任务通知读取、校验、发送及写已提醒标记同锁，避免旧快照覆盖改期或在完成/删除后重建提醒；旧卡片的手动云分析暂时取消当前片段自动请求后，当前片段仍可按原有稳定等待和请求间隔恢复。聊天策略区分“手动处理当前片段”与“旧片段中断当前请求”，同片段去重、失败后不反复自动重试仍保持。[core-0.1.3.log](../artifacts/core-0.1.3.log) 的 **193 条核心断言**、[chat-0.1.3.log](../artifacts/chat-0.1.3.log) 的 **23 条节流、14 条规则、11 条地址检查**与 [device-script-tests-0.1.3.log](../artifacts/device-script-tests-0.1.3.log) 的 **87 条 Python 模拟测试**均通过，没有连接真实云服务。新增 `reminder_snapshot` 真机检查证实独立 TaskStore 实例的完成/删除与恢复/派发竞争不留通知、标记或 PendingIntent；旧截止无通知，新截止由真实 AlarmManager 触发，通知标题、已提醒标记和真实 Calendar 时间均为最新值。仅定向清理本轮 UUID，提醒生命周期与 core 同时复跑通过。
+
+手机本轮已解锁，先通过截图核对本应用 Android Settings 的实际通知总开关，再配合持续 instrumentation 操作开关。[notification-permissions-settings-device.log](../artifacts/notification-permissions-settings-device.log) 最终 `RESULT: PASS`，[设备端输出](../artifacts/notification-permissions-settings-device-output.log) 为 code -1；这一测试运行的是 **0.1.2 安装包**，没有写 AppOp。关闭总开关后实际 `canNotify=false`，合成失败发送没有活动通知也没有写“已提醒”标记；恢复原开启状态后，保持同一个 MainActivity，排除 onCreate 重建及直接调用调度器，仅由既有 onResume 重排，再等待真实未来截止时间收到 AlarmManager 通知。唯一合成 UUID `b5adf278-ac85-4dc6-90e0-e9dbafd7dacf` 已定向清理，原通知/测试设置恢复。
+
+[开始前](../artifacts/notification-settings-run-before.png) 与 [禁止时](../artifacts/notification-settings-run-denied.png) 截图保留。已编译设备输出仍含“恢复原 appop”的旧提示，实际操纵方法以宿主日志与截图为准；源码提示已改为中性描述。第一次手动往返超过 20 秒握手窗口的 [失败输出](../artifacts/notification-permissions-settings-device-raw.log) 也保留，开关已恢复且无残留，随后连续执行实际设置操作通过。历史 AppOp 诊断失败不删除，也不改写成该机制通过。
+
+早先安全锁屏造成的设置测试阻塞已解除；没有修改或绕过安全锁，也没有重启 USB 手机。本轮补齐的是 API 30 实际通知总开关恢复，不代表 Android 13+ 运行时权限、真实 QQ/微信、真实云模型、自然长期 Doze 或其他厂商兼容性已验收。
+
+0.1.3 随后在同台手机复跑实际 Settings 总开关：[notification-settings-0.1.3.log](../artifacts/notification-settings-0.1.3.log) 最终 RESULT PASS，[设备端输出](../artifacts/notification-settings-0.1.3-output.log) code -1。关闭后 canNotify=false、失败不记已提醒；恢复原开关后，仅同一 MainActivity.onResume 重排，等待真实 AlarmManager 送达，定向清理本轮 UUID；输出已采用中性“恢复原通知设置”。[安装记录](../artifacts/phone-0.1.3-install.log) 补充实查 versionName 0.1.3/code 4，[收尾服务状态](../artifacts/phone-0.1.3-services.log) 确认原通知监听与无障碍授权保留、无障碍 Bound、NLS connected、自动导入开启、云双开关关闭。真实 QQ/微信及真实云服务仍未计入已通过范围，不在文档保存实际群号、群名或成员信息。

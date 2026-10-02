@@ -2,19 +2,21 @@
 
 面向校园群通知的 Android 日程助手：把可读取的通知文字整理成待办与截止日期，生成每日计划和复盘，并提供本地沟通参考、手动云分析与可选实时云建议。
 
-当前为原生 Java Android 开发版 **`0.1.2` / versionCode `3`**，debug/release、fixture 构建通过，lint 为 **0 errors / 18 warnings**。下述运行证据按 `0.1.2`、`0.1.1` 与历史构建分别记录。最低 Android 8.0（API 26），目标 API 35。安装后可独立在手机运行，不需要一直连接电脑。最低版本声明和编译通过并不证明所有 Android 版本、机型或 QQ/微信版本都已兼容；运行验证记录见 [验收矩阵](docs/acceptance.md)。
+当前源码版本为原生 Java Android 开发版 **`0.1.3` / versionCode `4`**，debug/release、fixture 构建与 lint（**0 errors / 18 warnings**）已通过，APK 校验及 USB 手机安装成功；本轮核心、提醒竞争、提醒生命周期及实际系统通知开关恢复回归均通过。旧版证据保留为基线，下述运行证据分别标明版本。最低 Android 8.0（API 26），目标 API 35。安装后可独立在手机运行，不需要一直连接电脑。最低版本声明和编译通过并不证明所有 Android 版本、机型或 QQ/微信版本都已兼容；运行验证记录见 [验收矩阵](docs/acceptance.md)。
 
 已在 **P780、Android 11 / API 30** 验证合成通知到真实日历、去重、任务与分享 UI、日历撤权恢复、提醒和测试聊天浮层。另已通过短时强制 Doze 中的真实提醒，以及 2026-10-03 **真实 00:00** 配置时刻的两类计划通知。项目专用 **Android 15 / API 35 模拟器** 已通过 core、完整 UI、模型 64 条内存契约与浮层 65 条断言。它们均未使用真实 QQ/微信消息或真实云模型。
 
 API 35 模拟器另已通过 22 条关屏/唤醒断言：关屏实际移除浮层，唤醒后恢复并清理；该设备无安全锁且唤醒时已未锁定，不代表安全锁或解除锁定回调验证。**0.1.2 在该新建模拟器上的真实重启提醒已通过**：测试前已授予精确闹钟权限，重启后未打开 MainActivity、未运行 instrumentation 就收到本 UUID 的真实提醒，随后核对任务/日历并清理。
 
-自然长时间省电、真实 API 30 系统通知总开关恢复仍未验证；AppOp 诊断实际失败，不能代替总开关测试。USB 手机已安装 0.1.2，但已自动安全锁屏，没有重启或尝试解锁；相关真机操作等待用户解锁。完整范围见验收矩阵。
+**P780 / API 30 的真实系统通知总开关恢复已通过**：在已解锁手机的 Android 设置中关闭再恢复本应用总开关，确认禁止期间不记已提醒；恢复后仅由同一个主界面的 `onResume` 重排，收到真实未来到期提醒并清理本轮任务。该路径在 `0.1.2` 首次验证，并由 `0.1.3` [实际设置复跑](artifacts/notification-settings-0.1.3.log) 再次通过；历史 AppOp 诊断失败仍保留，二者不是同一机制。自然长时间省电、有安全锁 USB 手机的重启、真实 QQ/微信及真实云模型仍待验证。
 
 ## 当前功能
 
 `0.1.1` 修复了恢复任务后漏提醒、早晚通知打开错误页面、旧通知重新生成已删除任务的问题。数据库升级保留原任务和日历删除队列；自动通知删除记录持续生效，明确的手动导入仍然可用。新增的权限恢复、批量通知、浮层和界面验证见 [后续真机验证](docs/extended-validation.md)。
 
 `0.1.2` 的生产变更是串行执行早晚提醒重排，避免用户修改提醒小时与接收器同时调度时，旧时刻覆盖新设置。新版本构建、静态检查及 API 35 的两类广播通知生成已通过；常规生成检查不等于所有并发交错均已覆盖，旧版日志也不自动变成新修复的证明。
+
+`0.1.3` 修复三项问题：“已完成初稿，请明天提交终稿”等前置完成背景不再使新任务漏提取，适用对象条件仍保留；恢复提醒时重新读取任务现状，并与修改、完成、删除及通知发送互斥，避免旧快照覆盖新提醒；手动分析已展开的旧片段后，被取消的当前片段实时请求仍能按原节流规则恢复。本地回归已通过 193 条核心断言、23 条节流、14 条聊天规则及 11 条地址检查，未连接真实模型。[0.1.3 设备回归](artifacts/device-0.1.3.log) 还实查跨存储实例的完成/删除/恢复/发送竞争，旧截止不提醒、新截止由真实闹钟提醒，通知和日历均为最新任务状态。
 
 | 模块 | 已实现行为 |
 | --- | --- |
@@ -29,9 +31,11 @@ API 35 模拟器另已通过 22 条关屏/唤醒断言：关屏实际移除浮�
 
 ## 构建与安装
 
-当前开发包：[USTC-Scheduler-0.1.2-debug.apk](artifacts/USTC-Scheduler-0.1.2-debug.apk)；SHA-256：`7d51d8ec1178f4f56c263e8e39a2445c66b770a4e1d71f38b9fbf3ec9f2d32e0`。构建与 lint 记录见 [build-0.1.2.log](artifacts/build-0.1.2.log)。
+当前开发包：[USTC-Scheduler-0.1.3-debug.apk](artifacts/USTC-Scheduler-0.1.3-debug.apk)；SHA-256：`86e9e91f318cab998d3cf7181648154a61bcc635bec22370f6fd6f099d62d3d9`。[构建记录](artifacts/build-0.1.3.log) 中 debug/release、fixture 和 lint 成功，[USB 安装记录](artifacts/phone-0.1.3-install.log) 为 Success，并核对版本 0.1.3/code 4。[设备回归](artifacts/device-0.1.3.log) 四阶段均 code -1；[收尾状态](artifacts/phone-0.1.3-services.log) 确认原授权保留、无障碍 Bound、通知监听已连接、自动导入开启、云双开关关闭。
 
-[USB 手机安装记录](artifacts/phone-0.1.2-install.log) 确认版本 0.1.2/code 3 安装成功，原通知监听与无障碍连接已恢复、无障碍处于 Bound；原早晚 08:00/21:00、云双开关关闭状态已保留。安全锁设置未变，没有尝试解锁。
+保留的上一版开发包：[USTC-Scheduler-0.1.2-debug.apk](artifacts/USTC-Scheduler-0.1.2-debug.apk)；SHA-256：`7d51d8ec1178f4f56c263e8e39a2445c66b770a4e1d71f38b9fbf3ec9f2d32e0`。其构建与 lint 记录见 [build-0.1.2.log](artifacts/build-0.1.2.log)。
+
+[USB 手机安装记录](artifacts/phone-0.1.2-install.log) 确认版本 0.1.2/code 3 安装成功，原通知监听与无障碍连接已恢复、无障碍处于 Bound；原早晚 08:00/21:00、云双开关关闭状态已保留。当次没有解锁或修改安全锁；后续手机已解锁，完成上述真实系统通知设置验证。尚无 USB 手机重启证据。
 
 已保留的 `0.1.1` 历史开发包：[USTC-Scheduler-0.1.1-debug.apk](artifacts/USTC-Scheduler-0.1.1-debug.apk)，SHA-256：`382aa19480c8c5c2718223f9791953ebe0847bbc6837bb9b596bf13209d82720`。该值仅属于这个旧版交付文件，不用于后来加入调试检查的构建或 `0.1.2`。开发包使用调试签名，正式发布仍需发布签名配置。
 
@@ -96,7 +100,7 @@ bash scripts/test-chat.sh
 
 `test-chat.sh` 按 `local.properties`、SDK 环境变量或本项目 `.tools/android-sdk` 查找 API 35 的 `android.jar`；也可显式设置 `ANDROID_JAR`。它运行聊天规则、地址校验和实时请求节流策略，不证明云端服务可用。
 
-设备编排脚本的 [87 条本地模拟测试](artifacts/device-script-tests-background.log) 已通过，覆盖脚本检查与恢复分支；这些测试本身不替代真实设备执行。
+本轮 [193 条核心断言](artifacts/core-0.1.3.log)、[聊天 14/11/23 条检查](artifacts/chat-0.1.3.log) 和设备编排脚本的 [87 条本地模拟测试](artifacts/device-script-tests-0.1.3.log) 均通过；它们不替代真实设备或模型服务执行。
 
 `fixture` 是独立的**测试通知/聊天页面应用**，包名 `cn.edu.ustc.scheduler.fixture`。主应用仅在 DEBUG 构建接受它，来源显示为模拟消息；测试界面不冒充真实 QQ/微信。
 
@@ -138,7 +142,7 @@ python3 scripts/test-device.py -s SERIAL --phases daily_clock --report artifacts
 python3 scripts/test-device.py -s SERIAL --phases daily_clock_restore --report artifacts/daily-clock-restore.log
 ```
 
-`daily_clock` 只在下个真实整点前 15 秒至 15 分钟运行，本轮两类计划均临时设为 00:00 后通过；默认 08:00 / 21:00 尚未分别等待实测。Doze 检查保持屏幕开启、强制 deep IDLE 后核对本 UUID 真实提醒，再解除强制状态。两者不证明自然长时间省电或重启。API 30 的 AppOp 诊断没有让 `canNotify` 变为 false，已保留失败日志；它不等于系统设置总开关验证。手机的安全锁未修改或绕过。
+`daily_clock` 只在下个真实整点前 15 秒至 15 分钟运行，本轮两类计划均临时设为 00:00 后通过；默认 08:00 / 21:00 尚未分别等待实测。Doze 检查保持屏幕开启、强制 deep IDLE 后核对本 UUID 真实提醒，再解除强制状态。两者不证明自然长时间省电或重启。API 30 的 AppOp 诊断没有让 `canNotify` 变为 false，失败日志保留；后续基于已观察到的 Android Settings 总开关另行验证并通过，详见 [后台验证记录](docs/background-validation.md)。手机安全锁未修改或绕过。
 
 另有独立 [真实重启日志](artifacts/reboot-emulator.log)：仅限本轮无安全锁且已授予精确闹钟权限的 API 35 新建模拟器，实际 boot_id 变化、原用户解锁，在手动启动应用或任何重启后 instrumentation 之前收到提醒，之后才核对持久数据并清理。USB 安全锁手机没有执行该测试，不能据此宣称所有真机重启恢复通过。
 
