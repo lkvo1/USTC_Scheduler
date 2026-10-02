@@ -13,3 +13,4 @@ artifacts/*.mp4
 artifacts/*.apk
 artifacts/*.xml
 artifacts/*.log
+artifacts/*.json

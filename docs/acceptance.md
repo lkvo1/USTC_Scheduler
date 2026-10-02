@@ -1,10 +1,10 @@
 # 蜗壳日程验收矩阵
 
-记录基准：2026-10-02，依据当前源代码和下方明确列出的测试输出。本文区分“已有实现”“本地自动测试通过”“真机实测通过”；未记录运行证据的项目一律保留待验证，不因编译成功而提升状态。
+记录基准：2026-10-03，依据当前源代码和下方明确列出的测试输出。本文区分“已有实现”“本地自动测试通过”“真机/模拟器实测通过”；未记录运行证据的项目一律保留待验证，不因编译成功而提升状态。
 
 已在 **P780、Android 11 / API 30** 安装并运行主应用，系统构建为 `RKQ1.210715.001 release-keys`。设备包元数据显示 QQ `9.3.60`、微信 `8.0.79` 已安装；没有核验其登录状态或真实新消息。日志与截图已逐项核对，见下方记录。最低 API 26 / 目标 API 35 是构建配置，不代表跨版本、跨厂商兼容性已经证明。
 
-当前构建为 **0.1.1 / versionCode 2**，数据库 schema 3。本轮新增证据与 [后续真机验证](extended-validation.md) 一致；0.1.0 日志保留为基线，不将其表述为所有当前源码的重新验收。schema 3 的隔离迁移、导入删除抑制与新版外部批量通知回归均已取得下列实测证据。
+当前版本为 **0.1.2 / versionCode 3**，数据库仍为 schema 3，debug/release、fixture 构建及 lint 已通过。唯一新增生产修复是将 `ReminderScheduler.scheduleDaily` 改为 `static synchronized`，串行处理设置与接收器的早晚提醒重排，避免旧时刻覆盖新设置。大部分运行证据来自 **0.1.1 验收构建**，0.1.2 的新增结果在对应行单独标明；两版及 0.1.0 日志、原 APK hash 均保留，不自动扩大到未复跑场景。详细条件见 [后续真机验证](extended-validation.md) 和 [后台验证记录](background-validation.md)。
 
 ## 当前可核查的本地测试
 
@@ -14,9 +14,11 @@
 | `bash scripts/test-chat.sh` | `ChatAnalyzer: 14 checks passed` | 空输入、催办与否定词、可能意图、敏感线索及回复措辞 | 真实聊天页面节点、浮层可用性、模型质量 |
 | 同上 | `ModelClient endpoint: 11 checks passed (no network)` | HTTPS 地址规范化和拒绝异常地址 | DNS/TLS、鉴权、配额、真实服务响应或取消请求 |
 | 同上，加入实时策略后的复跑 | `LiveCloudThrottle: 13 checks passed`，聊天规则与地址测试亦通过 | 稳定 3 秒、自动请求至少相隔 30 秒、当前片段去重、清理及手动优先的纯 Java 策略 | 真实无障碍事件、自动上传、TLS/模型服务与端到端取消 |
+| 设备脚本本地模拟测试 | [device-script-tests-background.log](../artifacts/device-script-tests-background.log)：87 tests，OK | 设备编排、检查条件与恢复分支的宿主逻辑 | 不代替设备上的权限、关屏、Doze 或重启执行 |
 | 平台模块 `javac` 静态编译 | 通过，平台与核心类使用 API 35 的 `android.jar` 编译 | 对应源码可编译、引用的 API 在编译 SDK 中存在 | 真机执行、API 26–34 运行兼容性及行为正确性 |
-| 0.1.1 构建 | [build-0.1.1.log](../artifacts/build-0.1.1.log) 中 `BUILD SUCCESSFUL`；主应用 debug/release 与 fixture debug 构建通过 | 当前源码可打包；release 构建不等于发布签名与上架验收 | 任何业务端到端结果 |
-| 0.1.1 `:app:lintDebug` 报告 | 本轮[报告](../app/build/reports/lint-results-debug.txt)：`0 errors, 17 warnings` | 无错误；警告为调试测试同步写 preferences 与中文字符串 | 不能称零警告；之后修改需要重跑，不证明实际通知与后台行为 |
+| 0.1.2 构建/静态检查 | [build-0.1.2.log](../artifacts/build-0.1.2.log) debug/release、fixture、lint 均成功；lint **0 errors / 18 warnings** | 当前源码可构建；警告含新增调试恢复记录的同步 preferences 写入 | 不能称零警告，不能由编译或 0.1.1 日志代替新修复完整运行验收 |
+| 0.1.1 构建基线 | [build-0.1.1.log](../artifacts/build-0.1.1.log) 中 `BUILD SUCCESSFUL`；主应用 debug/release 与 fixture debug 构建通过 | 该次源码可打包；release 构建不等于发布签名与上架验收 | 任何业务端到端结果或 0.1.2 构建状态 |
+| 0.1.1 `:app:lintDebug` 基线 | 当次报告：`0 errors, 17 warnings`；[报告路径](../app/build/reports/lint-results-debug.txt) 会随后续构建更新 | 当次无错误；警告为调试测试同步写 preferences 与中文字符串 | 不能称零警告；不将旧计数套用于后续构建 |
 | 0.1.0 构建基线 | [build-final.log](../artifacts/build-final.log) 中 `BUILD SUCCESSFUL` | 保留首版打包记录 | 不替代 0.1.1 构建与行为验证 |
 
 上述纯 Java 测试已经在本机执行；聊天脚本增加实时调度策略后已复跑，三个测试进程均成功退出，编译仍有现有 `ModelClient` 使用弃用 API 的提示。源码变更后应复跑相关测试，保留实际输出。
@@ -35,9 +37,30 @@
 | [device-import-deletion.log](../artifacts/device-import-deletion.log) · `import_deletion` / `core` | 两阶段 PASS，code -1 | 隔离数据库 schema 2→3 无损迁移、严格来源标记、删除后持久抑制、编辑保留原导入指纹、同文新截止可导入、人工重新导入和定向清理；当前版本的入库/日历/提醒行与删除核心检查复跑通过 |
 | [notification-batch-v3-rebound.log](../artifacts/notification-batch-v3-rebound.log) | 0.1.1 / schema 3 复跑全部 PASS，共 4 项任务 | 重新连接本应用已授权的通知监听后，Inbox/MessagingStyle 四任务、各消息截止时间、重复更新、真实日历核验及清理均再次通过 |
 
-提醒生命周期检查明确输出 `NOT TESTED`：系统通知从禁止到重新授权后的恢复路径尚未真机验证。早晚检查执行了实际通知的打开动作，但没有等待实际早/晚配置时间。以上通知、聊天和模型场景均不能替代真实 QQ/微信或真实云服务验证。
+该提醒生命周期检查明确输出 `NOT TESTED`：系统通知从禁止到重新授权后的恢复路径尚未真机验证。它检查通知打开动作，没有等待实际配置时刻；后续真实 00:00 的送达证据单独列于下表。以上通知、聊天和模型场景均不能替代真实 QQ/微信或真实云服务验证。
 
 新版外部批量检查的首次运行保留在 [notification-batch-v3.log](../artifacts/notification-batch-v3.log)：等待 Inbox 两项任务超时。排查时 fixture 通知实际存在，但 instrumentation 后本应用通知监听回调停滞；仅重新连接原已授权的本应用监听服务后，复跑通过。此处记录的是测试过程后的服务重连条件，未归因为生产导入逻辑错误，也不证明所有后台状态都能自动恢复。该重连与“重新允许应用发布通知”是不同权限和路径，后者仍未实测。
+
+### 2026-10-03：后台与 Android 15 补充验证
+
+下表多数来自 0.1.1 验收构建；0.1.2 的平台状态与常规广播通知生成单独标明。真实手机与项目专用模拟器的结论分别记录，详细条件见 [后台验证记录](background-validation.md)。
+
+| 证据 | 实际结果 | 证明范围 |
+| --- | --- | --- |
+| [doze-device.log](../artifacts/doze-device.log) | P780 / API 30 PASS | 屏幕保持开启，实际确认强制 deep IDLE 前尚无本 UUID 通知，在该状态内出现真实提醒；随后 unforce 恢复 ACTIVE 并定向清理。不证明自然长时间省电。 |
+| [daily-clock-device.log](../artifacts/daily-clock-device.log) | P780 / API 30 PASS，code -1 | 真实 2026-10-03 00:00，临时将两类计划设置为该时刻；未修改系统时钟、未直接广播。实际收到两类通知，标题、时间及本机计划内容一致，恢复原默认 08:00／21:00。 |
+| [device-api35.log](../artifacts/device-api35.log) | 项目专用 API 35 模拟器 core / ui / model 均 PASS，model 64 assertions | Android 15 上日历存储、完整任务与分享 UI、本地沟通和模型内存契约。未使用真实客户端或联网模型；不外推真机厂商省电行为。 |
+| [overlay-api35.log](../artifacts/overlay-api35.log) | API 35 模拟器 fixture-target PASS：65 assertions，code -1 | 合成浮层入口/展开、草稿及 password 排除、片段固定、复制、收起重开、拖动与离页清理；不代表真实客户端或锁屏场景。 |
+| [screen-api35.log](../artifacts/screen-api35.log) | API 35 模拟器 PASS：22 assertions，code -1 | 无安全锁设备实际关屏，WindowManager 中浮层移除；唤醒时已未锁定，浮层恢复并清理。没有调用 `requestDismissKeyguard`，不能声称解除锁定回调、安全锁或重启已验证。 |
+| [platform-api35.log](../artifacts/platform-api35.log) | 0.1.2 / code 3 平台预检 PASS | 采集时 notifications/calendar=true、exact_alarms=false、secure_lock=false、user_unlocked=true。是该次状态快照，不证明精确提醒送达。 |
+| [device-api35-daily.log](../artifacts/device-api35-daily.log) | 0.1.2 / code 3 `daily` PASS，code -1 | 同步修复后的两类广播通知常规生成；没有等待真实配置整点，不覆盖全部并发交错。 |
+| [reboot-emulator.log](../artifacts/reboot-emulator.log) | 0.1.2 / API 35 新建模拟器真实重启 PASS | 测试前已授予精确闹钟权限且无安全锁；boot_id 变化、boot_completed=1、RUNNING_UNLOCKED；未启动 MainActivity 或任何重启后 instrumentation 就出现本 UUID 真实提醒，随后核对持久任务与日历并清理。恢复记录 status=passed、recovery_required=false。 |
+| [phone-0.1.2-install.log](../artifacts/phone-0.1.2-install.log) | USB P780 安装 0.1.2 / code 3 成功 | 原两类服务重连、无障碍 Bound，原小时 08:00/21:00 恢复、云双开关仍关闭；安全锁未修改、未尝试解锁。不表示全部旧版测试已在新包重跑。 |
+| [notification-permissions-device-diagnostic.log](../artifacts/notification-permissions-device-diagnostic.log) | FAIL，code 0；状态已恢复、测试 UUID 已清理 | 已定位 AppOp 方案未让 API 30 的 canNotify 变为 false，未进入恢复验证；不能将其写成系统通知总开关重新授权通过。手机后来安全锁屏，真正的 Settings 总开关验证仍待完成。 |
+
+模拟器重启检查已完整通过，范围仅为本轮新建 AVD；`platform-api35.log` 的 exact_alarms=false 是更早的状态快照，重启测试前已授予并实查精确闹钟权限为 true。P780 已自动安全锁屏，`screen=false`、`keyguard showing=true`、`secure=true`，没有执行真机重启，等待用户解锁后才可继续实际系统设置检查；没有修改或绕过安全锁。
+
+收尾已恢复新 AVD 的精确闹钟原 default 模式，[platform-api35-restored.log](../artifacts/platform-api35-restored.log) 实查 exact_alarms=false；模拟器已正常关闭，AVD 文件保留。权限恢复后的快照不能反向解释为测试运行时未授予权限。
 
 ### 0.1.0 已有运行基线
 
@@ -55,7 +78,7 @@
 | [最终 fixture 入口](../artifacts/phone-final-badge.png)、[返回首页](../artifacts/phone-final-main.png) | 已检视，离页清理通过 | 从 fixture 进入主应用并等待 2 秒，浮层消失；首页为 0 项待办。锁屏清理未测试 |
 | [reopen-device.log](../artifacts/reopen-device.log) | PASS | 创建合成任务 → 强停 → 重新打开 MainActivity → 发现本包、本次任务 UUID 的活动提醒 → 仅清理本次任务；不证明强停期间、手机重启或 Doze 提醒 |
 
-上述基线完成了浮层拖动、fixture 离页清理、UI 任务、分享、实时云模式契约及强停后重开提醒的对应检查。此设备强停会将系统无障碍服务设置置空并禁用，因此聊天无障碍并未自动恢复；测试后需检查授权和连接并恢复此前设置。手机重启、锁屏浮层清理、真实早晚时间及长时省电仍未验证，真实云服务和真实聊天页面自动请求亦未验证。相同场景已有本轮扩展日志时，以本轮证据为准；没有重跑的基线不扩大证明范围。
+上述基线完成了浮层拖动、fixture 离页清理、UI 任务、分享、实时云模式契约及强停后重开提醒的对应检查。此设备强停会将系统无障碍服务设置置空并禁用，因此聊天无障碍并未自动恢复；测试后需检查授权和连接并恢复此前设置。后续只新增了短时强制 Doze 与真实 00:00 配置时刻的送达证据；手机重启、锁屏浮层清理、默认早晚时刻和自然长期省电仍未因此验证，真实云服务和真实聊天页面自动请求亦未验证。相同场景已有本轮扩展日志时，以本轮证据为准；没有重跑的基线不扩大证明范围。
 
 本轮测试结束后已重新启用此前授权的无障碍服务，确认 Bound services 包含本服务、Crashed services 为空，[恢复后的 fixture 入口](../artifacts/phone-post-reopen-badge.png) 再次显示。未发现本应用 AndroidRuntime 崩溃记录。这是测试后的主动恢复，不是强停后辅助服务自动恢复的证据。
 
@@ -73,21 +96,21 @@
 | A08 | 不保存无关通知、可关闭自动提取 | 闲聊反例处理增加且无新增任务通过；包名白名单/开关待动态验证 | 无关应用不增任务；关闭开关后不增任务；正文和密钥不出现在应用日志 |
 | A09 | 写入系统日历并设置提醒 | `core` 基线及本轮 schema 3 复跑实查独立日历归属、标题、dtstart 和提前 15 分钟提醒；恢复日历权限后补同步通过 | 更换日历应用/机型后的可见性 |
 | A10 | 修改、完成、删除与日历同步 | 基线同事件改期、完成/恢复 Reminder 行和删除通过；本轮 UI 改标题与删除复跑通过；实际撤权删除后恢复权限，遗留事件和补偿队列清理通过 | 其余日历厂商与长期重试场景 |
-| A11 | 截止倒计时与 App 闹钟提醒 | `alarm` 基线真实到期通过；本轮已提醒→完成取消/清标记→同截止恢复→真实闹钟再提醒通过，普通已提醒去重保持 | 倒计时边界、任务通知点击定位、改期/删除后旧闹钟；系统通知重新允许后的重排未实测 |
-| A12 | 早间清单与紧急程度排序 | 核心规则及通知生成通过；本轮早间通知实际 PendingIntent 从设置页打开正确计划通过 | 真实配置时间收到通知，并检查与当天任务一致 |
-| A13 | 晚间完成复盘与明日计划 | 核心复盘边界及通知生成通过；本轮晚间通知实际 PendingIntent 打开正确复盘通过，早晚打开目标互不覆盖 | 当天完成/前一天完成/未完成/明日截止 UI 展示；真实晚间时间触发通知 |
-| A14 | 调整早晚时间和权限状态 | 实际日历撤权后本地删除/保存与恢复同步通过；系统通知重新允许的恢复逻辑已修复，尚未真机验证 | 改早晚时间后旧闹钟取消/新闹钟存在；系统通知重新授权与状态变化 |
-| A15 | 手机重启、升级、改时区后的提醒恢复 | `BootReceiver` 及 Manifest 已实现；待验证 | 保存未来任务、实际重启解锁后核对闹钟并等待通知；升级、改时区分别核查，不以手动广播代替完整重启 |
+| A11 | 截止倒计时与 App 闹钟提醒 | 普通真实到期、完成/恢复再提醒及普通去重保持通过；P780 短时强制 deep IDLE 中的本 UUID 真实提醒通过 | 倒计时边界、任务通知点击定位、改期/删除后旧闹钟；自然长时 Doze；真实系统通知重新允许后的重排未实测 |
+| A12 | 早间清单与紧急程度排序 | 核心规则、实际 PendingIntent 打开正确计划通过；P780 将早间配置为真实 00:00 后收到通知，时间与本机计划正文一致 | 默认 08:00 的独立等待与自然长期后台 |
+| A13 | 晚间完成复盘与明日计划 | 核心规则、实际 PendingIntent 打开正确复盘通过；P780 将晚间配置为真实 00:00 后收到通知，时间与本机复盘正文一致 | 默认 21:00 的独立等待及更多完成日期 UI 边界 |
+| A14 | 调整早晚时间和权限状态 | 日历撤权/恢复、真实 00:00 后恢复原小时通过；0.1.2 同步修复已构建，常规广播生成通过；API 30 AppOp 诊断失败 | 更多并发交错边界；真实系统通知总开关关闭/恢复待手机解锁或另 API 30 设备，不能以 AppOp 失败代替 |
+| A15 | 手机重启、升级、改时区后的提醒恢复 | 0.1.2 / API 35 新建模拟器真实重启后，未手动启动应用就收到本 UUID 通知，任务/日历持久性及清理通过；P780 有安全锁，未重启 | 有安全锁真机及更多厂商；升级、改时区分别核查。AVD 测试前已授予精确闹钟权限，不外推默认授权状态 |
 | A16 | 系统分享/选中文字进入任务或分析 | 本轮 ACTION_SEND 提取/保存、分享进沟通/本地分析/复制、ACTION_PROCESS_TEXT 无日期预览与本地保存均通过 | 不同来源应用实际分享或选中文字菜单的可用性 |
 | A17 | 应用内沟通参考，不断言真实意图 | 14 条规则断言通过；本轮主应用分享进沟通、本地分析及复制一致通过；fixture 卡片复制一致通过 | 真实用户文字质量与意图判断不能由合成样例保证 |
-| A18 | QQ/微信当前聊天页面浮层 | **fixture-target 65 条断言通过；真实客户端待验证**，覆盖入口/展开/收起、草稿与非 editable password 节点排除、复制和拖动 | 两种真实客户端的页面节点与输入控件结构 |
-| A19 | 浮层生命周期及分析内容一致 | fixture 消息变化时已展开片段保持、收起重开新片段、复制一致、拖动及离页清理通过；强停会关闭本机无障碍授权 | 锁屏、真实客户端离页、云结果与卡片身份一致、长期后台；强停后重新授权/连接 |
+| A18 | QQ/微信当前聊天页面浮层 | **API 30 真机及 API 35 模拟器各有 fixture-target 65 条断言通过；真实客户端待验证**，覆盖入口/展开/收起、草稿/password 排除、复制和拖动 | 两种真实客户端的页面节点与输入控件结构 |
+| A19 | 浮层生命周期及分析内容一致 | API 30/35 fixture 片段固定、重开新片段、复制、拖动及离页清理通过；API 35 无安全锁关屏/唤醒 22 条通过 | 真实安全锁及 requestDismissKeyguard 回调分支、真实客户端、云结果身份一致、长期后台；强停后重新授权/连接 |
 | A20 | 可选真实云模型分析 | 手动与可选实时模式已实现；地址测试通过；**真实服务待验证** | 用户自行配置有效服务/模型/密钥后成功返回；无正文/密钥日志；服务拒绝或断网可明确提示 |
-| A21 | 云请求协议、错误、限额与取消 | P780 最终 `model` 内存 HTTPS 契约通过，含实时双开关与配置门槛 | 真实 TLS、鉴权、网络取消仍需另验，不能称已连通真实模型 |
+| A21 | 云请求协议、错误、限额与取消 | API 30 真机及 API 35 模拟器 `model` 各 64 条内存 HTTPS 契约通过，含实时双开关与配置门槛 | 真实 TLS、鉴权、网络取消仍需另验，不能称已连通真实模型 |
 | A22 | 隐私范围与本地优先 | 模型契约开关/配置门槛/脱敏/取消、闲聊通知不保存通过；本轮 fixture 草稿/password 排除、本地分析与复制通过 | 真实页面默认/手动模式无自动请求；实时上传范围与关闭取消；无关包名与后台生命周期 |
-| A23 | Android 版本与长期后台兼容 | P780 Android 11 / API 30 的上述范围通过；其余待验 | API 26、31、33、35 和不同厂商须分别运行；长时间省电与重启不由短时检查外推 |
+| A23 | Android 版本与长期后台兼容 | P780 API 30 的上述范围及 API 35 模拟器 core/ui/model/overlay/screen 通过；API 30 有短时强制 Doze，0.1.2 API 35 新 AVD 有真实重启证据 | API 26、31、33、API 35 真机与不同厂商须另验；自然长期省电与安全锁真机重启不由本轮模拟器外推 |
 | A24 | 可选实时云建议与请求节流 | 双开关默认关闭及配置门槛的真机契约通过；稳定 3 秒/自动间隔至少 30 秒的纯 Java 策略通过 | 真实可见片段自动上传、结果就绪提示、卡片不被替换及手动优先取消 |
-| A25 | 强停后重新打开恢复本地任务和提醒 | 外部 reopen 脚本通过，确认本包本次 UUID 的真实活动提醒并清理 | 仅此路径已证实；手机重启、Doze 未验；不代表无障碍服务自动恢复 |
+| A25 | 强停后重新打开恢复本地任务和提醒 | 外部 reopen 脚本通过，确认本包本次 UUID 的真实活动提醒并清理 | 仅此强停重开路径已证实；另有上述短时强制 Doze 证据，手机重启仍未验；不代表无障碍服务自动恢复 |
 | A26 | 删除已导入任务后抑制重复通知重新导入 | `import_deletion` 真机 PASS：隔离 schema 2→3 迁移、删除后持久抑制、编辑保留原指纹、同文新截止/人工重导可保存、定向清理不留新抑制记录 | 更广的历史数据库与真实客户端重复通知场景 |
 
 ## 调试检查执行说明
@@ -105,6 +128,10 @@
 - `python3 scripts/test-reopen-device.py -s SERIAL`：只以本包与本轮 task UUID 的活动通知作为成功依据，强停前后区分历史记录与活动提醒；结束清理本轮任务。此机强停会禁用无障碍，测试后应检查/重新开启；不能将提醒恢复外推为所有服务恢复。
 - `phase alarm`：建立约 10 秒后的合成截止任务，等待真实 AlarmManager 触发并查询本应用通知。
 - `phase daily`：直接发包内早/晚广播并查询结果通知；**不验证真实早/晚时钟调度**。
+- `phase daily_clock`：在真实下个整点前 15 秒至 15 分钟运行，将两类计划暂设为该整点并实际等待，核对时间和计划正文；持久保存小时恢复记录，结束等待接收器队列完成后恢复。中断后用 `phase daily_clock_restore` 恢复设置和重排。
+- `python3 scripts/test-doze-device.py -s SERIAL`：保留屏幕开启，实际确认本轮强制 deep IDLE 内的本 UUID 通知，再 unforce 和定向清理；恢复元数据与报告同名，不证明自然长时间 Doze。
+- `test-notification-permissions-device.py` 保留为 API 30 AppOp 诊断；已实测失败于 `canNotify` 未变为 false，不等同系统设置总开关测试。真机当前安全锁屏，真正总开关验证待解锁。
+- `test-reboot-device.py` 需要显式设备序列号及初始已解锁、无安全锁、通知/精确闹钟/日历条件齐全；执行一次真实重启，在任何重启后 instrumentation 或 MainActivity 启动前观察本 UUID 通知，再核对数据及定向清理。当前仅新建 API 35 AVD 已通过。
 - `phase model`：模型请求/响应的内存契约测试，假密钥、假连接，不访问任何真实服务。可用 `adb shell am instrument -w -e phase model cn.edu.ustc.scheduler/.DeviceChecks`。
 
 检查使用合成数据，不要把当前设备其他私人任务、通知正文或密钥作为测试日志提交。`phase snapshot` 会输出本机任务标题等数据，只在明确需要时查看，不作为常规验收日志采集。
@@ -115,14 +142,17 @@
 
 | 项目 | 实际值 |
 | --- | --- |
-| 执行日期、时区 | 2026-10-02，Asia/Shanghai；早期截图时间 22:20–22:26，拖动复测截图 22:42；精确日志时间未记录 |
+| 执行日期、时区 | 2026-10-02 至 2026-10-03，Asia/Shanghai；真实整点检查为 10-03 00:00，其他精确日志时间见原始记录 |
 | 手机型号、Android/API、系统构建 | P780，Android 11 / API 30，`RKQ1.210715.001 release-keys` |
-| 当前主应用版本 / 构建标识 | versionName `0.1.1`、versionCode `2`、schema 3；`artifacts/build-0.1.1.log` 构建成功，debug/release 与 fixture debug 产物已生成 |
+| 当前版本 / 构建标识 | versionName `0.1.2`、versionCode `3`、schema 3；新增 `scheduleDaily` 同步修复，debug/release、fixture、lint 通过 |
+| USB 手机新包安装 | `artifacts/phone-0.1.2-install.log` 确认 0.1.2/code 3；原服务连接、08/21 时刻和云双开关关闭状态已恢复，未解锁或修改安全锁 |
+| 0.1.2 交付包 | [USTC-Scheduler-0.1.2-debug.apk](../artifacts/USTC-Scheduler-0.1.2-debug.apk) SHA-256：`7d51d8ec1178f4f56c263e8e39a2445c66b770a4e1d71f38b9fbf3ec9f2d32e0` |
+| 0.1.1 构建基线 | versionCode `2`、schema 3；`artifacts/build-0.1.1.log` 构建成功，debug/release 与 fixture debug 产物已生成 |
 | 0.1.1 交付包校验 | [USTC-Scheduler-0.1.1-debug.apk](../artifacts/USTC-Scheduler-0.1.1-debug.apk) SHA-256：`382aa19480c8c5c2718223f9791953ebe0847bbc6837bb9b596bf13209d82720` |
 | 0.1.0 包基线 | versionName `0.1.0`、versionCode `1`，debug；原交付包 `artifacts/USTC-Scheduler-0.1.0-debug.apk` SHA-256：`95b9c41c1bc82976cf6d77d137432b5d5e2ab6a3d1ec3fd34b7f38c63270ca12`；不能将该 hash 用于 0.1.1 |
 | QQ / 微信版本、登录与通知前提 | 包元数据：QQ `9.3.60`、微信 `8.0.79`；登录状态及真实消息均未验证 |
 | 日历、通知读取、通知显示、精确闹钟、无障碍权限 | 设置截图显示前三项及自动提取开启；fixture 浮层证明当时无障碍服务工作；API 30 无 Android 12+ 精确闹钟特殊授权流程 |
-| APK 构建与静态检查 | 本轮 `artifacts/build-0.1.1.log` 构建成功，lint 为 0 errors / 17 warnings；`build-final.log` 保留为 0.1.0 基线 |
+| APK 构建与静态检查 | `artifacts/build-0.1.2.log` 成功，lint 0 errors / 18 warnings；0.1.1 构建及当次 0 errors / 17 warnings 保留为历史证据；`build-final.log` 为 0.1.0 基线 |
 | 首版设备检查基线 | `artifacts/device-final.log` 五个阶段均 PASS；model 为 64 条内存契约，不联网 |
 | 本轮提醒与扩展 UI | `artifacts/device-extended.log` 的提醒及早期扩展 UI 均 PASS/code -1；最终 schema 3 的完整 UI 复跑为 `artifacts/device-ui-v3.log`，PASS/code -1；系统通知重新授权仍明确 NOT TESTED |
 | 本轮日历撤权/恢复 | 最终 schema 3 的 `artifacts/calendar-permissions-v3.log` 实际撤权、本地保存/删除补偿、恢复补同步及清理均 PASS；`calendar-permissions-device.log` 保留为早期基线 |
@@ -131,10 +161,15 @@
 | 本轮浮层检查 | `artifacts/overlay-device.log` fixture-target 65 assertions PASS/code -1；没有真实 QQ/微信或云调用 |
 | schema 3 删除导入抑制 | `artifacts/device-import-deletion.log` 中 `import_deletion` 与 `core` 均 PASS/code -1；隔离迁移、持久抑制、指纹/新截止/人工重导边界已验证 |
 | 强停重开提醒 | `artifacts/reopen-device.log` PASS；仅本包本轮 UUID 活动提醒；本机无障碍在强停后需恢复授权/连接 |
+| 短时强制 Doze | `artifacts/doze-device.log` PASS；P780 本轮强制 deep IDLE 中收到真实通知，已 unforce 恢复 ACTIVE 并清理 |
+| 真实配置时刻 | `artifacts/daily-clock-device.log` PASS/code -1；2026-10-03 00:00 两类计划通知时间/正文一致，恢复原默认小时及通知 |
+| API 35 模拟器 | `artifacts/device-api35.log` core/ui/model PASS、model 64 条；`artifacts/overlay-api35.log` 65 条 PASS；均为 0.1.1 验收构建，不是真实 QQ/微信或模型服务 |
+| API 35 screen / 重启 | `screen-api35.log` 无安全锁关屏/唤醒 22 条 PASS；`reboot-emulator.log` 0.1.2 在已授予精确闹钟的新 AVD 真实重启后先收到通知，再核对数据/清理，PASS；JSON 无待恢复事项 |
 | UI 与浮层截图 | 首页、设置、浮层入口、卡片及 `phone-chat-before-drag.png` / `phone-chat-drag-fixed.png` 已检视，位于 `artifacts/`；UI 增删改/完成恢复/分享日志通过；拖动后开关仍开启 |
 | 真实 QQ/微信消息记录 | 待填，不得以 fixture 代替 |
 | 真实模型服务请求 | 待填；无配置时保持未验证 |
-| 系统通知重新授权 / 锁屏 / 重启 / 升级 / 实际早晚提醒 / 长时间省电 | 未实测，不由日历重新授权、强停重开、合成广播或短时前台测试外推 |
+| API 30 系统通知总开关 | AppOp 诊断失败/code 0，原模式与 UUID 已恢复清理；手机安全锁屏，等待解锁后真实设置总开关验证 |
+| 仍未验证 | 自然长期 Doze、P780 安全锁浮层清理与重启、升级/改时区、默认 08:00/21:00 分别等待；不由短时强制 idle、无安全锁 AVD 重启、真实 00:00 或日历重新授权外推 |
 
 ## 原计划与当前能力的差异
 

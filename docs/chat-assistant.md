@@ -21,3 +21,7 @@
 `tests/chat/ModelClientEndpointTest.java` 还有 11 条不联网的接口配置检查，包括 base URL / 完整 endpoint、拒绝 HTTP、拒绝 URL 内嵌用户名密码和 query / fragment。它需要 Android SDK 的 android.jar 参与编译和类加载，仅运行纯 Java 的 URL 校验方法；不运行 Android 平台方法，不构成真实服务可用性的证明。
 
 `LiveCloudThrottleTest` 检查 13 条稳定等待、30 秒间隔、当前片段去重、退出停止及手动请求优先行为；策略不存聊天文字。debug 构建提供 `ModelClientChecks.run(Context)`，可由真机 instrumentation 的后台线程调用。它注入内存中的假 HTTPS 连接，检查请求 JSON、Bearer 头、禁重定向、200 内容、401 / 429 / 5xx、异常 JSON、网络异常脱敏、关闭开关、主线程约束和进行中的取消，以及实时模式默认关闭、缺少任一开关或接口/模型/密钥时不创建连接。配置来自随机命名的独立测试 preferences，使用合成密钥与聊天文字，测试结束清除该文件；不读取或覆盖用户 settings。生产路径保持原生 HTTPS / TLS，此测试不能替代真实服务连通性与密钥验证。
+
+## 参考交互与适配范围
+
+2026-10-02 复核项目计划引用的 [Jev Chat Jarvis 官方仓库](https://github.com/jev-chat/jev-chat-jarvis) 及其 [发布说明](https://github.com/jev-chat/jev-chat-jarvis/releases)。本项目借鉴可见聊天片段、浮动入口、分析卡片和用户决定回复的交互思路；当前实现为独立代码，输出到剪贴板。Jev 的 OCR、多路模型、联系人上下文和输入框填入不属于当前已实现能力。参考项目的页面适配及运行记录不能作为蜗壳日程在 QQ／微信上的兼容性证据，两种客户端仍需本项目分别实测。

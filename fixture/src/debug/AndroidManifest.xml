@@ -2,4 +2,7 @@
     <instrumentation android:name=".OverlayChecks"
         android:targetPackage="cn.edu.ustc.scheduler.fixture"
         android:label="蜗壳合成浮层自检" />
+    <instrumentation android:name=".ScreenLifecycleChecks"
+        android:targetPackage="cn.edu.ustc.scheduler.fixture"
+        android:label="蜗壳无安全锁关屏浮层自检" />
 </manifest>

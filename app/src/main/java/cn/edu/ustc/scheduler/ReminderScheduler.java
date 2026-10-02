@@ -50,7 +50,9 @@ public final class ReminderScheduler {
         settings(context).edit().remove("reminded_due_" + task.id).apply();
     }
 
-    public static void scheduleDaily(Context context) {
+    // Settings changes and receiver completion may reschedule concurrently.
+    // Serialize the read/cancel/set sequence so an older call cannot overwrite the new time.
+    public static synchronized void scheduleDaily(Context context) {
         AlarmManager manager = context.getSystemService(AlarmManager.class);
         if (manager == null) return;
         SharedPreferences preferences = settings(context);

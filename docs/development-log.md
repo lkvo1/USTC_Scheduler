@@ -50,6 +50,34 @@ schema 3 增加删除已导入任务后的持久抑制，避免相同通知更�
 
 0.1.1/schema 3 的外部批量复跑首次在 [notification-batch-v3.log](../artifacts/notification-batch-v3.log) 等待 Inbox 两任务超时。排查确认 fixture 通知存在，但 instrumentation 后通知监听回调停滞；仅重新连接本应用原已授权的通知监听服务后，[notification-batch-v3-rebound.log](../artifacts/notification-batch-v3-rebound.log) 的四项任务、消息时间、重复更新、真实日历及清理再次全部 PASS。保留首次失败及重连后日志，未将它归因为生产导入逻辑错误，也未称无条件后台通过。通知读取服务重连不代表系统重新允许发布通知的恢复路径已验证。
 
-本轮仍未实测真实 QQ/微信新消息和页面、真实云模型请求或自动分析、系统通知从禁止到重新授权、锁屏、手机重启、实际早晚时刻及长期省电。合成通知、隔离数据库与内存 HTTPS 契约的通过均不扩大到这些范围。
+该轮结束时仍未实测真实 QQ/微信新消息和页面、真实云模型请求或自动分析、系统通知从禁止到重新授权、锁屏、手机重启、实际早晚时刻及长期省电。后续新增证据见下一节；合成通知、隔离数据库与内存 HTTPS 契约的通过均不扩大到其他范围。
 
 最终 schema 3 安装版再跑 [device-ui-v3.log](../artifacts/device-ui-v3.log) 与 [calendar-permissions-v3.log](../artifacts/calendar-permissions-v3.log)，上述完整 UI 流程和实际日历权限撤回/恢复均通过。本次 debug APK 的 SHA-256 为 `382aa19480c8c5c2718223f9791953ebe0847bbc6837bb9b596bf13209d82720`，与已复制交付文件一致。
+
+## 2026-10-03：后台、Android 15 验证与 0.1.2 修复
+
+本阶段早期设备检查使用 0.1.1 验收构建，随后升级为 **0.1.2 / versionCode 3**，数据库保持 schema 3。[build-0.1.2.log](../artifacts/build-0.1.2.log) 的主应用 debug/release、fixture 与 lint 成功，lint 为 **0 errors / 18 warnings**，新增警告包含调试恢复记录的同步 preferences 写入。交付包为 [USTC-Scheduler-0.1.2-debug.apk](../artifacts/USTC-Scheduler-0.1.2-debug.apk)，SHA-256：`7d51d8ec1178f4f56c263e8e39a2445c66b770a4e1d71f38b9fbf3ec9f2d32e0`。上节 0.1.1 和首版 0.1.0 的交付文件及原 hash 保留为历史证据，不能替换成新版本 hash，也不能套用于新增调试检查后的其他构建。
+
+本阶段唯一新增生产修复是将 `ReminderScheduler.scheduleDaily` 设为 `static synchronized`。用户修改早晚小时设置与接收器在发出通知后安排下一次提醒可能同时执行，原先存在旧时刻最后覆盖新时刻的竞争；现在同进程的读取小时、取消旧提醒和重新安排串行完成。0.1.2 的 [device-api35-daily.log](../artifacts/device-api35-daily.log) 证实两类广播通知常规生成通过；它没有重新等待整点，也不代表所有并发交错均已覆盖。
+
+P780 / Android 11 的 [doze-device.log](../artifacts/doze-device.log) 已通过短时强制 Doze：屏幕保持开启，创建本轮 25 秒截止的 UUID 任务，确认进入 `force=true`、`deep=IDLE` 时尚无本轮通知，再于该状态中观察到本包本 UUID 的真实活动提醒。`finally` 已 unforce，确认回到 `force=false`、`deep=ACTIVE`，定向清理任务、日历和提醒；本地恢复元数据标记无需继续恢复。没有关屏、模拟拔电、加白名单或改安全锁，不能外推自然长时间 Doze、厂商长期省电或重启。
+
+[daily-clock-device.log](../artifacts/daily-clock-device.log) 在 **2026-10-03 00:00（Asia/Shanghai）** 取得 PASS/code -1。临时将两类计划配置为真实 00:00，`target_epoch_ms=1790956800000`；未修改时钟、未直接广播，由真实 AlarmManager 发出两类通知，发布时间、标题、按发出日期计算的本机计划正文均核对一致。恢复原先不存在的小时键、默认 08:00/21:00 调度及原通知。调试检查增加持久恢复 journal 和接收器工作队列屏障，避免恢复时被尚未结束的接收器重排覆盖；中断后可执行 `daily_clock_restore`。本次不等于分别等待默认 08:00/21:00，也不证明长期后台可靠性。
+
+项目专用 Android 15 / API 35 模拟器的 [device-api35.log](../artifacts/device-api35.log) 中 core、完整 UI、model 三阶段均 PASS/code -1，model 为 **64 条内存 HTTPS 契约**。日历归属/时间、提前提醒行、改期、完成恢复及删除，任务表单、分享提取、PROCESS_TEXT 无日期不写日历、分享进沟通与本地分析复制均通过。独立 [overlay-api35.log](../artifacts/overlay-api35.log) 取得 **65 条断言 PASS/code -1**，覆盖合成浮层、草稿/password 排除、片段保持、复制、收起重开、拖动和离页清理。没有真实 QQ/微信正文或真实模型请求；模拟器结果不证明真机厂商后台行为。
+
+[screen-api35.log](../artifacts/screen-api35.log) 最终 **22 条断言 PASS/code -1**：无安全锁 AVD 实际关屏后，WindowManager 中的本应用浮层窗口移除；唤醒后合成浮层恢复并清理，回到原亮屏主应用。唤醒时系统已经未锁定，无需 `requestDismissKeyguard`，因此没有把解除锁定回调分支或真实安全锁计为通过。
+
+API 30 通知恢复检查保留了 [首次失败](../artifacts/notification-permissions-device.log) 与 [白名单诊断复测](../artifacts/notification-permissions-device-diagnostic.log)。后者明确为 `step=deny` 后“等待超时：canNotify 实际变为 false”、code 0：单独修改 `POST_NOTIFICATION` appop 没有关闭本机应用所观察到的 NMS 总开关状态，未进入恢复提醒断言。原 default 模式及本轮 UUID 已恢复和清理，没有将该机制失败写作系统通知重新授权通过，也未归因为 AppOp 杀进程。诊断只记录固定检查标签、已知异常类别和 instrumentation code，不保存任意设备正文。
+
+准备读取真实系统通知设置总开关时，P780 已自动安全锁屏；只读状态为 `screen=false`、`keyguard showing=true`、`secure=true`。当前等待用户解锁或另 API 30 测试设备，未绕过或修改安全锁，也不猜开关 resource-id、坐标或 Binder 编号。API 35 设置结构或权限行为不能直接外推到该手机。
+
+0.1.2 的 [platform-api35.log](../artifacts/platform-api35.log) 最初记录 notifications/calendar=true、exact_alarms=false、secure_lock=false、user_unlocked=true。之后仅为本轮新 AVD 授予精确闹钟权限，真实重启预检已确认该权限为 true；不能继续把较早的 false 当作重启测试条件，也不宣称新安装默认获得精确闹钟权限。
+
+[reboot-emulator.log](../artifacts/reboot-emulator.log) 的真实重启恢复最终 PASS，仅限 0.1.2 / API 35 新建无安全锁 AVD。建立 180 秒截止的唯一 UUID 任务与系统日历后，真实执行一次重启，核对内核 boot_id 变化、boot_completed=1 与原用户 RUNNING_UNLOCKED。没有启动 MainActivity，也没有运行任何重启后的 instrumentation，就先观察到本包、本 UUID 的真实活动提醒；之后才核对持久任务与 Calendar Provider 标题/截止时间并定向清理。恢复 JSON 最终为 status=passed、recovery_required=false。USB 安全锁手机没有重启，模拟器通过不外推到它。
+
+收尾把新 AVD 精确闹钟 appop 恢复为初始 default，[platform-api35-restored.log](../artifacts/platform-api35-restored.log) 实查 exact_alarms=false；这不改变测试期间已授予权限的事实。随后正常关闭模拟器释放内存，项目 AVD 文件保留。
+
+[phone-0.1.2-install.log](../artifacts/phone-0.1.2-install.log) 确认 USB 手机已成功安装 0.1.2/code 3，原通知监听与无障碍连接已恢复，无障碍 Bound；原 08/21 时刻、云双开关关闭状态已保留。安全锁设置未改变，没有尝试解锁。安装和状态核对不代表全部 0.1.1 业务检查已经在新包重跑。[device-script-tests-background.log](../artifacts/device-script-tests-background.log) 的全部 **87 条 Python 脚本模拟测试通过**，其范围是宿主编排和故障恢复逻辑，不能代替真机执行。
+
+仍待真实 QQ/微信、真实云模型、实际 API 30 系统通知总开关、自然长期 Doze、真实安全锁与更多机型验证。已完成范围和中断恢复见 [后台验证记录](background-validation.md)。

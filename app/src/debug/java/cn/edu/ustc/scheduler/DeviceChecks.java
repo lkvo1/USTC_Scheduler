@@ -17,7 +17,9 @@ public class DeviceChecks extends Instrumentation {
         Context c=getTargetContext();TaskStore store=new TaskStore(c);
         try{
             String phase=args.getString("phase","core");
-            if(phase.startsWith("calendar_permissions_")){
+            if("notification_permissions".equals(phase)){
+                out.append(NotificationPermissionChecks.run(this,store,args));
+            }else if(phase.startsWith("calendar_permissions_")){
                 out.append(CalendarPermissionChecks.run(c,store,args));
             }else if("cleanup".equals(phase)||"verify_calendar".equals(phase)){
                 String[] ids=args.getString("task_ids","").split(",");
@@ -34,12 +36,44 @@ public class DeviceChecks extends Instrumentation {
             }else if("seed_reopen".equals(phase)){
                 Task task=new Task();task.title="自动测试 · 重新打开后提醒";task.source="自动测试";task.dueAt=System.currentTimeMillis()+25000;
                 store.save(task);out.append("PASS: seed_reopen ").append(task.id).append('\n');
+            }else if("seed_reboot".equals(phase)){
+                String id=args.getString("task_ids","");
+                check(UUID.fromString(id).toString().equals(id),"仅接受一个规范UUID");
+                int delay=Integer.parseInt(args.getString("delay_seconds","180"));
+                check(delay>=120&&delay<=600,"重启测试截止延时必须在120至600秒");
+                check(store.get(id)==null,"不得覆盖已有任务");
+                check(CalendarBridge.hasPermission(c),"重启测试需要原有日历权限");
+                Task task=new Task();task.id=id;task.title="自动测试 · 重启后提醒 "+id;
+                task.source="自动测试";task.originalText="重启测试 "+id;
+                task.dueAt=System.currentTimeMillis()+delay*1000L;
+                cleanup.add(id);store.save(task);
+                check(task.calendarEventId>0,"合成任务已写入真实日历");
+                try(Cursor cur=c.getContentResolver().query(Uri.withAppendedPath(CalendarContract.Events.CONTENT_URI,Long.toString(task.calendarEventId)),new String[]{"title","dtstart","deleted"},null,null,null)){
+                    check(cur!=null&&cur.moveToFirst()&&task.title.equals(cur.getString(0))&&cur.getLong(1)==task.dueAt&&cur.getInt(2)==0,"重启前真实日历内容一致");
+                }
+                out.append("PASS: seed_reboot ").append(id).append(" due_at=").append(task.dueAt)
+                    .append(" calendar_event_id=").append(task.calendarEventId).append('\n');
+                cleanup.remove(id);
+            }else if("platform_status".equals(phase)){
+                android.app.KeyguardManager lock=c.getSystemService(android.app.KeyguardManager.class);
+                android.os.PowerManager power=c.getSystemService(android.os.PowerManager.class);
+                out.append("PASS: platform_status api=").append(Build.VERSION.SDK_INT)
+                    .append(" notifications=").append(ReminderReceiver.canNotify(c))
+                    .append(" exact_alarms=").append(ReminderScheduler.hasExactAlarmAccess(c))
+                    .append(" calendar=").append(CalendarBridge.hasPermission(c))
+                    .append(" secure_lock=").append(lock.isDeviceSecure())
+                    .append(" user_unlocked=").append(c.getSystemService(android.os.UserManager.class).isUserUnlocked())
+                    .append(" interactive=").append(power.isInteractive()).append('\n');
             }else if("snapshot".equals(phase)){
                 for(Task t:store.all())out.append(t.id).append(" | ").append(t.title).append(" | ").append(t.dueAt).append(" | cal=").append(t.calendarEventId).append(" | done=").append(t.completed).append('\n');
             }else if("model".equals(phase)){
                 out.append(ModelClientChecks.run(c));
             }else if("ui".equals(phase)){
                 out.append(UiChecks.run(this));
+            }else if("daily_clock_restore".equals(phase)){
+                out.append(DailyClockChecks.restoreSettings(c));
+            }else if("daily_clock".equals(phase)){
+                out.append(DailyClockChecks.run(this,store));
             }else if("reminder_lifecycle".equals(phase)){
                 out.append(ReminderLifecycleChecks.run(this));
             }else if("import_deletion".equals(phase)){

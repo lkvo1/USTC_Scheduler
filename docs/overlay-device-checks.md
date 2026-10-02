@@ -46,3 +46,20 @@ UiAutomation 需要读取窗口列表。检查其他窗口时只查看窗口类�
 - 所有设备都保留服务连接。即使用了不抑制服务的 UiAutomation 标志，运行结束仍应由主应用设置页或设备状态确认原服务是否连接，不能仅凭测试进程退出推断。
 
 若设备不向 UiAutomation 暴露浮层窗口，或无法读取合成 password 哨兵，该阶段会明确失败；应记录为测试环境/可见性待排查，不能据此跳过检查并声称通过。
+
+## Android 35 与无安全锁关屏检查
+
+2026-10-03 在独立 `emulator-5580`（Android 15 / API 35）运行现有 `OverlayChecks`，同样取得 **65 assertions、PASS、code -1**，日志为 `artifacts/overlay-api35.log`。
+
+另有 debug instrumentation `ScreenLifecycleChecks`，仍以 fixture 为目标进程。在任何关屏或启动 fixture 之前，它要求 `isDeviceSecure=false`、`isKeyguardSecure=false`、设备亮屏且未锁定，以及蜗壳主应用处于前台；条件不符直接拒绝，不为测试改变锁设置或输入凭据。关屏前再次检查安全锁状态。运行前仍需确认本地聊天辅助已连接、两个云开关关闭。
+
+```bash
+adb -s emulator-5580 shell am start -n cn.edu.ustc.scheduler/.MainActivity
+adb -s emulator-5580 shell am instrument -r -w cn.edu.ustc.scheduler.fixture/.ScreenLifecycleChecks
+```
+
+测试先等待合成 fixture 浮层出现，再发送系统休眠键，确认 `PowerManager.isInteractive=false`，并检查 WindowManager 中本应用 `ACCESSIBILITY_OVERLAY` 窗口实际移除。这里不能只依赖无障碍节点不可见；窗口元数据为空或无法解析也不会算通过。窗口信息只在内存中筛选，不打印窗口标题、节点树或正文。
+
+随后发送唤醒键；若系统显示非安全锁屏，调用 `KeyguardManager.requestDismissKeyguard` 并核验成功回调，绝不关闭或绕过安全锁。`finally` 尽力唤醒、清理合成页面、返回原先亮屏的蜗壳主应用，并核对浮层已移除。若运行途中出现安全锁，拒绝 dismissal 并报告恢复失败。
+
+该模拟器实际取得 **22 assertions、PASS、code -1**，见 `artifacts/screen-api35.log`，清理后的主应用截图为 `artifacts/api35-overlay-cleanup.png`。本设备唤醒时已经未锁定，因此**没有执行 dismissal 回调分支**；结果证明无安全锁设备的关屏清理和唤醒恢复，不证明安全锁屏、系统解锁回调、重启或真实 QQ/微信兼容性。`screen-api35-first.log` 保留首次运行，但其一句 dismissal 描述过宽，应以修正后复跑的 `screen-api35.log` 为准。
