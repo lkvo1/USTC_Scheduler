@@ -1,0 +1,15 @@
+.gradle/
+build/
+app/build/
+fixture/build/
+local.properties
+.idea/
+*.iml
+__pycache__/
+*.pyc
+.tools/
+artifacts/*.png
+artifacts/*.mp4
+artifacts/*.apk
+artifacts/*.xml
+artifacts/*.log

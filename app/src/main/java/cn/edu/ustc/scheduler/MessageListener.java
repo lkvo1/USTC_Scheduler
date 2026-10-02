@@ -1,0 +1,142 @@
+package cn.edu.ustc.scheduler;
+
+import android.app.Notification;
+import android.content.SharedPreferences;
+import android.os.Bundle;
+import android.os.Build;
+import android.os.Parcelable;
+import android.service.notification.NotificationListenerService;
+import android.service.notification.StatusBarNotification;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/** Reads only delivered QQ/WeChat notifications; never opens a chat database or logs message text. */
+public final class MessageListener extends NotificationListenerService {
+    public static volatile boolean connected;
+    private final ExecutorService work = Executors.newSingleThreadExecutor();
+
+    @Override public void onListenerConnected() {
+        connected=true;
+        getSharedPreferences("settings", 0).edit().putBoolean("listener_connected", true).apply();
+        sendBroadcast(new android.content.Intent(TaskStore.ACTION_CHANGED).setPackage(getPackageName()));
+        ReminderScheduler.scheduleDaily(this);
+    }
+
+    @Override public void onListenerDisconnected() {
+        connected=false;
+        getSharedPreferences("settings", 0).edit().putBoolean("listener_connected", false).apply();
+    }
+
+    @Override public void onNotificationPosted(StatusBarNotification sbn) {
+        if (sbn == null || !acceptedPackage(sbn.getPackageName())) return;
+        if (!getSharedPreferences("settings", 0).getBoolean("auto_import", true)) return;
+        Notification notification = sbn.getNotification();
+        if (notification == null || (notification.flags & Notification.FLAG_ONGOING_EVENT) != 0) return;
+        Bundle extras = notification.extras;
+        if (extras == null) return;
+        String title = chars(extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE));
+        if (title.isEmpty()) title = chars(extras.getCharSequence(Notification.EXTRA_TITLE));
+        title = title.replaceFirst("^\\s*\\[\\d+条(?:新消息)?\\]\\s*", "")
+                .replaceFirst("[（(]\\d+条新消息[)）]$", "").trim();
+        String source = label(sbn.getPackageName()) + (title.isEmpty() ? "" : " · " + bounded(title, 120));
+        List<DeliveredText> texts;
+        try { texts = notificationTexts(notification, sbn.getPostTime()); }
+        catch (RuntimeException malformedExtras) { return; }
+        if (texts.isEmpty()) return;
+        work.execute(() -> {
+            // Honor a switch turned off while an earlier callback was being processed.
+            SharedPreferences preferences = getSharedPreferences("settings", 0);
+            if (!preferences.getBoolean("auto_import", true)) return;
+            int imported = 0;
+            try (TaskStore store = new TaskStore(this)) {
+                for (DeliveredText text : texts) {
+                    try { imported += store.importText(text.text, source, text.when).size(); }
+                    catch (RuntimeException ignored) { }
+                }
+            } catch (RuntimeException ignored) { }
+            preferences.edit()
+                    .putLong("last_notification_at", System.currentTimeMillis())
+                    .putInt("notification_count", preferences.getInt("notification_count", 0) + 1)
+                    .putInt("imported_count", preferences.getInt("imported_count", 0) + imported)
+                    .apply();
+            if (imported > 0) {
+                try { ReminderReceiver.notifyImported(this, source, imported); }
+                catch (RuntimeException ignored) { }
+            }
+        });
+    }
+
+    private static boolean acceptedPackage(String packageName) {
+        return "com.tencent.mobileqq".equals(packageName) || "com.tencent.mm".equals(packageName)
+                || (BuildConfig.DEBUG && "cn.edu.ustc.scheduler.fixture".equals(packageName));
+    }
+
+    private static String label(String packageName) {
+        if ("com.tencent.mobileqq".equals(packageName)) return "QQ";
+        if ("com.tencent.mm".equals(packageName)) return "微信";
+        return "调试通知（模拟消息）";
+    }
+
+    private static List<DeliveredText> notificationTexts(Notification notification, long postedAt) {
+        Bundle extras = notification.extras;
+        Map<String, DeliveredText> result = new LinkedHashMap<>();
+        Parcelable[] messages = Build.VERSION.SDK_INT >= 33
+                ? extras.getParcelableArray(Notification.EXTRA_MESSAGES, Parcelable.class)
+                : legacyMessages(extras);
+        if (messages != null && Build.VERSION.SDK_INT >= 30) {
+            for (Notification.MessagingStyle.Message message : Notification.MessagingStyle.Message.getMessagesFromBundleArray(messages)) {
+                long when = message.getTimestamp() > 0 ? message.getTimestamp() : postedAt;
+                add(result, chars(message.getText()), when);
+            }
+        }
+        // A bundled notification can contain multiple genuine message lines. Generic counts are ignored.
+        if (result.isEmpty()) {
+            CharSequence[] lines = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES);
+            if (lines != null) for (CharSequence line : lines) add(result, chars(line), postedAt);
+        }
+        if (result.isEmpty()) {
+            String text = chars(extras.getCharSequence(Notification.EXTRA_BIG_TEXT));
+            if (text.isEmpty()) text = chars(extras.getCharSequence(Notification.EXTRA_TEXT));
+            add(result, text, postedAt);
+        }
+        return new ArrayList<>(result.values());
+    }
+
+    private static void add(Map<String, DeliveredText> result, String text, long when) {
+        text = text.trim();
+        if (text.isEmpty() || result.size() >= 100) return;
+        if (text.matches("(?s)^(?:你有|收到)?\\s*\\[?\\d+\\s*条\\]?\\s*(?:新)?消息[。.!！]?$")) return;
+        if (text.equals("新消息") || text.equals("你收到了一条消息") || text.equals("[图片]")
+                || text.equals("[语音]") || text.equals("[视频]") || text.equals("[文件]")) return;
+        String bounded = bounded(text, 16000);
+        long messageTime = when > 0 ? when : System.currentTimeMillis();
+        // Identical wording on different days can resolve to different deadlines.
+        result.putIfAbsent(bounded + "\u0000" + messageTime, new DeliveredText(bounded, messageTime));
+    }
+
+    private static String chars(CharSequence value) { return value == null ? "" : value.toString(); }
+    private static String bounded(String text, int length) { return text.length() > length ? text.substring(0, length) : text; }
+
+    @SuppressWarnings("deprecation")
+    private static Parcelable[] legacyMessages(Bundle extras) {
+        return extras.getParcelableArray(Notification.EXTRA_MESSAGES);
+    }
+
+    @Override public void onDestroy() {
+        connected=false;
+        getSharedPreferences("settings", 0).edit().putBoolean("listener_connected", false).apply();
+        work.shutdown();
+        super.onDestroy();
+    }
+
+    private static final class DeliveredText {
+        final String text;
+        final long when;
+        DeliveredText(String text, long when) { this.text = text; this.when = when; }
+    }
+}

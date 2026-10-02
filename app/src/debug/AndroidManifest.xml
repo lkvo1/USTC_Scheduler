@@ -1,0 +1,3 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <instrumentation android:name=".DeviceChecks" android:targetPackage="cn.edu.ustc.scheduler" android:label="蜗壳真机自检"/>
+</manifest>
