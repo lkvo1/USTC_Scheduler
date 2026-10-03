@@ -21,6 +21,8 @@ public class DeviceChecks extends Instrumentation {
                 out.append(NotificationPermissionChecks.run(this,store,args));
             }else if(phase.startsWith("calendar_permissions_")){
                 out.append(CalendarPermissionChecks.run(c,store,args));
+            }else if("verify_requested_calendar".equals(phase)){
+                out.append(RequestedCalendarChecks.run(c,store,args));
             }else if("cleanup".equals(phase)||"verify_calendar".equals(phase)){
                 String[] ids=args.getString("task_ids","").split(",");
                 for(String id:ids){

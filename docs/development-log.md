@@ -62,7 +62,7 @@ schema 3 增加删除已导入任务后的持久抑制，避免相同通知更�
 
 P780 / Android 11 的 [doze-device.log](../artifacts/doze-device.log) 已通过短时强制 Doze：屏幕保持开启，创建本轮 25 秒截止的 UUID 任务，确认进入 `force=true`、`deep=IDLE` 时尚无本轮通知，再于该状态中观察到本包本 UUID 的真实活动提醒。`finally` 已 unforce，确认回到 `force=false`、`deep=ACTIVE`，定向清理任务、日历和提醒；本地恢复元数据标记无需继续恢复。没有关屏、模拟拔电、加白名单或改安全锁，不能外推自然长时间 Doze、厂商长期省电或重启。
 
-[daily-clock-device.log](../artifacts/daily-clock-device.log) 在 **2026-10-03 00:00（Asia/Shanghai）** 取得 PASS/code -1。临时将两类计划配置为真实 00:00，`target_epoch_ms=1790956800000`；未修改时钟、未直接广播，由真实 AlarmManager 发出两类通知，发布时间、标题、按发出日期计算的本机计划正文均核对一致。恢复原先不存在的小时键、默认 08:00/21:00 调度及原通知。调试检查增加持久恢复 journal 和接收器工作队列屏障，避免恢复时被尚未结束的接收器重排覆盖；中断后可执行 `daily_clock_restore`。本次不等于分别等待默认 08:00/21:00，也不证明长期后台可靠性。
+[daily-clock-device.log](../artifacts/daily-clock-device.log) 在 **2026-10-03 00:00（Asia/Shanghai）** 取得 PASS/code -1。临时将两类计划配置为真实 00:00，`target_epoch_ms=1790956800000`；未修改时钟、未直接广播，由真实 AlarmManager 发出两类通知，发布时间、标题、按发出日期计算的本机计划正文均核对一致。恢复原先不存在的小时键、默认 08:00/21:00 调度及原通知。调试检查增加持久恢复 journal 和接收器工作队列屏障，避免恢复时被尚未结束的接收器重排覆盖；中断后可执行 `daily_clock_restore`。该次不等于分别等待默认 08:00/21:00，也不证明长期后台可靠性；后续默认 08:00 的事后回查另见 0.1.4 记录，21:00 仍待验。
 
 项目专用 Android 15 / API 35 模拟器的 [device-api35.log](../artifacts/device-api35.log) 中 core、完整 UI、model 三阶段均 PASS/code -1，model 为 **64 条内存 HTTPS 契约**。日历归属/时间、提前提醒行、改期、完成恢复及删除，任务表单、分享提取、PROCESS_TEXT 无日期不写日历、分享进沟通与本地分析复制均通过。独立 [overlay-api35.log](../artifacts/overlay-api35.log) 取得 **65 条断言 PASS/code -1**，覆盖合成浮层、草稿/password 排除、片段保持、复制、收起重开、拖动和离页清理。没有真实 QQ/微信正文或真实模型请求；模拟器结果不证明真机厂商后台行为。
 
@@ -84,7 +84,7 @@ API 30 通知恢复检查保留了 [首次失败](../artifacts/notification-perm
 
 ## 2026-10-03：实际系统通知设置恢复与 0.1.3 修复
 
-当前源码版本已更新为 **0.1.3 / versionCode 4**，数据库保持 schema 3。[build-0.1.3.log](../artifacts/build-0.1.3.log) 中 debug/release、fixture、lint 均 BUILD SUCCESSFUL，lint 为 **0 errors / 18 warnings**。交付包 [USTC-Scheduler-0.1.3-debug.apk](../artifacts/USTC-Scheduler-0.1.3-debug.apk) 的 SHA-256 已核对为 `86e9e91f318cab998d3cf7181648154a61bcc635bec22370f6fd6f099d62d3d9`；[USB 安装](../artifacts/phone-0.1.3-install.log) Success。新版 [device-0.1.3.log](../artifacts/device-0.1.3.log) 的 platform_status、core、reminder_snapshot 和 reminder_lifecycle 已全部 PASS/code -1。0.1.2、0.1.1 和 0.1.0 的产物及原 hash 保留。
+该阶段源码更新为 **0.1.3 / versionCode 4**，数据库保持 schema 3。[build-0.1.3.log](../artifacts/build-0.1.3.log) 中 debug/release、fixture、lint 均 BUILD SUCCESSFUL，lint 为 **0 errors / 18 warnings**。交付包 [USTC-Scheduler-0.1.3-debug.apk](../artifacts/USTC-Scheduler-0.1.3-debug.apk) 的 SHA-256 已核对为 `86e9e91f318cab998d3cf7181648154a61bcc635bec22370f6fd6f099d62d3d9`；[USB 安装](../artifacts/phone-0.1.3-install.log) Success。新版 [device-0.1.3.log](../artifacts/device-0.1.3.log) 的 platform_status、core、reminder_snapshot 和 reminder_lifecycle 已全部 PASS/code -1。0.1.2、0.1.1 和 0.1.0 的产物及原 hash 保留。
 
 本轮修复三个实际问题：“已完成初稿，请明天提交终稿”或“已经报名的同学请…”不再因前置完成背景漏掉新请求，原适用对象条件保留，后置已提交状态仍保守拒绝；开机、重新授权等恢复列表只提供任务 ID，在跨 TaskStore 实例的共享锁中重读当前任务，任务通知读取、校验、发送及写已提醒标记同锁，避免旧快照覆盖改期或在完成/删除后重建提醒；旧卡片的手动云分析暂时取消当前片段自动请求后，当前片段仍可按原有稳定等待和请求间隔恢复。聊天策略区分“手动处理当前片段”与“旧片段中断当前请求”，同片段去重、失败后不反复自动重试仍保持。[core-0.1.3.log](../artifacts/core-0.1.3.log) 的 **193 条核心断言**、[chat-0.1.3.log](../artifacts/chat-0.1.3.log) 的 **23 条节流、14 条规则、11 条地址检查**与 [device-script-tests-0.1.3.log](../artifacts/device-script-tests-0.1.3.log) 的 **87 条 Python 模拟测试**均通过，没有连接真实云服务。新增 `reminder_snapshot` 真机检查证实独立 TaskStore 实例的完成/删除与恢复/派发竞争不留通知、标记或 PendingIntent；旧截止无通知，新截止由真实 AlarmManager 触发，通知标题、已提醒标记和真实 Calendar 时间均为最新值。仅定向清理本轮 UUID，提醒生命周期与 core 同时复跑通过。
 
@@ -95,3 +95,17 @@ API 30 通知恢复检查保留了 [首次失败](../artifacts/notification-perm
 早先安全锁屏造成的设置测试阻塞已解除；没有修改或绕过安全锁，也没有重启 USB 手机。本轮补齐的是 API 30 实际通知总开关恢复，不代表 Android 13+ 运行时权限、真实 QQ/微信、真实云模型、自然长期 Doze 或其他厂商兼容性已验收。
 
 0.1.3 随后在同台手机复跑实际 Settings 总开关：[notification-settings-0.1.3.log](../artifacts/notification-settings-0.1.3.log) 最终 RESULT PASS，[设备端输出](../artifacts/notification-settings-0.1.3-output.log) code -1。关闭后 canNotify=false、失败不记已提醒；恢复原开关后，仅同一 MainActivity.onResume 重排，等待真实 AlarmManager 送达，定向清理本轮 UUID；输出已采用中性“恢复原通知设置”。[安装记录](../artifacts/phone-0.1.3-install.log) 补充实查 versionName 0.1.3/code 4，[收尾服务状态](../artifacts/phone-0.1.3-services.log) 确认原通知监听与无障碍授权保留、无障碍 Bound、NLS connected、自动导入开启、云双开关关闭。真实 QQ/微信及真实云服务仍未计入已通过范围，不在文档保存实际群号、群名或成员信息。
+
+## 2026-10-03：0.1.4 通知前提说明与联调准备
+
+当前交付升级为 **0.1.4 / versionCode 5**，数据库仍为 schema 3。[build-0.1.4.log](../artifacts/build-0.1.4.log) 中主应用 debug/release 与 lint BUILD SUCCESSFUL，lint **0 errors / 18 warnings**；本次没有重建 fixture。交付包 [USTC-Scheduler-0.1.4-debug.apk](../artifacts/USTC-Scheduler-0.1.4-debug.apk) SHA-256 已核对为 `2dc39a3a9c4ac2be6a85f7af7ddae66e4d82582a4a3bd6f6d103924086fdb3ce`。[安装记录](../artifacts/phone-0.1.4-install.log) 确认安装 Success、实际 versionName 0.1.4/code 5，无障碍 Bound、NLS connected、自动导入开启、云双开关关闭，早晚时刻仍为 08:00/21:00。
+
+生产改动仅在设置页增加通知接收前提说明，以及 QQ/微信系统通知设置链接。[notification-guide-0.1.4.log](../artifacts/notification-guide-0.1.4.log) 记录手机手动验证：说明与链接可见，两项链接分别打开对应客户端的系统通知设置页，随后返回；入口验证本身没有更改第三方频道。0.1.3 的 193 核心断言、聊天 14/11/23、87 条 Python 模拟测试及真机回归保留原版本归属，不标为 0.1.4 重新执行。
+
+联调准备发现 QQ 通知总开关及普通消息频道原先均关闭，已临时开启，原状态与待恢复标志留在本地 `artifacts/qq-settings-recovery.json`。尚未观察到本轮指定真实测试标记，不将准备工作或监听连接状态记为真实 QQ 链路通过；后续需恢复原开关与频道状态。文档不写入实际群号、群名、成员或聊天内容。
+
+新增 debug `verify_requested_calendar` 仅只读核验明确指定的任务 UUID 和唯一测试标记，检查真实通知自动导入来源、系统日历事件与提醒行。该检查未取得正向运行证据，不因源码已构建而写通过；仍待真实自动导入任务后执行。真实 QQ/微信及真实云模型继续保留未验状态。
+
+2026-10-03 12:22 进行只读回查，[daily-morning-0.1.4.log](../artifacts/daily-morning-0.1.4.log) 确认安装版为 0.1.4、最后更新时间 01:23:48；活动 `daily:morning` 通知创建于当天 **08:00:01.661**，标题、本地规则标签与 PRIVATE 可见性正确。未发送广播、改时钟或改提醒小时。这是默认 08:00 的实际送达事后证据，未核对完整任务正文、未连续观察整夜/Doze，不外推长时后台可靠性；默认 21:00 仍待验。
+
+同次状态确认手机再次安全锁定，尚未观察到真实 QQ 指定测试标记；已请求用户解锁并发送指定消息。没有改锁或绕过锁屏，也不在文档引用私人锁屏截图。QQ 临时通知设置恢复仍由联调收尾处理，未提前写为已恢复。

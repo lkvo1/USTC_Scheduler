@@ -2,6 +2,20 @@
 
 本文分别记录 P780 / Android 11 / API 30 真机与项目专用 Android 15 / API 35 模拟器的已执行结果。短时合成测试不替代真实 QQ/微信、真实云模型、自然长期省电或其他机型验收；API 35 真实重启结果也不外推到有安全锁的 USB 手机。
 
+## 0.1.4 通知设置入口与真实 QQ 联调状态
+
+[build-0.1.4.log](../artifacts/build-0.1.4.log) 中主应用 debug/release、lint 成功，0 errors / 18 warnings；fixture 未重建。[安装记录](../artifacts/phone-0.1.4-install.log) 确认 P780 为 0.1.4/code 5，无障碍 Bound、NLS connected、自动导入开启、云双开关关闭、早晚时刻 08:00/21:00。[通知说明验证](../artifacts/notification-guide-0.1.4.log) 实际通过设置说明和 QQ/微信对应系统页面入口，没有在入口验证中修改第三方频道。本页此前的提醒、Doze 和重启结果保留原版本，不称为 0.1.4 重新测试。
+
+真实 QQ 联调准备另发现原通知总开关与普通消息频道均关闭，已临时开启；原状态记录在本地 `artifacts/qq-settings-recovery.json`，当前 `restore_required=true`，尚待恢复。开始前与临时开启后截图分别位于本地 `artifacts/qq-notifications-before.png`、`artifacts/qq-notifications-test-enabled.png`。截至 2026-10-03 12:22 手机再次被安全锁锁定，已请求用户解锁并发送指定消息；真实测试标记仍未观察到。通知监听连接不能代替实际接收证据，也不证明 QQ 消息已进入任务和日历。文档不保存群聊标识、成员或聊天内容。
+
+联调收尾应依据恢复记录，在 QQ 自身系统通知设置中恢复原总开关及普通消息频道状态，再核对并更新恢复记录；不能用本应用的通知开关或 AppOp 查询代替 QQ 实际设置。新增 `verify_requested_calendar` 只读检查明确指定的真实导入任务及测试标记，目前没有正向执行结果；不以此实现代替待验的真实接入链路。
+
+## 已确认：0.1.4 默认 08:00 早间通知事后送达证据
+
+[daily-morning-0.1.4.log](../artifacts/daily-morning-0.1.4.log) 记录 P780 / API 30 的只读活动通知快照：0.1.4 最后安装更新时间为 **2026-10-03 01:23:48**，于当日 **12:22:33** 回查到本应用 `daily:morning`，创建时间为 **08:00:01.661**。标题匹配、本地规则标签存在，通知可见性为 PRIVATE。采集仅用只读 dumpsys，没有发送广播、改系统时钟或修改提醒小时。
+
+这证明默认 08:00 早间通知当日实际送达；未核对完整任务正文，也没有连续监测整夜或 Doze，不能外推长期后台可靠性。默认 21:00 晚间通知仍待验。安全锁只记录状态，不引用私人锁屏截图。
+
 ## 已通过：短时强制 Doze
 
 [doze-device.log](../artifacts/doze-device.log) 已执行通过；对应恢复元数据为本地 `artifacts/doze-device.json`，最终记录 `status=passed`、`reminder_observed_in_idle=true`、`force_released=true`、`task_cleaned=true`、`recovery_required=false`。
@@ -69,7 +83,7 @@ python3 scripts/test-device.py -s SERIAL --phases daily_clock --report artifacts
 
 恢复时先等待通知接收器队列里的工作结束，再恢复小时设置和重排，避免本轮接收器尚未完成的后续调度覆盖已恢复的时刻。成功后清除恢复记录；有未完成记录时拒绝开始新一轮测试。
 
-这证明本次将早晚两类通知都设为真实 00:00 时的送达与内容一致，不代表默认 08:00 / 21:00 已分别等待实测，也不证明自然长时间后台状态。
+这证明本次将早晚两类通知都设为真实 00:00 时的送达与内容一致，不证明自然长时间后台状态。后续 0.1.4 默认 08:00 已有上述事后送达回查，未比较完整正文或连续监测整夜；默认 21:00 仍待验。
 
 ## 已通过：API 35 无安全锁关屏与唤醒
 

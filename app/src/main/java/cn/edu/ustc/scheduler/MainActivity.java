@@ -240,6 +240,9 @@ public class MainActivity extends Activity {
         LinearLayout capture=card(WHITE);capture.addView(label("通知与日历",18,INK,true));gap(capture,10);
         boolean listener=notificationAccess()&&MessageListener.connected;
         status(capture,"读取群通知",listener,notificationAccess()&&!listener?"已授权，服务等待连接；可尝试在系统设置中重新开启":"仅处理微信、QQ 实际发出的通知",v->open(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
+        capture.addView(label("收不到群消息时，请检查 QQ/微信的通知总开关和“普通消息”等提醒是否开启，并确认目标群未设免打扰、通知能显示消息内容。",11,MUTED,false));
+        capture.addView(link("QQ 通知设置",v->open(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,"com.tencent.mobileqq"))));
+        capture.addView(link("微信通知设置",v->open(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,"com.tencent.mm"))));
         status(capture,"系统日历",CalendarBridge.hasPermission(this),"创建独立的「蜗壳日程」日历",v->{
             if(CalendarBridge.hasPermission(this))saveWork(()->store.refreshIntegrations(),"已重新同步日历与提醒");
             else requestPermissions(new String[]{Manifest.permission.READ_CALENDAR,Manifest.permission.WRITE_CALENDAR},11);
