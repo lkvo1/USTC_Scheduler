@@ -2,17 +2,19 @@
 
 面向校园群通知的 Android 日程助手：把可读取的通知文字整理成待办与截止日期，生成每日计划和复盘，并提供本地沟通参考、手动云分析与可选实时云建议。
 
-当前交付为原生 Java Android 开发版 **`0.1.4` / versionCode `5`**，主应用 debug/release 构建与 lint（**0 errors / 18 warnings**）已通过，APK 校验及 USB 手机安装成功；本次未重建 fixture。手机上已实际验证新增通知说明和 QQ/微信系统通知设置入口。0.1.3 的核心、提醒和单元测试等旧版证据保留原版本归属，不称为本次重测。最低 Android 8.0（API 26），目标 API 35。安装后可独立在手机运行，不需要一直连接电脑。最低版本声明和编译通过不证明所有系统、机型或客户端均兼容，运行范围见 [验收矩阵](docs/acceptance.md)。
+当前交付为原生 Java Android 开发版 **`0.1.5` / versionCode `6`**，主应用 debug/release、fixture debug 与 lint（**0 errors / 18 warnings**）已通过，APK hash 核对及主应用/fixture 手机安装成功；真实 QQ 指定文字聊天的浮层正文已通过，深层 fixture 72 条回归通过。旧版通知、提醒和单元测试保留原版本归属，不自动称为新版重测。最低 Android 8.0（API 26），目标 API 35，安装后可独立运行。编译与最低版本声明不证明所有机型和客户端兼容，范围见 [验收矩阵](docs/acceptance.md)。
 
-已在 **P780、Android 11 / API 30** 验证合成通知到真实日历、去重、任务与分享 UI、日历撤权恢复、提醒和测试聊天浮层。另已通过短时强制 Doze 中的真实提醒，以及 2026-10-03 **真实 00:00** 配置时刻的两类计划通知。`0.1.4` 的 [只读事后回查](artifacts/daily-morning-0.1.4.log) 还确认默认早间通知于当日 **08:00:01.661** 送达，标题、本地规则标签和 PRIVATE 可见性正确；未比较完整任务正文或连续观察整夜/Doze，默认 21:00 仍待验。项目专用 **Android 15 / API 35 模拟器** 已通过 core、完整 UI、模型 64 条内存契约与浮层 65 条断言。它们均未使用真实 QQ/微信消息或真实云模型。
+已在 **P780、Android 11 / API 30** 验证合成通知到真实日历、去重、任务与分享 UI、日历撤权恢复、提醒和测试聊天浮层。另已通过短时强制 Doze 中的真实提醒，以及 2026-10-03 **真实 00:00** 配置时刻的两类计划通知。`0.1.4` 的 [只读事后回查](artifacts/daily-morning-0.1.4.log) 还确认默认早间通知于当日 **08:00:01.661** 送达，标题、本地规则标签和 PRIVATE 可见性正确；未比较完整任务正文或连续观察整夜/Doze，默认 21:00 仍待验。项目专用 **Android 15 / API 35 模拟器** 已通过 core、完整 UI、模型 64 条内存契约与浮层 65 条断言。上述合成和模拟器检查未使用真实客户端消息或真实云模型；真实 QQ 结果在下方单列。
 
 API 35 模拟器另已通过 22 条关屏/唤醒断言：关屏实际移除浮层，唤醒后恢复并清理；该设备无安全锁且唤醒时已未锁定，不代表安全锁或解除锁定回调验证。**0.1.2 在该新建模拟器上的真实重启提醒已通过**：测试前已授予精确闹钟权限，重启后未打开 MainActivity、未运行 instrumentation 就收到本 UUID 的真实提醒，随后核对任务/日历并清理。
 
-**P780 / API 30 的真实系统通知总开关恢复已通过**：在已解锁手机的 Android 设置中关闭再恢复本应用总开关，确认禁止期间不记已提醒；恢复后仅由同一个主界面的 `onResume` 重排，收到真实未来到期提醒并清理本轮任务。该路径在 `0.1.2` 首次验证，并由 `0.1.3` [实际设置复跑](artifacts/notification-settings-0.1.3.log) 再次通过；历史 AppOp 诊断失败仍保留，二者不是同一机制。自然长时间省电、有安全锁 USB 手机的重启、真实 QQ/微信及真实云模型仍待验证。
+**P780 / API 30 的真实系统通知总开关恢复已通过**：在已解锁手机的 Android 设置中关闭再恢复本应用总开关，确认禁止期间不记已提醒；恢复后仅由同一个主界面的 `onResume` 重排，收到真实未来到期提醒并清理本轮任务。该路径在 `0.1.2` 首次验证，并由 `0.1.3` [实际设置复跑](artifacts/notification-settings-0.1.3.log) 再次通过；历史 AppOp 诊断失败仍保留，二者不是同一机制。自然长时间省电、有安全锁 USB 手机的重启、真实微信及真实云模型仍待验证；真实 QQ 指定通知的成功范围见下文。
 
 ## 当前功能
 
-`0.1.4` 在设置页补充群通知接收前提，并提供“QQ 通知设置”“微信通知设置”入口；两项入口均已在 P780 上打开对应系统页面。真实 QQ 联调仍未收到本轮指定测试标记，不能把设置入口可用或临时开启通知当成消息到任务/日历已通过。
+`0.1.4` 已完成 **QQ 9.3.60 / P780 API 30 的一条真实指定新通知 → 唯一任务 → 系统日历** 验证：截止为 2026-10-04 18:00，独立日历和提前 15 分钟提醒行正确，未等待实际响铃。见 [实际 QQ 结果](artifacts/qq-real-0.1.4.log) 和 [只读日历核验](artifacts/qq-calendar-live-0.1.4.log)。测试任务已通过正常界面删除、临时通知设置恢复，QQ 消息未删除；不外推其他群通知样式、客户端版本或微信。
+
+`0.1.5` 已在同台手机的 QQ 9.3.60 指定文字聊天中验证浮层入口、时限提示、展开卡片及指定正文，本地规则标签正确且云按钮禁用；返回“今天”后浮层消失。修复包含深度上限 32、请求系统原先省略的非重要节点，以及跳过编辑框整个子树；仍限制 220 个节点，只把可见节点的 text 作为正文。[真实 QQ 浮层记录](artifacts/qq-chat-live-0.1.5.log) 与 [fixture 72 条回归](artifacts/overlay-0.1.5.log) 分别保存。真实 QQ 的草稿、密码、复制未单独操作，微信和真实云仍待验。设置页也已补齐 QQ 客户端内两个通知选项的指引。
 
 `0.1.1` 修复了恢复任务后漏提醒、早晚通知打开错误页面、旧通知重新生成已删除任务的问题。数据库升级保留原任务和日历删除队列；自动通知删除记录持续生效，明确的手动导入仍然可用。新增的权限恢复、批量通知、浮层和界面验证见 [后续真机验证](docs/extended-validation.md)。
 
@@ -33,7 +35,9 @@ API 35 模拟器另已通过 22 条关屏/唤醒断言：关屏实际移除浮�
 
 ## 构建与安装
 
-当前开发包：[USTC-Scheduler-0.1.4-debug.apk](artifacts/USTC-Scheduler-0.1.4-debug.apk)；SHA-256：`2dc39a3a9c4ac2be6a85f7af7ddae66e4d82582a4a3bd6f6d103924086fdb3ce`。[构建记录](artifacts/build-0.1.4.log) 中主应用 debug/release 与 lint 成功，fixture 未重建。[USB 安装记录](artifacts/phone-0.1.4-install.log) 为 Success，实际版本 0.1.4/code 5；无障碍 Bound、通知监听已连接、自动导入开启、云双开关关闭、早晚时刻为 08:00/21:00。[设置入口验证](artifacts/notification-guide-0.1.4.log) 通过，未在此入口验证中修改第三方通知频道。
+当前最终开发包：[USTC-Scheduler-0.1.5-debug.apk](artifacts/USTC-Scheduler-0.1.5-debug.apk)，SHA-256：`680bd76ceacb31ac40c6cb09f39f4ee60580337d582cdd6504dc802b48f1a110`。[构建日志](artifacts/build-0.1.5.log) 中主应用 debug/release、fixture debug 与 lint 成功；[安装日志](artifacts/phone-0.1.5-install.log) 确认两包 Success、主应用实际 0.1.5/code 6。该 hash 属于包含全部浮层修复的最终包；仅改深度的中间构建另存，不作为当前交付。
+
+0.1.4 历史开发包：[USTC-Scheduler-0.1.4-debug.apk](artifacts/USTC-Scheduler-0.1.4-debug.apk)；SHA-256：`2dc39a3a9c4ac2be6a85f7af7ddae66e4d82582a4a3bd6f6d103924086fdb3ce`。[构建记录](artifacts/build-0.1.4.log) 中主应用 debug/release 与 lint 成功，fixture 未重建。[USB 安装记录](artifacts/phone-0.1.4-install.log) 为 Success，实际版本 0.1.4/code 5；无障碍 Bound、通知监听已连接、自动导入开启、云双开关关闭、早晚时刻为 08:00/21:00。[设置入口验证](artifacts/notification-guide-0.1.4.log) 通过，未在此入口验证中修改第三方通知频道。
 
 0.1.3 历史开发包：[USTC-Scheduler-0.1.3-debug.apk](artifacts/USTC-Scheduler-0.1.3-debug.apk)；SHA-256：`86e9e91f318cab998d3cf7181648154a61bcc635bec22370f6fd6f099d62d3d9`。[构建记录](artifacts/build-0.1.3.log) 中 debug/release、fixture 和 lint 成功，[USB 安装记录](artifacts/phone-0.1.3-install.log) 为 Success，并核对版本 0.1.3/code 4。[设备回归](artifacts/device-0.1.3.log) 四阶段均 code -1；[收尾状态](artifacts/phone-0.1.3-services.log) 确认原授权保留、无障碍 Bound、通知监听已连接、自动导入开启、云双开关关闭。
 
@@ -66,7 +70,7 @@ Android Studio 与 `gradlew.bat` 可用于 Windows 构建；规则测试使用 B
 ## 第一次使用
 
 1. 打开“今天”，可先用“记录任务”或“粘贴通知”离线体验；粘贴提取会先展示预览，再确认保存。
-2. 在“设置 → 读取群通知”中打开系统通知使用权，并开启“自动提取通知中的任务”。通过下方 QQ/微信通知设置入口检查客户端总开关及“普通消息”等频道，目标群还需能发出带正文的通知。无需扫码登录 QQ/微信，不会替换现有登录。
+2. 在“设置 → 读取群通知”中打开系统通知使用权，并开启“自动提取通知中的任务”。通过下方 QQ/微信通知设置入口检查系统总开关及“普通消息”等频道；QQ 客户端“设置 → 消息通知”中的“系统消息通知”和“通知显示消息预览”也需允许，目标群需能发出带正文的通知。无需扫码登录 QQ/微信，不会替换现有登录。
 3. 打开“系统日历”并授予读写权限，应用会补写现有任务。再次点开已授权的“系统日历”可重新同步，并重试此前因权限不足而未删除的日历事件。
 4. 打开“日程与每日提醒”；Android 13+ 需要通知权限。Android 12+ 如需精确提醒，还需打开“准时提醒”的特殊权限。系统省电设置可能影响后台运行，可从设置页进入本应用系统设置调整。
 5. 需要聊天浮层时，同时打开“显示聊天辅助入口”和系统中的本应用无障碍服务。进入具有可识别输入框的 QQ/微信聊天页后显示入口；点击分析，拖动调整位置，长按收起状态的入口可关闭辅助功能。
@@ -104,7 +108,7 @@ bash scripts/test-chat.sh
 
 `test-chat.sh` 按 `local.properties`、SDK 环境变量或本项目 `.tools/android-sdk` 查找 API 35 的 `android.jar`；也可显式设置 `ANDROID_JAR`。它运行聊天规则、地址校验和实时请求节流策略，不证明云端服务可用。
 
-0.1.3 已执行的 [193 条核心断言](artifacts/core-0.1.3.log)、[聊天 14/11/23 条检查](artifacts/chat-0.1.3.log) 和设备编排脚本的 [87 条本地模拟测试](artifacts/device-script-tests-0.1.3.log) 均通过，保留为历史基线，未在 0.1.4 重新执行；它们不替代真实设备或模型服务执行。
+0.1.3 已执行的 [193 条核心断言](artifacts/core-0.1.3.log)、[聊天 14/11/23 条检查](artifacts/chat-0.1.3.log) 和设备编排脚本的 [87 条本地模拟测试](artifacts/device-script-tests-0.1.3.log) 均通过，保留为历史基线，没有另列 0.1.4/0.1.5 的复跑证据；它们不替代真实设备或模型服务执行。
 
 `fixture` 是独立的**测试通知/聊天页面应用**，包名 `cn.edu.ustc.scheduler.fixture`。主应用仅在 DEBUG 构建接受它，来源显示为模拟消息；测试界面不冒充真实 QQ/微信。
 
@@ -135,7 +139,7 @@ python3 scripts/test-device.py -s SERIAL --phases ui reminder_lifecycle import_d
 
 日历撤权恢复检查为 `python3 scripts/test-calendar-permissions-device.py -s SERIAL`。它要求两项权限原先均已授予，会短暂撤销并在结束时恢复，验证本地操作、删除补偿与补同步。浮层检查使用独立 fixture instrumentation，操作步骤和范围见 [说明](docs/overlay-device-checks.md)。不要在这些自动检查运行期间编辑任务或复制其他内容。
 
-本轮真实 QQ 联调准备时发现客户端总开关和普通消息频道原先均关闭，已临时开启，恢复记录保留在本地，尚待恢复；指定真实测试消息仍未证实。2026-10-03 12:22 手机再次安全锁定，已请求用户解锁并发送指定消息；不修改或绕过安全锁。详见 [后台验证记录](docs/background-validation.md)。新增只读 `verify_requested_calendar` 只核验明确指定的任务 ID 与测试标记，尚无实际正向运行证据。
+真实 QQ 首次消息已在聊天界面可见，但当时没有系统通知或自动导入；随后开启客户端内系统消息通知与正文预览，用户重发后成功。不能把结果归因于单一开关，也不能将首次未发系统通知解释为解析器故障。Android 总开关、普通消息频道、QQ 客户端系统消息通知和正文预览现均按记录恢复关闭，`restore_required=false`；[清理记录](artifacts/qq-live-cleanup.log) 确认测试任务正常 UI 删除、无待删除队列或该任务闹钟引用；删除后未直接再查 Calendar Provider。QQ 消息保留、云始终关闭。只读 `verify_requested_calendar` 本次 PASS/code -1，详见 [后台验证记录](docs/background-validation.md)。
 
 本机曾在主应用 instrumentation 后出现通知监听已连接但没有收到新回调的测试状态。重新连接本应用已授权的通知读取后，升级版的 [批量通知复测](artifacts/notification-batch-v3-rebound.log) 通过；此前的失败日志也保留。需要结合实际通知处理记录判断链路，不能只看授权开关。
 

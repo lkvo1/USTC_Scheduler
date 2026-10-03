@@ -46,7 +46,7 @@ public final class ChatAssistantService extends AccessibilityService implements 
     private static final String QQ = "com.tencent.mobileqq";
     private static final String DEBUG_FIXTURE = "cn.edu.ustc.scheduler.fixture";
     private static final int MAX_NODES = 220;
-    private static final int MAX_DEPTH = 20;
+    private static final int MAX_DEPTH = 32;
     private static final long POLL_MS = 1500;
     public static final String STATUS_CHANGED = "cn.edu.ustc.scheduler.CHAT_STATUS_CHANGED";
     public static volatile boolean connected;
@@ -268,17 +268,19 @@ public final class ChatAssistantService extends AccessibilityService implements 
     private void collect(AccessibilityNodeInfo node, Snapshot result, int depth) {
         if (node == null || depth > MAX_DEPTH || result.visited++ >= MAX_NODES) return;
         if (node.isPassword()) return;
+        boolean editable = node.isEditable() || "android.widget.EditText".contentEquals(node.getClassName() == null ? "" : node.getClassName());
         if (node.isVisibleToUser()) {
             String id = node.getViewIdResourceName();
             String desc = node.getContentDescription() == null ? "" : node.getContentDescription().toString();
             String marker = ((id == null ? "" : id) + " " + desc).toLowerCase(Locale.ROOT);
-            boolean editable = node.isEditable() || "android.widget.EditText".contentEquals(node.getClassName() == null ? "" : node.getClassName());
             if (editable && !marker.contains("search") && !marker.contains("搜索")) result.hasComposer = true;
             if (!editable && result.chars < ModelClient.MAX_INPUT_CHARS) {
                 CharSequence content = node.getText();
                 if (content != null) result.add(content.toString());
             }
         }
+        // A custom editor may expose draft text through non-editable descendant nodes.
+        if (editable) return;
         int children = Math.min(node.getChildCount(), 50);
         for (int i = 0; i < children && result.visited < MAX_NODES; i++) {
             AccessibilityNodeInfo child = node.getChild(i);

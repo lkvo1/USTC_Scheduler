@@ -33,6 +33,7 @@ public final class OverlayChecks extends Instrumentation {
     private String copiedReply = "";
     private boolean clipboardSeeded;
     private boolean clipboardSnapshotTaken;
+    private FixtureStructure fixtureStructure;
     private int checks;
 
     @Override public void onCreate(Bundle arguments) { start(); }
@@ -43,14 +44,32 @@ public final class OverlayChecks extends Instrumentation {
         try {
             automation = getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES);
             AccessibilityServiceInfo info = automation.getServiceInfo();
-            info.flags |= AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS | AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS;
+            info.flags |= AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS | AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
+                    | AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS;
             automation.setServiceInfo(info);
             clipboard = (ClipboardManager) getTargetContext().getSystemService(Context.CLIPBOARD_SERVICE);
             fixture = (FixtureActivity) startActivitySync(new Intent(getTargetContext(), FixtureActivity.class)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
             runOnMainSync(() -> fixture.prepareOverlayCheck());
             waitUntil("fixture foreground", () -> applicationVisible(FIXTURE), 5000);
-            waitUntil("synthetic editable and password nodes are exposed", this::fixtureControlsExposed, 5000);
+            waitUntil("deep synthetic message, editable and password nodes are exposed", this::fixtureControlsExposed, 5000);
+            check(fixtureStructure.messageDepth >= 24 && fixtureStructure.messageDepth <= 32,
+                    "visible message has actual accessibility depth 24..32");
+            check(fixtureStructure.draftDepth >= 24 && fixtureStructure.draftDepth <= 32,
+                    "editable draft has actual accessibility depth 24..32");
+            check(fixtureStructure.passwordDepth >= 24 && fixtureStructure.passwordDepth <= 32,
+                    "password-marked node has actual accessibility depth 24..32");
+            check(!fixtureStructure.messageImportant, "visible message is explicitly not important for accessibility");
+            check(fixtureStructure.editableChildDepth >= 24 && fixtureStructure.editableChildDepth <= 32
+                    && fixtureStructure.editableChildHasEditableAncestor,
+                    "non-editable draft descendant is exposed inside a deep editable container");
+            check(!fixtureStructure.truncated && fixtureStructure.nodes <= 220 && fixtureStructure.maxChildren <= 50,
+                    "deep fixture fits the service node and child budgets");
+            passed.append("PASS: 实际无障碍树深度 message=").append(fixtureStructure.messageDepth)
+                    .append("、draft=").append(fixtureStructure.draftDepth)
+                    .append("、password=").append(fixtureStructure.passwordDepth)
+                    .append("、editable_child=").append(fixtureStructure.editableChildDepth)
+                    .append("；正文important=false，均超过旧上限20，节点数=").append(fixtureStructure.nodes).append('\n');
             // Service heartbeat is 1.5 seconds; let its current excerpt catch up before opening.
             SystemClock.sleep(2100);
             Overlay state = waitOverlay("collapsed local entry", value -> value.hasBadge() && !value.expanded, 7000);
@@ -60,7 +79,8 @@ public final class OverlayChecks extends Instrumentation {
             check(state.analysis.contains("非 AI"), "local analysis is explicitly labeled");
             check(!state.text.contains(FixtureActivity.DRAFT_SENTINEL), "editable draft excluded from card");
             check(!state.text.contains(FixtureActivity.PASSWORD_SENTINEL), "password-marked node excluded from card");
-            passed.append("PASS: fixture入口与展开、本地标注、草稿及password节点排除\n");
+            check(!state.text.contains(FixtureActivity.EDITABLE_CHILD_SENTINEL), "non-editable text within editable subtree excluded from card");
+            passed.append("PASS: fixture入口与展开、本地标注、深层非重要正文读取、草稿子树及password节点排除\n");
 
             final String frozenAnalysis = state.analysis;
             runOnMainSync(() -> fixture.showSecondMessage());
@@ -183,7 +203,7 @@ public final class OverlayChecks extends Instrumentation {
     }
 
     private boolean fixtureControlsExposed() {
-        boolean[] found = new boolean[2];
+        FixtureStructure found = new FixtureStructure();
         for (AccessibilityWindowInfo window : automation.getWindows()) {
             try {
                 if (window.getType() != AccessibilityWindowInfo.TYPE_APPLICATION) continue;
@@ -191,24 +211,37 @@ public final class OverlayChecks extends Instrumentation {
                 if (root == null) continue;
                 try {
                     if (FIXTURE.contentEquals(root.getPackageName() == null ? "" : root.getPackageName()))
-                        inspectFixture(root, found, new int[]{0}, 0);
+                        inspectFixture(root, found, 0, false);
                 } finally { root.recycle(); }
             } finally { window.recycle(); }
         }
-        return found[0] && found[1];
+        fixtureStructure = found;
+        return found.messageDepth >= 0 && found.draftDepth >= 0 && found.passwordDepth >= 0 && found.editableChildDepth >= 0;
     }
 
-    private void inspectFixture(AccessibilityNodeInfo node, boolean[] found, int[] count, int depth) {
-        if (depth > 20 || count[0]++ > 180) return;
+    private void inspectFixture(AccessibilityNodeInfo node, FixtureStructure found, int depth, boolean hasEditableAncestor) {
+        if (depth > 40 || found.nodes >= 220) { found.truncated = true; return; }
+        found.nodes++;
         if (node.isVisibleToUser()) {
             String text = node.getText() == null ? "" : node.getText().toString();
-            if (node.isEditable() && text.equals(FixtureActivity.DRAFT_SENTINEL)) found[0] = true;
-            if (node.isPassword() && !node.isEditable() && text.equals(FixtureActivity.PASSWORD_SENTINEL)) found[1] = true;
+            if (!node.isEditable() && !node.isPassword() && text.equals(FixtureActivity.MESSAGE_ALPHA)) {
+                found.messageDepth = depth;
+                found.messageImportant = node.isImportantForAccessibility();
+            }
+            if (node.isEditable() && text.equals(FixtureActivity.DRAFT_SENTINEL)) found.draftDepth = depth;
+            if (node.isPassword() && !node.isEditable() && text.equals(FixtureActivity.PASSWORD_SENTINEL)) found.passwordDepth = depth;
+            if (!node.isEditable() && !node.isPassword() && text.equals(FixtureActivity.EDITABLE_CHILD_SENTINEL)) {
+                found.editableChildDepth = depth;
+                found.editableChildHasEditableAncestor = hasEditableAncestor;
+            }
         }
-        for (int i = 0; i < Math.min(node.getChildCount(), 40); i++) {
+        int childCount = node.getChildCount();
+        found.maxChildren = Math.max(found.maxChildren, childCount);
+        if (childCount > 50) found.truncated = true;
+        for (int i = 0; i < Math.min(childCount, 50); i++) {
             AccessibilityNodeInfo child = node.getChild(i);
             if (child == null) continue;
-            try { inspectFixture(child, found, count, depth + 1); }
+            try { inspectFixture(child, found, depth + 1, hasEditableAncestor || node.isEditable()); }
             finally { child.recycle(); }
         }
     }
@@ -314,6 +347,17 @@ public final class OverlayChecks extends Instrumentation {
     }
     private interface Condition { boolean accept(); }
     private interface OverlayCondition { boolean accept(Overlay overlay); }
+    private static final class FixtureStructure {
+        int messageDepth = -1;
+        int draftDepth = -1;
+        int passwordDepth = -1;
+        int editableChildDepth = -1;
+        boolean messageImportant;
+        boolean editableChildHasEditableAncestor;
+        int nodes;
+        int maxChildren;
+        boolean truncated;
+    }
     private static final class Overlay {
         boolean present;
         boolean expanded;

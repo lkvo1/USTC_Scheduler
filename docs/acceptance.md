@@ -2,9 +2,9 @@
 
 记录基准：2026-10-03，依据当前源代码和下方明确列出的测试输出。本文区分“已有实现”“本地自动测试通过”“真机/模拟器实测通过”；未记录运行证据的项目一律保留待验证，不因编译成功而提升状态。
 
-已在 **P780、Android 11 / API 30** 安装并运行主应用，系统构建为 `RKQ1.210715.001 release-keys`。设备包元数据显示 QQ `9.3.60`、微信 `8.0.79` 已安装；QQ 已实际进入用户指定测试群，微信登录状态与两者真实新通知链路仍未验证。日志与截图已逐项核对，见下方记录。最低 API 26 / 目标 API 35 是构建配置，不代表跨版本、跨厂商兼容性已经证明。
+已在 **P780、Android 11 / API 30** 安装并运行主应用，系统构建为 `RKQ1.210715.001 release-keys`。设备包元数据显示 QQ `9.3.60`、微信 `8.0.79` 已安装；QQ 已实际进入用户指定测试群，并在 0.1.4 完成一条指定真实新通知到唯一任务/系统日历验证；微信登录状态及真实通知链路仍未验证。日志与截图已逐项核对，见下方记录。最低 API 26 / 目标 API 35 是构建配置，不代表跨版本、跨厂商兼容性已经证明。
 
-当前交付为 **0.1.4 / versionCode 5**，数据库仍为 schema 3，主应用 debug/release 与 lint 构建、APK hash 核对及 USB 安装通过；本次 fixture 未重建。新增通知接收说明与 QQ/微信通知设置入口已在手机手动验证；0.1.4 默认 08:00 早间通知已只读事后回查确认送达，默认 21:00 仍待验。0.1.3 的三项修复、单元测试及提醒回归保留为历史证据，不改标为 0.1.4 重测。真实 QQ 消息到任务/日历及新增只读 `verify_requested_calendar` 的正向运行尚未证实。各版本、设备和失败记录分别保留，范围见 [后续真机验证](extended-validation.md) 和 [后台验证记录](background-validation.md)。
+当前交付为 **0.1.5 / versionCode 6**，数据库仍为 schema 3，主应用 debug/release、fixture debug 与 lint 构建、APK hash 核对和两包手机安装通过；真实 QQ 指定文字聊天浮层与深层 fixture 72 条复测通过。上一版 **0.1.4 / versionCode 5** 的通知链路证据保留归属，当次 fixture 未重建。新增通知接收说明与 QQ/微信通知设置入口已在手机手动验证；0.1.4 默认 08:00 早间通知已只读事后回查确认送达，默认 21:00 仍待验。0.1.3 的三项修复、单元测试及提醒回归保留为历史证据，不改标为 0.1.4 重测。0.1.4 的指定真实 QQ 新通知到唯一任务/日历已通过，`verify_requested_calendar` 正向 PASS/code -1；尚未等待该真实任务的实际响铃。各版本、设备和失败记录分别保留，范围见 [后续真机验证](extended-validation.md) 和 [后台验证记录](background-validation.md)。
 
 ## 可核查的构建与本地测试基线
 
@@ -16,6 +16,7 @@
 | 同上，0.1.3 修复后复跑 | `LiveCloudThrottle: 23 checks passed`，14 条聊天规则与 11 条地址测试亦通过 | 稳定 3 秒、至少 30 秒间隔、当前片段去重与手动优先；旧卡片中断后当前片段可恢复且不能绕过节流，已完成/失败请求不被无关操作重试 | 真实无障碍事件、自动上传、TLS/模型服务与端到端取消 |
 | 设备脚本本地模拟测试 | [device-script-tests-0.1.3.log](../artifacts/device-script-tests-0.1.3.log)：87 tests，OK；旧 background 日志保留 | 设备编排、检查条件与恢复分支的宿主逻辑 | 不代替设备上的权限、关屏、Doze 或重启执行 |
 | 平台模块 `javac` 静态编译 | 通过，平台与核心类使用 API 35 的 `android.jar` 编译 | 对应源码可编译、引用的 API 在编译 SDK 中存在 | 真机执行、API 26–34 运行兼容性及行为正确性 |
+| 0.1.5 构建/静态检查 | [build-0.1.5.log](../artifacts/build-0.1.5.log) 主应用 debug/release、fixture debug 与 lint 成功，**0 errors / 18 warnings** | 当前 APK hash 及手机主应用/fixture 安装已核对 | 构建本身不代替下方另列的浮层回归，也不重标旧版业务测试 |
 | 0.1.4 构建/静态检查 | [build-0.1.4.log](../artifacts/build-0.1.4.log) 主应用 debug/release、lint 成功；lint **0 errors / 18 warnings**，本次 fixture 未重建 | 当前源码可打包，APK 校验和手机安装通过 | 不代表旧版单元或设备检查在 0.1.4 已复跑 |
 | 0.1.3 构建/静态检查基线 | [build-0.1.3.log](../artifacts/build-0.1.3.log) debug/release、fixture、lint 均成功；lint **0 errors / 18 warnings** | 该版源码可打包，APK 校验及 USB 安装通过 | 不代替下方另行记录的设备回归、真实客户端或服务验证 |
 | 0.1.2 构建/静态检查基线 | [build-0.1.2.log](../artifacts/build-0.1.2.log) debug/release、fixture、lint 均成功；lint **0 errors / 18 warnings** | 该版本源码可构建；警告含新增调试恢复记录的同步 preferences 写入 | 不能称零警告，不能由编译或 0.1.1 日志代替新修复完整运行验收 |
@@ -23,20 +24,34 @@
 | 0.1.1 `:app:lintDebug` 基线 | 当次报告：`0 errors, 17 warnings`；[报告路径](../app/build/reports/lint-results-debug.txt) 会随后续构建更新 | 当次无错误；警告为调试测试同步写 preferences 与中文字符串 | 不能称零警告；不将旧计数套用于后续构建 |
 | 0.1.0 构建基线 | [build-final.log](../artifacts/build-final.log) 中 `BUILD SUCCESSFUL` | 保留首版打包记录 | 不替代 0.1.1 构建与行为验证 |
 
-上述纯 Java 与 Python 测试的最新记录属于 0.1.3，本轮 0.1.4 未重新执行；聊天脚本增加实时调度策略后已复跑，三个测试进程均成功退出，编译仍有现有 `ModelClient` 使用弃用 API 的提示。源码变更后应复跑相关测试，保留实际输出。
+上述纯 Java 与 Python 测试的最新记录属于 0.1.3，没有另列 0.1.4/0.1.5 的复跑证据；聊天脚本增加实时调度策略后已复跑，三个测试进程均成功退出，编译仍有现有 `ModelClient` 使用弃用 API 的提示。源码变更后应复跑相关测试，保留实际输出。
 
 ## 已取得的 Android 11 运行证据
 
-### 0.1.4 当前交付验证
+### 0.1.5 最终 QQ 浮层与合成回归
+
+| 证据 | 实际结果 | 验证范围 |
+| --- | --- | --- |
+| [phone-0.1.5-install.log](../artifacts/phone-0.1.5-install.log) | 两包 Success，实际 0.1.5/code 6 | 主应用和 fixture 最终构建安装；当前 APK hash 见下方 |
+| [overlay-0.1.5.log](../artifacts/overlay-0.1.5.log) | **72 assertions，PASS/code -1** | 实际正文/草稿/密码深度 29，editable 子节点深度 30；正文 important=false，40 节点。读取深层非重要正文、排除草稿子树/密码、固定片段、复制、拖动和离页清理均通过；仅 synthetic fixture |
+| [qq-chat-live-0.1.5.log](../artifacts/qq-chat-live-0.1.5.log) | QQ 9.3.60 / P780 API 30 手动视觉检查通过 | 指定文字聊天入口及时限提示、卡片展开、正文含指定测试内容、本地标签及云按钮禁用；返回自身“今天”后浮层消失。原服务授权精确保留，Bound/NLS=true，云双开关关闭 |
+| [qq-live-cleanup.log](../artifacts/qq-live-cleanup.log) | 清理状态核对完成 | 测试任务正常 UI 删除、无日历删除补偿队列或该任务闹钟引用，QQ 四项临时设置恢复、QQ 消息未删；删除后未直接查询 Calendar Provider |
+
+生产修复为深度 32、`flagIncludeNotImportantViews` 和编辑框子树整体跳过，仍为 220 节点上限；未把 contentDescription 加入正文。只增加深度的中间版本合成 69 条通过，但真实 QQ 仍缺正文，相关 `*-0.1.5-depth-only` 日志保留；最终 72 条及上表 QQ 检查才对应当前 APK。真实 QQ 草稿/密码/复制未单独操作，不能由 fixture 外推；真实微信和云模型仍未验证。以下各版通知、提醒与单元结果保留原版本归属。
+
+### 0.1.4 真实 QQ 通知与早间送达证据
 
 | 证据 | 实际结果 | 验证范围 |
 | --- | --- | --- |
 | [phone-0.1.4-install.log](../artifacts/phone-0.1.4-install.log) | 安装 Success，实际 0.1.4 / code 5 | 无障碍 Bound、通知监听连接、自动导入开启、云双开关关闭、早晚时刻 08:00/21:00 |
 | [notification-guide-0.1.4.log](../artifacts/notification-guide-0.1.4.log) | P780 / API 30 手动界面验证 PASS | 设置页通知前提说明及两项链接可见；QQ、微信链接分别打开对应系统通知设置页并返回，没有在此入口检查中更改频道 |
-| 同日志 · 实际消息与只读核验 | NOT VERIFIED | 指定真实 QQ 测试标记尚未观察到；`verify_requested_calendar` 需真实自动导入任务，尚无正向执行证据 |
+| 同日志 · 当时的实际消息与只读核验 | 历史 NOT VERIFIED | 当次入口检查还没有真实自动导入任务；后续结果见以下独立日志，不改写旧日志 |
+| [qq-notification-live-result.json](../artifacts/qq-notification-live-result.json)、[qq-real-0.1.4.log](../artifacts/qq-real-0.1.4.log) | 指定真实 QQ 新通知到唯一任务通过 | QQ 9.3.60 / P780 API 30，真实通知自动导入恰好一项，截止 2026-10-04 18:00 正确；云未调用；任务已通过正常 UI 删除、QQ 消息未删 |
+| [qq-calendar-live-0.1.4.log](../artifacts/qq-calendar-live-0.1.4.log) | `verify_requested_calendar` PASS，code -1 | 仅核验指定任务和标记：真实 Calendar 标题/截止一致、独立本地日历归属及单条提前 15 分钟提醒正确；只读，无实际响铃等待 |
+| [qq-real-0.1.4.log](../artifacts/qq-real-0.1.4.log) · 浮层诊断 | 入口/卡片存在，正文捕获失败 | 真实正文在节点深度 24，超过旧 MAX_DEPTH 20；不能因通知链路通过而计浮层正文成功。后续 0.1.5 补齐深度及非重要节点两项条件，最终正文读取通过，见上表 |
 | [daily-morning-0.1.4.log](../artifacts/daily-morning-0.1.4.log) | 默认 08:00 事后回查确认送达 | 0.1.4 最后安装时间 01:23:48；12:22 只读活动通知快照显示 daily:morning 创建于 08:00:01.661，标题、本地规则标签及 PRIVATE 正确；无广播/改时钟/改小时。未比较完整任务正文、未连续观察整夜/Doze；21:00 仍待验 |
 
-QQ 联调准备另发现原总开关和普通消息频道均关闭，已临时开启，恢复元数据保存在本地 `artifacts/qq-settings-recovery.json`，当前待恢复。截至 2026-10-03 12:22 手机再次安全锁定，已请求用户解锁并发送指定消息，仍无真实测试标记。该准备不证明真实通知已送达，也不记录群号、群名、成员、聊天内容或私人锁屏截图。
+QQ 首次消息已在客户端界面可见，但没有系统通知/自动导入；当时 Android 总开关与普通消息频道已开。随后允许 QQ 客户端内系统消息通知和正文预览，用户重发后成功，不能断言单一变量是原因，首次无系统通知也不归因于解析器。`artifacts/qq-settings-recovery.json` 已记录四项设置恢复关闭、`restore_required=false`；测试任务已正常 UI 删除，QQ 消息未删。12:22 锁屏阻塞属于较早阶段，后续已解锁完成本次验证；不记录群号、群名、成员、测试原文或私人聊天/锁屏截图。
 
 ### 0.1.3 历史回归基线
 
@@ -48,7 +63,7 @@ QQ 联调准备另发现原总开关和普通消息频道均关闭，已临时�
 | [notification-settings-0.1.3.log](../artifacts/notification-settings-0.1.3.log)、[设备端输出](../artifacts/notification-settings-0.1.3-output.log) | RESULT PASS，code -1 | 实际 Settings 总开关关闭后 canNotify=false、失败不记已提醒；恢复原开关后仅同一 MainActivity.onResume 重排，再由真实 AlarmManager 送达，定向清理；没有写 AppOp |
 | [phone-0.1.3-install.log](../artifacts/phone-0.1.3-install.log)、[服务状态](../artifacts/phone-0.1.3-services.log) | 安装 Success，实际 versionName 0.1.3 / code 4 | 原通知监听/无障碍授权保留、无障碍 Bound、NLS connected、自动导入开启、云双开关关闭；这些状态不代表真实 QQ/微信新消息已经验证 |
 
-`reminder_lifecycle` 自身仍输出通知重新授权 `NOT TESTED`，因为该阶段不切系统权限；上表独立 Settings 检查才是这一路径的证明。真实 QQ/微信与真实云服务仍未通过验收，旧版完整 UI、浮层、Doze 与重启证据也不自动转记为 0.1.3 复跑。
+`reminder_lifecycle` 自身仍输出通知重新授权 `NOT TESTED`，因为该阶段不切系统权限；上表独立 Settings 检查才是这一路径的证明。该轮未覆盖真实 QQ/微信及真实云服务；后续 0.1.4 的 QQ 指定通知结果另列。旧版完整 UI、浮层、Doze 与重启证据也不自动转记为 0.1.3 复跑。
 
 ### 0.1.1 本轮新增验证
 
@@ -115,7 +130,7 @@ QQ 联调准备另发现原总开关和普通消息频道均关闭，已临时�
 | A01 | App 安装、启动和四个页面；不依赖持续 USB 连接 | P780 安装运行；本轮任务 UI、分享进入沟通分析与复制通过；强停重开提醒有基线证据 | 断开电脑后的独立操作；更多进程/后台生命周期 |
 | A02 | 手动创建、编辑、完成、恢复、删除任务 | `core` 与 `ui` 通过，编辑保持任务 ID 且日历同步；强停重开仍找到测试任务并提醒 | 手机重启后数据；更多边界日期表单操作 |
 | A03 | 中文任务/截止日期提取、多任务、无日期待确认 | 核心断言通过；ACTION_SEND 预览/保存与本轮 PROCESS_TEXT 无日期待确认、本地保存且不写日历通过 | 默认时刻在预览/详情披露；直接粘贴入口边界 |
-| A04 | 自动读取真实 QQ 群通知，无需扫码 | `MessageListener` 白名单实现；0.1.4 设置说明及链接通过；总开关/普通消息频道原关闭，联调临时开启后仍未观察到指定测试标记，**真实 QQ 链路待验证** | 已登录 QQ 的真实群新消息 → 系统通知 → 任务；记录可获取与不可获取的场景、版本和时间 |
+| A04 | 自动读取真实 QQ 群通知，无需扫码 | **0.1.4 / QQ 9.3.60 / P780：一条指定真实新通知 → 唯一任务 → 真实 Calendar 已通过**；期限及 15 分钟提醒行正确，设置/任务已恢复清理 | 更多通知样式、前后台/群免打扰/正文隐藏条件和客户端版本；本任务未等实际响铃，不扩大本次成功范围 |
 | A05 | 自动读取真实微信群通知，无需扫码 | `MessageListener` 白名单实现；**真实微信待验证** | 真实微信新群消息到任务证据；若设备未装微信或未登录，记录外部条件不足，不写通过 |
 | A06 | 系统通知接入管线 | 外部 `test-notification-device.py` 合成通知链路通过，真实 Provider 核对通过 | 已完成该合成来源范围；真实客户端另见 A04/A05 |
 | A07 | 通知分组、多条消息及去重 | 本轮 Inbox 两任务、MessagingStyle 跨日同文两截止日、重复更新稳定及四项 Provider 实查通过；0.1.1/schema 3 在测试后重连监听再复跑通过 | 合成通知样式范围已验证；真实客户端分组/摘要及长期服务连接仍需分别观察 |
@@ -129,8 +144,8 @@ QQ 联调准备另发现原总开关和普通消息频道均关闭，已临时�
 | A15 | 手机重启、升级、改时区后的提醒恢复 | 0.1.2 / API 35 新建模拟器真实重启后，未手动启动应用就收到本 UUID 通知，任务/日历持久性及清理通过；P780 有安全锁，未重启 | 有安全锁真机及更多厂商；升级、改时区分别核查。AVD 测试前已授予精确闹钟权限，不外推默认授权状态 |
 | A16 | 系统分享/选中文字进入任务或分析 | 本轮 ACTION_SEND 提取/保存、分享进沟通/本地分析/复制、ACTION_PROCESS_TEXT 无日期预览与本地保存均通过 | 不同来源应用实际分享或选中文字菜单的可用性 |
 | A17 | 应用内沟通参考，不断言真实意图 | 14 条规则断言通过；本轮主应用分享进沟通、本地分析及复制一致通过；fixture 卡片复制一致通过 | 真实用户文字质量与意图判断不能由合成样例保证 |
-| A18 | QQ/微信当前聊天页面浮层 | **API 30 真机及 API 35 模拟器各有 fixture-target 65 条断言通过；真实客户端待验证**，覆盖入口/展开/收起、草稿/password 排除、复制和拖动 | 两种真实客户端的页面节点与输入控件结构 |
-| A19 | 浮层生命周期及分析内容一致 | API 30/35 fixture 片段固定、重开新片段、复制、拖动及离页清理通过；API 35 无安全锁关屏/唤醒 22 条通过 | 真实安全锁及 requestDismissKeyguard 回调分支、真实客户端、云结果身份一致、长期后台；强停后重新授权/连接 |
+| A18 | QQ/微信当前聊天页面浮层 | **0.1.5 QQ 9.3.60 指定文字聊天入口/时限/卡片/正文通过**；fixture 72 条含深层非重要正文及草稿子树/密码排除通过 | 真实 QQ 草稿/密码/复制未单独操作；真实微信、更多客户端版本与页面类型 |
+| A19 | 浮层生命周期及分析内容一致 | 0.1.5 fixture 72 条的固定/重开/复制/拖动/离页清理通过；真实 QQ 返回“今天”浮层消失；历史 API 35 无安全锁关屏/唤醒 22 条通过 | 真实安全锁及 requestDismissKeyguard 回调分支、更多真实客户端页面、云结果身份一致、长期后台；强停后重新授权/连接 |
 | A20 | 可选真实云模型分析 | 手动与可选实时模式已实现；地址测试通过；**真实服务待验证** | 用户自行配置有效服务/模型/密钥后成功返回；无正文/密钥日志；服务拒绝或断网可明确提示 |
 | A21 | 云请求协议、错误、限额与取消 | API 30 真机及 API 35 模拟器 `model` 各 64 条内存 HTTPS 契约通过，含实时双开关与配置门槛 | 真实 TLS、鉴权、网络取消仍需另验，不能称已连通真实模型 |
 | A22 | 隐私范围与本地优先 | 模型契约开关/配置门槛/脱敏/取消、闲聊通知不保存通过；本轮 fixture 草稿/password 排除、本地分析与复制通过 | 真实页面默认/手动模式无自动请求；实时上传范围与关闭取消；无关包名与后台生命周期 |
@@ -143,7 +158,7 @@ QQ 联调准备另发现原总开关和普通消息频道均关闭，已临时�
 
 安装 debug 主应用与 fixture，开启通知读取和日历权限，确保主应用可以发布通知。Android 13+ 同时给 fixture 通知权限；精确提醒的权限和系统调度影响应记录在结果中。执行命令可见 [README](../README.md#测试)。
 
-- `phase verify_requested_calendar`：只读查询明确指定的 `task_id` 与至少 8 字符的唯一 `marker`；要求真实 QQ/微信自动导入来源，核对同一任务的系统事件标题、截止时间、独立本地日历及单条 15 分钟提醒。不扫描其他任务、不修改或删除任务；当前只有实现/构建证据，尚无正向执行结果。
+- `phase verify_requested_calendar`：只读查询明确指定的 `task_id` 与至少 8 字符的唯一 `marker`；要求真实 QQ/微信自动导入来源，核对同一任务的系统事件标题、截止时间、独立本地日历及单条 15 分钟提醒。不扫描其他任务、不修改或删除任务；0.1.4 已对指定真实 QQ 导入任务正向执行 PASS/code -1，核验不代表提醒实际响铃。
 - `phase core`：真实 SQLite、Calendar Provider、完成/恢复、删除；不会代替 UI 操作测试或跨进程持久性测试。
 - `phase ui`：实际点击任务表单、填写标题、保存、编辑、完成/恢复、二次确认删除及 ACTION_SEND 提取；也检查 PROCESS_TEXT 无日期任务不写日历、分享进入沟通/本地分析/复制一致。只清理本轮 UUID 任务，复制检查在内存保留并恢复原剪贴板。
 - `phase reminder_snapshot`：跨 TaskStore 实例完成/删除与恢复/通知派发竞争，检查无遗留 PendingIntent/通知/标记；实际等待旧截止无提醒、新截止触发真实闹钟，并核对最新日历；只清理本轮 UUID。
@@ -172,7 +187,9 @@ QQ 联调准备另发现原总开关和普通消息频道均关闭，已临时�
 | --- | --- |
 | 执行日期、时区 | 2026-10-02 至 2026-10-03，Asia/Shanghai；真实整点检查为 10-03 00:00，其他精确日志时间见原始记录 |
 | 手机型号、Android/API、系统构建 | P780，Android 11 / API 30，`RKQ1.210715.001 release-keys` |
-| 当前交付 / 构建标识 | versionName `0.1.4`、versionCode `5`、schema 3；主应用 debug/release、lint 成功，fixture 未重建；通知说明与客户端设置入口手动通过 |
+| 当前交付 / 构建标识 | versionName `0.1.5`、versionCode `6`、schema 3；QQ 深层正文修复及通知指引，主应用/fixture 构建与安装成功，最终 fixture 72 条及真实 QQ 指定文字浮层通过 |
+| 0.1.5 交付包 | [USTC-Scheduler-0.1.5-debug.apk](../artifacts/USTC-Scheduler-0.1.5-debug.apk) SHA-256：`680bd76ceacb31ac40c6cb09f39f4ee60580337d582cdd6504dc802b48f1a110` |
+| 0.1.4 构建基线 | 主应用 debug/release/lint 成功，fixture 未重建；设置入口、真实 QQ 指定通知到任务/日历通过 |
 | 0.1.4 交付包 | [USTC-Scheduler-0.1.4-debug.apk](../artifacts/USTC-Scheduler-0.1.4-debug.apk) SHA-256：`2dc39a3a9c4ac2be6a85f7af7ddae66e4d82582a4a3bd6f6d103924086fdb3ce` |
 | 0.1.4 USB 安装 | [phone-0.1.4-install.log](../artifacts/phone-0.1.4-install.log)：Success，实际 code 5；Bound、NLS connected、自动导入开启、云双开关关闭、早晚 08/21 |
 | 0.1.3 交付包 | [USTC-Scheduler-0.1.3-debug.apk](../artifacts/USTC-Scheduler-0.1.3-debug.apk) SHA-256：`86e9e91f318cab998d3cf7181648154a61bcc635bec22370f6fd6f099d62d3d9` |
@@ -182,16 +199,16 @@ QQ 联调准备另发现原总开关和普通消息频道均关闭，已临时�
 | 0.1.1 构建基线 | versionCode `2`、schema 3；`artifacts/build-0.1.1.log` 构建成功，debug/release 与 fixture debug 产物已生成 |
 | 0.1.1 交付包校验 | [USTC-Scheduler-0.1.1-debug.apk](../artifacts/USTC-Scheduler-0.1.1-debug.apk) SHA-256：`382aa19480c8c5c2718223f9791953ebe0847bbc6837bb9b596bf13209d82720` |
 | 0.1.0 包基线 | versionName `0.1.0`、versionCode `1`，debug；原交付包 `artifacts/USTC-Scheduler-0.1.0-debug.apk` SHA-256：`95b9c41c1bc82976cf6d77d137432b5d5e2ab6a3d1ec3fd34b7f38c63270ca12`；不能将该 hash 用于 0.1.1 |
-| QQ / 微信版本、登录与通知前提 | QQ `9.3.60`、微信 `8.0.79`；QQ 已进入用户指定测试群，微信登录状态及两者真实新通知链路仍未验证；截至 2026-10-03 12:22 手机锁定，QQ 临时通知设置尚待恢复 |
+| QQ / 微信版本、登录与通知前提 | QQ `9.3.60` 一条指定真实通知链路通过；微信 `8.0.79` 登录/真实消息待验。QQ Android 总开关/普通消息、客户端系统通知/正文预览已恢复关闭，恢复记录为 false |
 | 日历、通知读取、通知显示、精确闹钟、无障碍权限 | 设置截图显示前三项及自动提取开启；fixture 浮层证明当时无障碍服务工作；API 30 无 Android 12+ 精确闹钟特殊授权流程 |
-| APK 构建与静态检查 | `artifacts/build-0.1.4.log` 主应用 debug/release/lint 成功，0 errors / 18 warnings，fixture 未重建；0.1.3 同计数构建保留；0.1.2 同计数构建保留；0.1.1 构建及当次 0 errors / 17 warnings 保留为历史证据；`build-final.log` 为 0.1.0 基线 |
+| APK 构建与静态检查 | `artifacts/build-0.1.5.log` 主应用 debug/release、fixture debug、lint 成功，0 errors / 18 warnings；0.1.4 同计数主应用构建保留（当次 fixture 未重建）；0.1.3 同计数构建保留；0.1.2 同计数构建保留；0.1.1 构建及当次 0 errors / 17 warnings 保留为历史证据；`build-final.log` 为 0.1.0 基线 |
 | 首版设备检查基线 | `artifacts/device-final.log` 五个阶段均 PASS；model 为 64 条内存契约，不联网 |
 | 0.1.3 提醒回归 | `artifacts/device-0.1.3.log` 的 core、reminder_snapshot、reminder_lifecycle 与 platform_status 均 PASS/code -1；跨实例竞争、旧/新截止真实闹钟及最新日历通过 |
 | 本轮提醒与扩展 UI | `artifacts/device-extended.log` 的提醒及早期扩展 UI 均 PASS/code -1；最终 schema 3 的完整 UI 复跑为 `artifacts/device-ui-v3.log`，PASS/code -1；当次系统通知重新授权为 NOT TESTED，后续独立 Settings 验证已通过 |
 | 本轮日历撤权/恢复 | 最终 schema 3 的 `artifacts/calendar-permissions-v3.log` 实际撤权、本地保存/删除补偿、恢复补同步及清理均 PASS；`calendar-permissions-device.log` 保留为早期基线 |
 | 外部通知检查 | 基线 `notification-final.log` 单任务链路 PASS；本轮 `notification-batch-device.log` 批量 PASS；0.1.1/schema 3 的 `notification-batch-v3-rebound.log` 四任务复跑 PASS，均为 synthetic fixture |
 | 通知监听重连条件 | `notification-batch-v3.log` 首次超时保留；instrumentation 后监听回调停滞，重新连接本应用原已授权的监听后复跑通过，不称无条件后台可达 |
-| 本轮浮层检查 | `artifacts/overlay-device.log` fixture-target 65 assertions PASS/code -1；没有真实 QQ/微信或云调用 |
+| 本轮浮层检查 | `overlay-0.1.5.log` 最终 fixture 72 assertions PASS/code -1；`qq-chat-live-0.1.5.log` 真实 QQ 指定文字片段通过、原授权/服务状态保留、云关闭；历史 65 条日志不重标版本 |
 | schema 3 删除导入抑制 | `artifacts/device-import-deletion.log` 中 `import_deletion` 与 `core` 均 PASS/code -1；隔离迁移、持久抑制、指纹/新截止/人工重导边界已验证 |
 | 强停重开提醒 | `artifacts/reopen-device.log` PASS；仅本包本轮 UUID 活动提醒；本机无障碍在强停后需恢复授权/连接 |
 | 短时强制 Doze | `artifacts/doze-device.log` PASS；P780 本轮强制 deep IDLE 中收到真实通知，已 unforce 恢复 ACTIVE 并清理 |
@@ -199,7 +216,7 @@ QQ 联调准备另发现原总开关和普通消息频道均关闭，已临时�
 | API 35 模拟器 | `artifacts/device-api35.log` core/ui/model PASS、model 64 条；`artifacts/overlay-api35.log` 65 条 PASS；均为 0.1.1 验收构建，不是真实 QQ/微信或模型服务 |
 | API 35 screen / 重启 | `screen-api35.log` 无安全锁关屏/唤醒 22 条 PASS；`reboot-emulator.log` 0.1.2 在已授予精确闹钟的新 AVD 真实重启后先收到通知，再核对数据/清理，PASS；JSON 无待恢复事项 |
 | UI 与浮层截图 | 首页、设置、浮层入口、卡片及 `phone-chat-before-drag.png` / `phone-chat-drag-fixed.png` 已检视，位于 `artifacts/`；UI 增删改/完成恢复/分享日志通过；拖动后开关仍开启 |
-| 真实 QQ/微信消息记录 | QQ 指定真实测试标记尚未观察到，临时开启的原关闭通知设置待恢复；微信真实消息仍待验证，不得以 fixture 或设置入口检查代替 |
+| 真实 QQ/微信消息记录 | 0.1.4 QQ 指定新通知唯一导入、期限及 Calendar/15 分钟提醒行验证通过；任务正常 UI 删除、设置恢复、QQ 消息未删。真实微信仍待验证 |
 | 真实模型服务请求 | 待填；无配置时保持未验证 |
 | API 30 系统通知总开关 | `notification-settings-0.1.3.log` 最终 RESULT PASS、`notification-settings-0.1.3-output.log` code -1；新版实际 Settings 关闭/恢复、同一 Activity.onResume 重排及真实未来提醒通过，原总开关及本 UUID 已恢复清理；0.1.2 首次通过及历史 AppOp 失败均保留 |
 | 仍未验证 | 自然长期 Doze、P780 安全锁浮层清理与重启、升级/改时区、默认 21:00；默认 08:00 的完整正文及整夜连续观察；不由短时强制 idle、无安全锁 AVD 重启、真实 00:00 或日历重新授权外推 |

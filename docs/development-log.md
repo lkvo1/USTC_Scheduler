@@ -30,7 +30,7 @@
 
 强停测试结束后重新启用了原有无障碍授权，确认服务处于 Bound、Crashed services 为空，`phone-post-reopen-badge.png` 再次显示 fixture 入口；未发现本应用 AndroidRuntime 崩溃记录。此次恢复属于测试后的重新启用，未将它计作无障碍自动恢复通过。
 
-真实 QQ/微信消息、真实模型服务以及长时间后台行为分别保留待验证，不以编译、静态测试或合成会话替代。
+首版阶段真实 QQ/微信消息、真实模型服务以及长时间后台行为分别保留待验证；后续 QQ 实测另列，不以编译、静态测试或合成会话替代。
 
 ## 2026-10-02：0.1.1 修复与扩展真机验证
 
@@ -94,7 +94,7 @@ API 30 通知恢复检查保留了 [首次失败](../artifacts/notification-perm
 
 早先安全锁屏造成的设置测试阻塞已解除；没有修改或绕过安全锁，也没有重启 USB 手机。本轮补齐的是 API 30 实际通知总开关恢复，不代表 Android 13+ 运行时权限、真实 QQ/微信、真实云模型、自然长期 Doze 或其他厂商兼容性已验收。
 
-0.1.3 随后在同台手机复跑实际 Settings 总开关：[notification-settings-0.1.3.log](../artifacts/notification-settings-0.1.3.log) 最终 RESULT PASS，[设备端输出](../artifacts/notification-settings-0.1.3-output.log) code -1。关闭后 canNotify=false、失败不记已提醒；恢复原开关后，仅同一 MainActivity.onResume 重排，等待真实 AlarmManager 送达，定向清理本轮 UUID；输出已采用中性“恢复原通知设置”。[安装记录](../artifacts/phone-0.1.3-install.log) 补充实查 versionName 0.1.3/code 4，[收尾服务状态](../artifacts/phone-0.1.3-services.log) 确认原通知监听与无障碍授权保留、无障碍 Bound、NLS connected、自动导入开启、云双开关关闭。真实 QQ/微信及真实云服务仍未计入已通过范围，不在文档保存实际群号、群名或成员信息。
+0.1.3 随后在同台手机复跑实际 Settings 总开关：[notification-settings-0.1.3.log](../artifacts/notification-settings-0.1.3.log) 最终 RESULT PASS，[设备端输出](../artifacts/notification-settings-0.1.3-output.log) code -1。关闭后 canNotify=false、失败不记已提醒；恢复原开关后，仅同一 MainActivity.onResume 重排，等待真实 AlarmManager 送达，定向清理本轮 UUID；输出已采用中性“恢复原通知设置”。[安装记录](../artifacts/phone-0.1.3-install.log) 补充实查 versionName 0.1.3/code 4，[收尾服务状态](../artifacts/phone-0.1.3-services.log) 确认原通知监听与无障碍授权保留、无障碍 Bound、NLS connected、自动导入开启、云双开关关闭。0.1.3 阶段尚无真实 QQ/微信或云服务证据，后续 QQ 结果另列；不在文档保存实际群号、群名或成员信息。
 
 ## 2026-10-03：0.1.4 通知前提说明与联调准备
 
@@ -102,10 +102,26 @@ API 30 通知恢复检查保留了 [首次失败](../artifacts/notification-perm
 
 生产改动仅在设置页增加通知接收前提说明，以及 QQ/微信系统通知设置链接。[notification-guide-0.1.4.log](../artifacts/notification-guide-0.1.4.log) 记录手机手动验证：说明与链接可见，两项链接分别打开对应客户端的系统通知设置页，随后返回；入口验证本身没有更改第三方频道。0.1.3 的 193 核心断言、聊天 14/11/23、87 条 Python 模拟测试及真机回归保留原版本归属，不标为 0.1.4 重新执行。
 
-联调准备发现 QQ 通知总开关及普通消息频道原先均关闭，已临时开启，原状态与待恢复标志留在本地 `artifacts/qq-settings-recovery.json`。尚未观察到本轮指定真实测试标记，不将准备工作或监听连接状态记为真实 QQ 链路通过；后续需恢复原开关与频道状态。文档不写入实际群号、群名、成员或聊天内容。
+联调准备发现 QQ 通知总开关及普通消息频道原先均关闭，已临时开启，原状态与待恢复标志留在本地 `artifacts/qq-settings-recovery.json`。该准备阶段尚未观察到指定真实测试标记，没有将准备工作或监听连接状态记为通过；后续实际成功及设置恢复见下文。文档不写入实际群号、群名、成员或聊天内容。
 
-新增 debug `verify_requested_calendar` 仅只读核验明确指定的任务 UUID 和唯一测试标记，检查真实通知自动导入来源、系统日历事件与提醒行。该检查未取得正向运行证据，不因源码已构建而写通过；仍待真实自动导入任务后执行。真实 QQ/微信及真实云模型继续保留未验状态。
+新增 debug `verify_requested_calendar` 仅只读核验明确指定的任务 UUID 和唯一测试标记，检查真实通知自动导入来源、系统日历事件与提醒行。该阶段检查尚未取得正向运行证据，没有因源码已构建而写通过；后续已对真实 QQ 任务完成正向核验，详见下文。真实微信及云模型仍待验。
 
 2026-10-03 12:22 进行只读回查，[daily-morning-0.1.4.log](../artifacts/daily-morning-0.1.4.log) 确认安装版为 0.1.4、最后更新时间 01:23:48；活动 `daily:morning` 通知创建于当天 **08:00:01.661**，标题、本地规则标签与 PRIVATE 可见性正确。未发送广播、改时钟或改提醒小时。这是默认 08:00 的实际送达事后证据，未核对完整任务正文、未连续观察整夜/Doze，不外推长时后台可靠性；默认 21:00 仍待验。
 
-同次状态确认手机再次安全锁定，尚未观察到真实 QQ 指定测试标记；已请求用户解锁并发送指定消息。没有改锁或绕过锁屏，也不在文档引用私人锁屏截图。QQ 临时通知设置恢复仍由联调收尾处理，未提前写为已恢复。
+同次状态确认手机再次安全锁定，尚未观察到真实 QQ 指定测试标记；已请求用户解锁并发送指定消息。没有改锁或绕过锁屏，也不在文档引用私人锁屏截图。当时 QQ 临时通知设置仍待收尾恢复，后续实际恢复结果见下文。
+
+## 2026-10-03：真实 QQ 通知通过与 0.1.5 浮层适配
+
+0.1.4 在 QQ 9.3.60 / P780 API 30 完成一条指定真实新通知到唯一任务的自动导入，[qq-notification-live-result.json](../artifacts/qq-notification-live-result.json) 记录截止正确为 2026-10-04 18:00。[qq-calendar-live-0.1.4.log](../artifacts/qq-calendar-live-0.1.4.log) 的 `verify_requested_calendar` PASS/code -1，只读确认指定任务对应真实日历的标题、截止时间、独立本地日历与单条提前 15 分钟提醒。未等待实际响铃，[qq-real-0.1.4.log](../artifacts/qq-real-0.1.4.log) 明确记录该限制。
+
+首次用户测试消息在 QQ 界面可见，但没有系统通知或自动导入；Android 总开关与普通消息频道当时已开启。随后允许 QQ 客户端内系统消息通知与正文预览，用户重发后成功。不能把成功归为某个单一开关的作用，也不能把首次没有系统通知归为解析器故障。四项临时设置均按恢复记录还原为关闭，`artifacts/qq-settings-recovery.json` 中 restore_required=false；客户端系统消息通知原状态依客户端提示推定，依据保留。测试任务通过正常 UI 删除，QQ 消息未删，云始终关闭，不将群聊标识、成员或测试原文写进文档。
+
+通知导入通过后，0.1.4 真实 QQ 浮层仍只出现入口/卡片而未捕获正文。初次诊断发现正文深度 24 超过旧 MAX_DEPTH 20，页面 133 节点；0.1.5 中间版只提高深度到 32，合成 69 条通过，但真实 QQ 依旧缺正文。中间构建、安装、浮层日志按 `*-0.1.5-depth-only` 单独保留，不作为最终交付证明。[qq-node-comparison.log](../artifacts/qq-node-comparison.log) 进一步确认同页压缩树仅 47 节点且无测试正文，完整树有正文：生产服务还需 `flagIncludeNotImportantViews`。
+
+最终 **0.1.5 / versionCode 6** 同时使用深度 32、该标志及 editable 子树整体跳过，仍限定 QQ/微信可见节点、最多 220 节点；没有把 contentDescription 加入消息正文。设置页补齐 QQ 客户端“系统消息通知”和“通知显示消息预览”的准确指引，[说明截图](../artifacts/phone-0.1.5-notification-guide.png) 已核对。[build-0.1.5.log](../artifacts/build-0.1.5.log) 最终主应用 debug/release、fixture debug、lint BUILD SUCCESSFUL，lint 0 errors / 18 warnings；[最终 APK](../artifacts/USTC-Scheduler-0.1.5-debug.apk) SHA-256 为 `680bd76ceacb31ac40c6cb09f39f4ee60580337d582cdd6504dc802b48f1a110`。[安装记录](../artifacts/phone-0.1.5-install.log) 主应用与 fixture 均 Success、实际 0.1.5/code 6。
+
+[overlay-0.1.5.log](../artifacts/overlay-0.1.5.log) 最终 **72 assertions、PASS/code -1**：实际正文/草稿/密码深度 29、editable 子节点深度 30，正文 important=false，共 40 节点；深层非重要正文读取、草稿子树/密码排除、固定片段、复制、拖动和离页清理均通过。不能将这份最终 72 条与中间版 69 条混同。
+
+[qq-chat-live-0.1.5.log](../artifacts/qq-chat-live-0.1.5.log) 记录 QQ 9.3.60 / P780 的最终真实文字聊天验证：入口及时限提示、卡片展开、指定测试正文、本地规则标签及云按钮禁用均正确，返回自身“今天”后浮层消失。原服务授权精确保留、Bound/NLS=true，云双开关关闭。真实 QQ 草稿、密码、复制未单独操作，不能由 fixture 外推；真实微信和真实云仍待验，不保存私人聊天截图或测试原文。
+
+[qq-live-cleanup.log](../artifacts/qq-live-cleanup.log) 确认测试任务正常 UI 删除、无日历删除队列或该任务闹钟引用，四项临时 QQ 设置恢复关闭，QQ 聊天未删。删除后未直接查询 Calendar Provider，不能声称这一清理结果包含事件删除后的 Provider 实查。真实通知→任务→日历通过归属 0.1.4，最终真实 QQ 浮层通过归属 0.1.5。

@@ -1,14 +1,28 @@
 # 后台与通知恢复验证
 
-本文分别记录 P780 / Android 11 / API 30 真机与项目专用 Android 15 / API 35 模拟器的已执行结果。短时合成测试不替代真实 QQ/微信、真实云模型、自然长期省电或其他机型验收；API 35 真实重启结果也不外推到有安全锁的 USB 手机。
+本文分别记录 P780 / Android 11 / API 30 真机与项目专用 Android 15 / API 35 模拟器的已执行结果。合成检查与真实客户端证据分别记录；本轮 QQ 指定通知成功不替代真实微信、真实云模型、自然长期省电或其他机型验收；API 35 真实重启结果也不外推到有安全锁的 USB 手机。
 
-## 0.1.4 通知设置入口与真实 QQ 联调状态
+## 已通过：0.1.4 指定真实 QQ 通知到任务与日历
 
-[build-0.1.4.log](../artifacts/build-0.1.4.log) 中主应用 debug/release、lint 成功，0 errors / 18 warnings；fixture 未重建。[安装记录](../artifacts/phone-0.1.4-install.log) 确认 P780 为 0.1.4/code 5，无障碍 Bound、NLS connected、自动导入开启、云双开关关闭、早晚时刻 08:00/21:00。[通知说明验证](../artifacts/notification-guide-0.1.4.log) 实际通过设置说明和 QQ/微信对应系统页面入口，没有在入口验证中修改第三方频道。本页此前的提醒、Doze 和重启结果保留原版本，不称为 0.1.4 重新测试。
+[qq-notification-live-result.json](../artifacts/qq-notification-live-result.json) 与 [qq-real-0.1.4.log](../artifacts/qq-real-0.1.4.log) 记录 QQ 9.3.60 / P780 API 30 的指定真实新通知成功自动导入唯一任务，截止时间正确为 **2026-10-04 18:00**。[qq-calendar-live-0.1.4.log](../artifacts/qq-calendar-live-0.1.4.log) 中 `verify_requested_calendar` PASS/code -1：只读核验该任务对应系统事件的标题、截止时间、独立本地日历归属及单条提前 15 分钟提醒，均一致。未等待该任务实际响铃，也不外推所有通知样式或客户端版本。
 
-真实 QQ 联调准备另发现原通知总开关与普通消息频道均关闭，已临时开启；原状态记录在本地 `artifacts/qq-settings-recovery.json`，当前 `restore_required=true`，尚待恢复。开始前与临时开启后截图分别位于本地 `artifacts/qq-notifications-before.png`、`artifacts/qq-notifications-test-enabled.png`。截至 2026-10-03 12:22 手机再次被安全锁锁定，已请求用户解锁并发送指定消息；真实测试标记仍未观察到。通知监听连接不能代替实际接收证据，也不证明 QQ 消息已进入任务和日历。文档不保存群聊标识、成员或聊天内容。
+首次测试消息已在 QQ 界面可见，但未出现系统 QQ 通知或自动导入。当时 Android 总开关与普通消息频道已经开启；随后允许 QQ 客户端内“系统消息通知”和“通知显示消息预览”，用户重新发送后成功。多个条件变化，不能确定某一个开关是唯一原因；未发出系统通知也不等于解析器故障。12:22 安全锁屏属于较早阶段，后续解锁后完成本次验证，未修改或绕过安全锁。
 
-联调收尾应依据恢复记录，在 QQ 自身系统通知设置中恢复原总开关及普通消息频道状态，再核对并更新恢复记录；不能用本应用的通知开关或 AppOp 查询代替 QQ 实际设置。新增 `verify_requested_calendar` 只读检查明确指定的真实导入任务及测试标记，目前没有正向执行结果；不以此实现代替待验的真实接入链路。
+本地 `artifacts/qq-settings-recovery.json` 已记录 Android 总开关、普通消息频道、QQ 客户端系统消息通知、正文预览四项均恢复关闭，`restore_required=false`。客户端系统消息通知的原关闭状态依据当时客户端提示推定，恢复依据保留在该记录。测试任务通过应用正常 UI 删除，QQ 消息未删除，云调用始终关闭。文档不保存群号、群名、成员或测试标记原文，也不链接私人聊天/锁屏截图。
+
+0.1.4 的 [构建记录](../artifacts/build-0.1.4.log)、[安装记录](../artifacts/phone-0.1.4-install.log) 与 [设置入口检查](../artifacts/notification-guide-0.1.4.log) 保留。入口检查中的 NOT VERIFIED 是当时状态，后续真实通知及只读日历成功以本节日志为准；此前版本的提醒、Doze 和重启证据不改标为 0.1.4 重新执行。
+
+## 已通过：0.1.5 真实 QQ 指定文字浮层
+
+[qq-chat-live-0.1.5.log](../artifacts/qq-chat-live-0.1.5.log) 记录 P780 / API 30、QQ 9.3.60 指定文字聊天的最终视觉验证：浮动入口及时限提示存在，展开卡片含指定测试正文，本地规则标签正确，云操作按钮禁用。返回本应用“今天”后浮层消失；原服务授权精确保留，无障碍 Bound、通知监听连接，云双开关关闭。真实 QQ 的草稿、密码和复制没有单独操作，真实微信及云模型仍待验。
+
+0.1.4 的失败有两项读取条件：正文深度 24 超过旧上限 20；[节点对照](../artifacts/qq-node-comparison.log) 同页完整导出为 133 节点且含正文，压缩导出仅 47 节点且正文缺失。只提高深度的中间版虽有 fixture 69 条通过，真实 QQ 仍失败，相关 `overlay-0.1.5-depth-only.log`、`build-0.1.5-depth-only.log` 和 `phone-0.1.5-depth-only-install.log` 保留。最终代码同时使用深度 32、`flagIncludeNotImportantViews`，整体跳过 editable 子树；220 节点上限、可见文字限制保持，不将 contentDescription 作为正文。
+
+最终 [overlay-0.1.5.log](../artifacts/overlay-0.1.5.log) 为 **72 assertions、PASS/code -1**：实际正文、草稿、密码深度 29，editable 子节点深度 30，正文 important=false，合计 40 节点。深层非重要正文读取、草稿子树和密码排除、固定片段、复制、拖动、离页清理全部通过；这些额外行为属于合成 fixture，不能外推成真实 QQ 操作记录。
+
+[build-0.1.5.log](../artifacts/build-0.1.5.log) 的最终主应用 debug/release、fixture debug、lint 成功，lint 0 errors / 18 warnings；[安装记录](../artifacts/phone-0.1.5-install.log) 两包 Success、实际主应用 0.1.5/code 6。最终 APK SHA-256 为 `680bd76ceacb31ac40c6cb09f39f4ee60580337d582cdd6504dc802b48f1a110`，替换仅改深度的中间产物校验值。[设置指引截图](../artifacts/phone-0.1.5-notification-guide.png) 已核对客户端内两个通知选项说明。
+
+[qq-live-cleanup.log](../artifacts/qq-live-cleanup.log) 确认真实联调测试任务已正常 UI 删除，无待删除日历队列和该任务闹钟引用，临时四项 QQ 设置恢复关闭，QQ 消息未删除。删除后没有直接重新查询 Calendar Provider，因此不将该清理记录描述为事件删除后的 Provider 实查。通知到日历的正向证据属于 0.1.4，最终聊天浮层正向证据属于 0.1.5。
 
 ## 已确认：0.1.4 默认 08:00 早间通知事后送达证据
 
@@ -120,4 +134,4 @@ python3 scripts/test-device.py -s SERIAL --phases daily_clock --report artifacts
 
 本轮只读预检确认手机存在安全锁，`secure=true`。重启后无法无人完成首次解锁，因此没有执行重启，也没有关闭、更换或绕过安全锁。需要用户能够完成重启后的解锁，才能验证实际重启、解锁、任务保留及后续提醒；当前只保留待验状态。
 
-已有 [强停后重开证据](../artifacts/reopen-device.log)、短时强制 Doze 及无安全锁 API 35 AVD 重启均不能替代这台手机的重启验收。[phone-0.1.2-install.log](../artifacts/phone-0.1.2-install.log) 仅确认新版本安装、原服务重连/无障碍 Bound、08/21 小时及云双开关关闭状态保留；当次手机安全锁未改、未解锁，也没有重启。后续已解锁并通过上述实际通知总开关测试，但仍未执行该手机的重启。真实安全锁浮层清理、自然长期省电、真实 QQ/微信和真实云模型仍未由本页测试验证。
+已有 [强停后重开证据](../artifacts/reopen-device.log)、短时强制 Doze 及无安全锁 API 35 AVD 重启均不能替代这台手机的重启验收。[phone-0.1.2-install.log](../artifacts/phone-0.1.2-install.log) 仅确认新版本安装、原服务重连/无障碍 Bound、08/21 小时及云双开关关闭状态保留；当次手机安全锁未改、未解锁，也没有重启。后续已解锁并通过上述实际通知总开关测试，但仍未执行该手机的重启。真实安全锁浮层清理、自然长期省电、真实微信和真实云模型仍未验证；QQ 指定通知链路以本页单独结果为准。

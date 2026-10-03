@@ -2,7 +2,9 @@
 
 `OverlayChecks` 是 debug instrumentation，目标包为 **`cn.edu.ustc.scheduler.fixture`**。测试运行及结束不会主动停止主应用，也不更改系统无障碍授权；获取 UiAutomation 时使用 `FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES`，以保留主应用已经绑定的服务。它只操作合成 fixture 和蜗壳主应用。
 
-当前交付状态：已在 P780 / Android 11 实际运行，`artifacts/overlay-device.log` 返回 **65 assertions、最终 PASS 及 code -1**。以下合成 fixture 场景已通过；真实客户端、锁屏和云模型仍不在本轮证明范围内。
+当前最终交付为 **0.1.5/code 6**。[overlay-0.1.5.log](../artifacts/overlay-0.1.5.log) 在 P780 / Android 11 返回 **72 assertions、PASS/code -1**，覆盖深层非重要正文和编辑框子树排除。早期 [overlay-device.log](../artifacts/overlay-device.log) 的 65 条及 API 35 的 65 条保留原版本归属。
+
+另有 [qq-chat-live-0.1.5.log](../artifacts/qq-chat-live-0.1.5.log) 的真实 QQ 9.3.60 指定文字聊天检查：入口及时限提示、卡片展开、指定正文、本地规则标签及云按钮禁用通过，返回“今天”后浮层消失。真实 QQ 草稿、密码、复制未单独操作，不能用下面的 fixture 断言扩大范围；微信、锁屏及真实云模型仍待验。
 
 ## 运行前
 
@@ -24,8 +26,8 @@ adb -s SERIAL shell am instrument -r -w cn.edu.ustc.scheduler.fixture/.OverlayCh
 
 | 操作 | 成功判据 |
 | --- | --- |
-| 打开合成聊天页面 | 本地浮层入口存在，可通过真实触摸注入展开；卡片包含合成 Alpha 片段并标注非 AI |
-| 草稿排除 | 先确认 fixture 暴露了带哨兵文本的 editable 节点，再确认浮层整个卡片不包含该哨兵 |
+| 深层非重要正文与入口 | 实查正文、草稿和 password 深度 29，editable 子节点深度 30，合计 40 节点；正文 important=false。入口可展开，卡片包含合成 Alpha 并标注非 AI |
+| 草稿子树排除 | 先确认 fixture 暴露带哨兵的 editable 节点及非 editable 子节点，再确认卡片不含父节点或子节点草稿；整个编辑框子树跳过 |
 | 密码节点排除 | 先确认 fixture 暴露了非 editable、但 `isPassword=true` 的合成节点，再确认浮层不包含其哨兵 |
 | 片段固定 | 卡片展开后，在 fixture 主线程把消息改为 Beta，等待超过服务的轮询/合并周期；卡片仍是 Alpha 和原分析 |
 | 复制 | 从卡片解析“回复参考”，点击复制，断言剪贴板文本与该回复完全一致；卡片保持展开 |
@@ -37,9 +39,17 @@ adb -s SERIAL shell am instrument -r -w cn.edu.ustc.scheduler.fixture/.OverlayCh
 
 UiAutomation 需要读取窗口列表。检查其他窗口时只查看窗口类型/焦点及根节点包名；只遍历 fixture 应用窗口和 `cn.edu.ustc.scheduler` 的 accessibility overlay。不会遍历真实 QQ/微信或其他应用的正文。所有获取的节点和窗口对象在读取后释放。
 
+## 最终修复与真实客户端范围
+
+真实 QQ 正文在深度 24，超过旧服务上限 20；同页完整树 133 节点可读到正文，而压缩树 47 节点不包含正文。最终服务采用深度上限 32 与 `flagIncludeNotImportantViews`，仍限制总量 220、仅收集白名单可见节点的 text，并跳过密码节点和 editable 整个子树。contentDescription 仍只用于输入框/搜索框识别，不加入消息正文。
+
+只提高深度的中间版 `overlay-0.1.5-depth-only.log` 虽有 69 条通过，真实 QQ 仍未捕获正文；最终 72 条结果包含非重要节点与编辑框子节点条件，实际 QQ 正文也经独立视觉核对。两个版本不得混称为同一最终测试。最终 APK SHA-256 为 `680bd76ceacb31ac40c6cb09f39f4ee60580337d582cdd6504dc802b48f1a110`。
+
+真实 QQ 浮层检查结束时原服务授权精确保留、无障碍 Bound、NLS connected，云双开关关闭。QQ 临时通知设置已恢复，测试任务正常 UI 删除；消息未删，私人聊天截图和测试原文不保存在文档中。0.1.4 的真实通知→任务→日历是独立证据，不与 0.1.5 浮层结果混同。
+
 ## 不能由这次检查证明的项目
 
-- 真实 QQ/微信是否正确暴露消息、输入框或密码属性，以及不同客户端版本的行为。
+- 真实 QQ 草稿、密码、复制及更多页面/版本；真实微信消息、输入框或密码属性。当前 QQ 正文通过仅限独立记录的指定文字聊天。
 - 真正的账号密码字段在各厂商系统中的实现。合成 password 节点是有意构造的策略检查，独立于 editable 过滤；它不是密码控件的完整兼容性测试。
 - 锁屏、重启、强停后恢复、长期省电、手动关闭设置及重新授权。
 - 真实云模型请求、实时云模式、网络取消以及云结果身份；本次要求两个云开关关闭。
