@@ -174,7 +174,7 @@ class Adb:
     def shell(self, args):
         try:
             result = subprocess.run(self.prefix + ['shell', shlex.join(args)], capture_output=True,
-                                    text=True, timeout=30)
+                                    text=True, encoding='utf-8', errors='replace', timeout=30)
         except (OSError, subprocess.TimeoutExpired) as error:
             raise CheckFailed('ADB 操作未完成；未输出设备内容') from error
         if result.returncode or re.search(r'SecurityException|Exception occurred|Unknown operation', result.stdout + result.stderr):

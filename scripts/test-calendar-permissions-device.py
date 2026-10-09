@@ -24,7 +24,7 @@ class Adb:
     def __init__(self,serial): self.prefix=['adb']+(['-s',serial] if serial else [])
     def shell(self,args):
         try:
-            result=subprocess.run(self.prefix+['shell',shlex.join(args)],capture_output=True,text=True,timeout=50)
+            result=subprocess.run(self.prefix+['shell',shlex.join(args)],capture_output=True,text=True,encoding='utf-8',errors='replace',timeout=50)
         except (OSError,subprocess.TimeoutExpired) as error:
             raise CheckFailed('ADB 操作未完成；未输出设备内容') from error
         if result.returncode or 'SecurityException' in result.stdout+result.stderr:

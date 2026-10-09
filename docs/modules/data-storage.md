@@ -1,0 +1,108 @@
+# 数据与存储
+
+## 负责什么
+
+本机保存所有数据：任务、课程、收到的原始消息、分诊记录、执行过的动作、设置和凭据。
+
+## 现在
+
+- `TaskStore`（Java，`SQLiteOpenHelper`，schema 3）：表 `tasks`、`pending_calendar_deletes`、`ignored_imports`。导入指纹去重、删除后抑制、跨实例全局写锁、变更广播 `TASKS_CHANGED`。
+- `SharedPreferences("settings")`：开关、早晚时刻、模型配置（密钥明文）、计数。
+- `SharedPreferences("group_allowlist")`：本次新增的群白名单（模式、勾选的群、最近出现的群）。
+- 应用禁用备份和数据迁移。
+
+## 设计
+
+### 迁到 Room
+
+新建 `:core:data` 模块，Room 接管同一个数据库文件，版本从 3 升到 4。
+
+```mermaid
+erDiagram
+    raw_items ||--o{ judgements : "被判断"
+    raw_items ||--o| tasks : "产生"
+    tasks ||--o{ actions : "执行过"
+    courses ||--o{ course_sessions : "每次上课"
+    raw_items {
+        TEXT id PK
+        TEXT channel
+        TEXT label
+        TEXT text
+        INTEGER received_at
+    }
+    tasks {
+        TEXT id PK
+        TEXT title
+        INTEGER due_at
+        TEXT category
+        INTEGER urgency
+        TEXT status
+        TEXT origin_item_id FK
+        TEXT import_key
+    }
+    judgements {
+        TEXT id PK
+        TEXT item_id FK
+        TEXT question_version
+        TEXT answers_json
+        REAL cost_usd
+    }
+    actions {
+        TEXT id PK
+        TEXT task_id FK
+        TEXT kind
+        TEXT external_ref
+    }
+    courses {
+        TEXT id PK
+        TEXT code
+        TEXT name
+    }
+    course_sessions {
+        TEXT id PK
+        TEXT course_id FK
+        INTEGER start_at
+        INTEGER end_at
+        TEXT place
+    }
+```
+
+- `tasks` 保留现有全部列（`id`、`title`、`source`、`original_text`、`notes`、`due_at`、`created_at`、`completed_at`、`calendar_event_id`、`completed`、`priority`、`import_key`、`notification_import`），新增 `category`、`urgency`、`status`、`origin_item_id`。
+- `pending_calendar_deletes`、`ignored_imports` 原样保留。
+- `raw_items` 默认保留 30 天，设置里可改，过期自动删。
+- `actions.kind`：`calendar`、`app_reminder`、`system_alarm`、`popup`；`external_ref` 存日历事件 ID 或闹钟请求码，任务删除时据此撤销。
+
+迁移要求：从 schema 3 升级后，任务、指纹、自动导入标记、删除队列、忽略记录全部保留。写一个 Room 的 `Migration(3, 4)`，用现有 `ImportDeletionChecks` 的思路在隔离库上验证。
+
+### Repository
+
+```kotlin
+interface TaskRepository {
+    fun observeOpen(): Flow<List<Task>>
+    suspend fun importFromTriage(item: RawItem, result: TriageResult): Task?
+    suspend fun save(task: Task)
+    suspend fun complete(id: String, done: Boolean)
+    suspend fun delete(id: String, rememberImport: Boolean = true)
+}
+```
+
+现在 `TaskStore` 里的锁和“只传 ID、重读最新任务”的提醒恢复规则，迁移后在 Repository 里继续保持。
+
+### 设置
+
+普通开关迁到 DataStore（Preferences）。迁移期间旧代码还在读 `settings`，所以先保留 SharedPreferences，等 K5 界面替换完成后一次迁移。
+
+### 凭据和密钥
+
+模型密钥、Jev 密钥、统一身份认证 TGC 用 Android Keystore 生成的 AES-GCM 密钥加密后存储。升级时把 `settings.model_key` 里的明文读出来加密，然后删掉明文。
+
+## 测试
+
+- Room 迁移测试：从真实的 schema 3 数据库文件升级，逐列比对。
+- 现有真机阶段 `core`、`import_deletion` 在新数据层上通过。
+- 加密存储：写入、读取、卸载重装后不可读。
+
+## 待定
+
+- 原始消息是否需要全文搜索（FTS）。收件箱条目多了以后可能需要。
+- 是否提供导出备份（加密 JSON）。卸载会丢数据，建议做。

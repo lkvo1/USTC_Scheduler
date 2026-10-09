@@ -14,3 +14,5 @@ artifacts/*.apk
 artifacts/*.xml
 artifacts/*.log
 artifacts/*.json
+.kotlin/
+artifacts/

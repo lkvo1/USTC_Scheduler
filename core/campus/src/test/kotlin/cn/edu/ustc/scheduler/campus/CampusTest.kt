@@ -1,0 +1,358 @@
+package cn.edu.ustc.scheduler.campus
+
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+import java.time.LocalDateTime
+
+class CasClientTest {
+    @Test fun validTgcRedirectsAndYieldsTicket() { FakeCampusServer().use { server ->
+        val cas = CasClient(CampusHttp(), "TGC-good", server.base)
+        assertTrue(cas.isValid())
+        val ticket = cas.ticket("https://jw.ustc.edu.cn/ucas-sso/login")
+        assertTrue(ticket, ticket.startsWith("ST-"))
+    } }
+
+    @Test fun expiredTgcNeedsLogin() { FakeCampusServer().use { server ->
+        val cas = CasClient(CampusHttp(), "TGC-expired", server.base)
+        assertFalse(cas.isValid())
+        assertThrows(NeedLoginException::class.java) { cas.ticket("https://jw.ustc.edu.cn/ucas-sso/login") }
+    } }
+
+    @Test fun ticketFollowsAccessGateway() { FakeCampusServer(gatewayForEams = true).use { server ->
+        val cas = CasClient(CampusHttp(), "TGC-good", server.base)
+        val ticket = cas.ticket(server.base + "/ucas-sso/login")
+        assertTrue(ticket, ticket.startsWith("ST-"))
+        assertTrue(server.requests.any { it.startsWith("GET /.isg/gateway/sso-verify") })
+    } }
+
+    @Test fun gatewaySyncStillReadsTimetable() { FakeCampusServer(gatewayForEams = true).use { server ->
+        val snapshot = CampusSync(CampusEndpoints(server.base, server.base, server.base)).run("TGC-good", null, LocalDate.of(2026, 10, 9), 1L)
+        assertTrue(snapshot.sources.all { it.ok })
+        assertEquals(24, snapshot.events.count { it.kind == EventKind.COURSE })
+    } }
+
+    @Test fun refusedTicketIsNotAnExpiredLogin() { FakeCampusServer().use { server ->
+        val cas = CasClient(CampusHttp(), "TGC-good", server.base)
+        val error = assertThrows(TicketRefusedException::class.java) { cas.ticket(server.base + "/refused-service") }
+        assertEquals("服务未授权", error.title)
+        assertTrue(cas.isValid())
+    } }
+
+    @Test fun quotedLocationIsUnwrapped() {
+        val r = HttpResult(302, "https://a.ustc.edu.cn/p", mapOf("Location" to listOf("\"/next?x=1\"")), "")
+        assertEquals("https://a.ustc.edu.cn/next?x=1", r.resolvedLocation())
+        val inner = HttpResult(302, "https://a.ustc.edu.cn/p", mapOf("Location" to listOf("\"https://id.ustc.edu.cn/cas/login?service=s\"&__ag_skip_recaptcha=1")), "")
+        assertEquals("https://id.ustc.edu.cn/cas/login?service=s&__ag_skip_recaptcha=1", inner.resolvedLocation())
+        assertEquals("https://b.ustc.edu.cn/cb", CampusHttp.upgrade("http://b.ustc.edu.cn/cb"))
+        assertEquals("http://127.0.0.1:1/cb", CampusHttp.upgrade("http://127.0.0.1:1/cb"))
+    }
+
+    @Test fun queryParamDecodes() {
+        assertEquals("ST-1 2", CampusHttp.queryParam("https://a/b?x=1&ticket=ST-1+2#f", "ticket"))
+        assertNull(CampusHttp.queryParam("https://a/b", "ticket"))
+    }
+}
+
+class CookieJarTest {
+    @Test fun keepsLongValuesAndScopes() {
+        var now = 0L
+        val jar = CookieJar { now }
+        val long = "x".repeat(1472) + "=="
+        jar.receive("https://analytics.ustc.edu.cn/.isg/gateway/cas/callback", "AG_session=$long; Path=/; HttpOnly; SameSite=Lax; Max-Age=36000")
+        jar.receive("https://id.ustc.edu.cn/cas/login", "SOURCEID_TGC=abc; Path=/cas")
+        jar.receive("https://jw.ustc.edu.cn/x", "SHARED=1; Domain=.ustc.edu.cn; Path=/")
+        jar.receive("https://jw.ustc.edu.cn/x", "EVIL=1; Domain=example.org")
+        assertEquals("AG_session=$long; SHARED=1", jar.header("https://analytics.ustc.edu.cn/.isg/gateway/sso-init"))
+        assertEquals("SOURCEID_TGC=abc; SHARED=1", jar.header("https://id.ustc.edu.cn/cas/login"))
+        assertEquals("SHARED=1", jar.header("https://id.ustc.edu.cn/other"))
+        assertNull(jar.header("https://example.org/"))
+        now = 36_000_001L
+        assertEquals("SHARED=1", jar.header("https://analytics.ustc.edu.cn/"))
+    }
+
+    @Test fun maxAgeZeroDeletes() {
+        val jar = CookieJar()
+        jar.receive("https://a.ustc.edu.cn/p", "AG_SSO_RD=v; Path=/")
+        jar.receive("https://a.ustc.edu.cn/p", "AG_SSO_RD=deleted; Max-Age=0; Path=/")
+        assertNull(jar.header("https://a.ustc.edu.cn/"))
+    }
+
+    @Test fun secureCookiesStayOnHttps() {
+        val jar = CookieJar()
+        jar.receive("https://a.ustc.edu.cn/", "S=1; Secure")
+        assertNull(jar.header("http://a.ustc.edu.cn/"))
+        assertEquals("S=1", jar.header("https://a.ustc.edu.cn/"))
+    }
+}
+
+class EamsParserTest {
+    @Test fun semestersKeepSelected() {
+        val list = EamsParser.semesters(
+            """<option value="301">2026年春季学期</option><option selected="selected" value="321">2026年秋季学期</option><option value="9">请选择</option>""",
+        )
+        assertEquals(listOf(301L, 321L), list.map { it.id })
+        assertEquals(321L, list.single { it.selected }.id)
+    }
+
+    @Test fun studentIdFromRedirect() {
+        assertEquals(424242L, EamsParser.studentId("https://jw.ustc.edu.cn/for-std/course-table/info/424242"))
+        assertNull(EamsParser.studentId("https://jw.ustc.edu.cn/for-std/course-table/info/abc"))
+    }
+
+    @Test fun teachWeekBounds() {
+        assertEquals(6, EamsParser.teachWeek("""{"weekIndex":6}"""))
+        assertNull(EamsParser.teachWeek("""{"weekIndex":0}"""))
+        assertNull(EamsParser.teachWeek("""{"weekIndex":40}"""))
+    }
+
+    @Test fun firstMondayFromWeek() {
+        // 2026-10-09 is a Friday in week 6, so week 1 starts on Monday 2026-08-31.
+        assertEquals(LocalDate.of(2026, 8, 31), EamsParser.firstMonday(LocalDate.of(2026, 10, 9), 6))
+        assertEquals(LocalDate.of(2026, 10, 5), EamsParser.firstMonday(LocalDate.of(2026, 10, 5), 1))
+    }
+
+    private fun table(weekIndexes: String?) = JSONObject(
+        """{"studentTableVm":{"activities":[{"courseName":"数学分析","lessonCode":"MATH1001.01","room":null,"customPlace":"合成教室",
+           "building":"五教","weekday":2,"startDate":"7:50","endDate":"09:25","startUnit":1,"endUnit":2,
+           "teacherDeepVms":[{"person":{"nameZh":"甲"}},{"person":{"nameZh":"乙"}}]${weekIndexes?.let { ",\"weekIndexes\":$it" } ?: ""}},
+           {"courseName":"坏数据","weekday":9,"startDate":"x","endDate":"y"}]}}""",
+    ).toString()
+
+    @Test fun courseTableWithWeekIndexes() {
+        val list = EamsParser.courseTable(table("[1,2,3]"), null)
+        assertEquals(1, list.size)
+        val a = list.single()
+        assertEquals("合成教室", a.place)
+        assertEquals(listOf("甲", "乙"), a.teachers)
+        assertEquals(listOf(1, 2, 3), a.weeks)
+        assertFalse(EamsParser.needsPerWeekFetch(table("[1]")))
+    }
+
+    @Test fun courseTableWithoutWeekIndexesUsesRequestedWeek() {
+        assertTrue(EamsParser.needsPerWeekFetch(table(null)))
+        assertEquals(listOf(4), EamsParser.courseTable(table(null), 4).single().weeks)
+        val merged = EamsParser.merge(EamsParser.courseTable(table(null), 4) + EamsParser.courseTable(table(null), 2))
+        assertEquals(listOf(2, 4), merged.single().weeks)
+    }
+
+    @Test fun weekStringsAndArrays() {
+        assertEquals((1..16).toList(), EamsParser.parseWeeks("1-16"))
+        assertEquals((1..8).toList() + (10..16).toList(), EamsParser.parseWeeks("1-8,10-16"))
+        assertEquals(listOf(2, 4, 6), EamsParser.parseWeeks("2-6(双)"))
+        assertEquals(listOf(1, 3, 5), EamsParser.parseWeeks("1~5周(单)"))
+        assertEquals(listOf(3, 5, 7), EamsParser.parseWeeks("3、5、7"))
+        assertEquals(emptyList<Int>(), EamsParser.parseWeeks("未排"))
+        val live = JSONObject("""{"studentTableVm":{"activities":[{"courseName":"甲","lessonCode":"A","weekday":1,"startDate":"08:00","endDate":"09:35",
+            "startUnit":1,"endUnit":2,"weeksArray":[1,2,3],"weeksStr":"1-3"},{"courseName":"乙","lessonCode":"B","weekday":2,"startDate":"14:00",
+            "endDate":"15:35","startUnit":6,"endUnit":7,"weeksStr":"2-6(双)"}]}}""").toString()
+        assertFalse(EamsParser.needsPerWeekFetch(live))
+        assertEquals(listOf(listOf(1, 2, 3), listOf(2, 4, 6)), EamsParser.courseTable(live, null).map { it.weeks })
+    }
+
+    @Test fun expandPlacesMeetingsOnDates() {
+        val events = EamsParser.expand(EamsParser.courseTable(table("[1,3]"), null), LocalDate.of(2026, 8, 31))
+        assertEquals(2, events.size)
+        assertEquals(LocalDateTime.of(2026, 9, 1, 7, 50), events[0].start)
+        assertEquals(LocalDateTime.of(2026, 9, 15, 9, 25), events[1].end)
+        assertEquals(EventKind.COURSE, events[0].kind)
+        assertTrue(events[0].detail, events[0].detail.startsWith("第1-2节 · 甲、乙"))
+    }
+
+    @Test fun missingStudentTableIsReported() {
+        assertThrows(CampusException::class.java) { EamsParser.courseTable("{}", null) }
+    }
+}
+
+class YoungTest {
+    @Test fun encryptionRoundTrip() {
+        val token = YoungClient.PUBLIC_TOKEN
+        val cipher = YoungClient.encrypt(mapOf("pageNo" to 1, "itemName" to "讲座"), 1_700_000_000_000, token)
+        val plain = JSONObject(YoungClient.decrypt(cipher, token))
+        assertEquals(1, plain.getInt("pageNo"))
+        assertEquals("讲座", plain.getString("itemName"))
+        assertEquals(1_700_000_000_000, plain.getLong("_t"))
+        assertEquals(0, java.util.Base64.getDecoder().decode(cipher).size % 16)
+    }
+
+    @Test fun eventsSkipRecordsWithoutTime() {
+        val events = YoungClient.events(
+            listOf(
+                JSONObject("""{"id":"a","itemName":"讲座","st":"2026-10-10 19:00:00","et":"2026-10-10 21:00:00","itemStatus":28,"validHour":2.0,"placeInfo":"报告厅"}"""),
+                JSONObject("""{"id":"b","itemName":"无时间","itemStatus":26}"""),
+                JSONObject("""{"id":"c","itemName":"反向时间","st":"2026-10-11 10:00:00","et":"2026-10-11 09:00:00"}"""),
+            ),
+        )
+        assertEquals(listOf("young:a", "young:c"), events.map { it.id })
+        assertEquals("第二课堂 · 报名已结束 · 2 学时", events[0].detail)
+        assertEquals("报告厅", events[0].location)
+        assertEquals(LocalDateTime.of(2026, 10, 11, 11, 0), events[1].end)
+    }
+}
+
+class ScheduleTest {
+    private val now = LocalDateTime.of(2026, 10, 9, 12, 0)
+    private fun ev(kind: EventKind, start: LocalDateTime, minutes: Long, done: Boolean = false, id: String = start.toString()) =
+        CampusEvent(id, kind, "t", start, start.plusMinutes(minutes), done = done)
+
+    @Test fun deadlineUrgencyThresholds() {
+        fun deadline(dueInMinutes: Long, done: Boolean = false) = ev(EventKind.DEADLINE, now.plusMinutes(dueInMinutes - 30), 30, done)
+        assertEquals(Urgency.URGENT, Intensity.of(deadline(-10), now))
+        assertEquals(Urgency.URGENT, Intensity.of(deadline(120), now))
+        assertEquals(Urgency.WARNING, Intensity.of(deadline(121), now))
+        assertEquals(Urgency.WARNING, Intensity.of(deadline(23 * 60 + 59), now))
+        assertEquals(Urgency.NORMAL, Intensity.of(deadline(24 * 60), now))
+        assertEquals(Urgency.CALM, Intensity.of(deadline(30, done = true), now))
+    }
+
+    @Test fun courseAndExamUrgency() {
+        assertEquals(Urgency.CALM, Intensity.of(ev(EventKind.COURSE, now.minusHours(3), 95), now))
+        assertEquals(Urgency.NORMAL, Intensity.of(ev(EventKind.COURSE, now.plusHours(1), 95), now))
+        assertEquals(Urgency.URGENT, Intensity.of(ev(EventKind.EXAM, now.plusDays(2), 120), now))
+        assertEquals(Urgency.WARNING, Intensity.of(ev(EventKind.EXAM, now.plusDays(5), 120), now))
+    }
+
+    @Test fun dayLoadLevels() {
+        val day = now.toLocalDate().atTime(8, 0)
+        assertEquals(DayLoad.FREE, Intensity.load(emptyList(), now))
+        assertEquals(DayLoad.LIGHT, Intensity.load(listOf(ev(EventKind.COURSE, day, 95)), now))
+        assertEquals(DayLoad.BUSY, Intensity.load(listOf(ev(EventKind.COURSE, day, 95), ev(EventKind.COURSE, day.plusHours(6), 95)), now))
+        assertEquals(DayLoad.BUSY, Intensity.load(listOf(ev(EventKind.DEADLINE, now.plusDays(3), 30)), now))
+        assertEquals(DayLoad.INTENSE, Intensity.load(listOf(ev(EventKind.EXAM, day.plusDays(9), 60)), now))
+        assertEquals(DayLoad.INTENSE, Intensity.load(listOf(ev(EventKind.DEADLINE, now.plusMinutes(30), 30)), now))
+        assertEquals(DayLoad.LIGHT, Intensity.load(listOf(ev(EventKind.DEADLINE, now.plusMinutes(30), 30, done = true), ev(EventKind.COURSE, day, 60)), now))
+    }
+
+    @Test fun multiDaySpansDoNotFillTheDay() {
+        val day = now.toLocalDate()
+        val fair = ev(EventKind.SECOND_CLASS, day.atTime(12, 0), 4 * 24 * 60L, id = "fair")
+        assertTrue(fair.isSpan())
+        assertEquals(DayLoad.LIGHT, Intensity.load(listOf(fair), now))
+        assertTrue(DayLayout.place(listOf(fair), day).isEmpty())
+        assertTrue(DayLayout.occursOn(fair, day.plusDays(2)))
+    }
+
+    @Test fun busyMinutesCountsOverlapOnce() {
+        val day = now.toLocalDate().atTime(8, 0)
+        assertEquals(150, Intensity.busyMinutes(listOf(ev(EventKind.COURSE, day, 120), ev(EventKind.COURSE, day.plusMinutes(60), 90))))
+        assertEquals(120, Intensity.busyMinutes(listOf(ev(EventKind.COURSE, day, 120), ev(EventKind.COURSE, day.plusMinutes(10), 30))))
+    }
+
+    @Test fun layoutSplitsOverlapsIntoColumns() {
+        val day = now.toLocalDate()
+        val placed = DayLayout.place(
+            listOf(
+                ev(EventKind.COURSE, day.atTime(8, 0), 95, id = "a"),
+                ev(EventKind.COURSE, day.atTime(9, 0), 60, id = "b"),
+                ev(EventKind.COURSE, day.atTime(10, 0), 30, id = "c"),
+                ev(EventKind.COURSE, day.atTime(14, 0), 60, id = "d"),
+            ),
+            day,
+        ).associateBy { it.event.id }
+        assertEquals(0, placed.getValue("a").column)
+        assertEquals(1, placed.getValue("b").column)
+        assertEquals(0, placed.getValue("c").column)
+        assertEquals(2, placed.getValue("a").columns)
+        assertEquals(1, placed.getValue("d").columns)
+        assertEquals(480, placed.getValue("a").startMinute)
+    }
+
+    @Test fun deadlineBlockEndsAtDueTime() {
+        val day = now.toLocalDate()
+        val due = day.atTime(18, 0)
+        val placed = DayLayout.place(listOf(CampusEvent("d", EventKind.DEADLINE, "报告", due, due)), day).single()
+        assertEquals(17 * 60 + 30, placed.startMinute)
+        assertEquals(18 * 60, placed.endMinute)
+    }
+
+    @Test fun layoutClipsAndDropsMidnightEdges() {
+        val day = now.toLocalDate()
+        val placed = DayLayout.place(
+            listOf(
+                ev(EventKind.COURSE, day.minusDays(1).atTime(23, 0), 60, id = "endsAtMidnight"),
+                ev(EventKind.SECOND_CLASS, day.atTime(23, 0), 120, id = "crossesMidnight"),
+                ev(EventKind.DEADLINE, day.atTime(0, 0), 0, id = "point"),
+            ),
+            day,
+        ).associateBy { it.event.id }
+        assertNull(placed["endsAtMidnight"])
+        assertEquals(1440, placed.getValue("crossesMidnight").endMinute)
+        assertEquals(30, placed.getValue("point").endMinute)
+    }
+}
+
+class CampusSyncTest {
+    private val today = LocalDate.of(2026, 10, 9)
+
+    private fun sync(server: FakeCampusServer, tgc: String = "TGC-good", previous: CampusSnapshot? = null) =
+        CampusSync(CampusEndpoints(server.base, server.base, server.base)).run(tgc, previous, today, 1_000L)
+
+    @Test fun fullSyncWithWeekIndexes() { FakeCampusServer().use { server ->
+        val snapshot = sync(server)
+        assertEquals("2026年秋季学期", snapshot.semester!!.name)
+        assertEquals(LocalDate.of(2026, 8, 31), snapshot.semester!!.firstMonday)
+        assertEquals(6, snapshot.semester!!.weekOf(today))
+        val courses = snapshot.events.filter { it.kind == EventKind.COURSE }
+        assertEquals(16 + 8, courses.size)
+        assertEquals(1, snapshot.events.count { it.kind == EventKind.EXAM })
+        assertEquals(2, snapshot.events.count { it.kind == EventKind.SECOND_CLASS })
+        assertTrue(snapshot.sources.all { it.ok })
+        // Only one print-data request when week lists are present.
+        assertEquals(1, server.requests.count { it.contains("print-data") })
+    } }
+
+    @Test fun perWeekFetchWhenWeekIndexesMissing() { FakeCampusServer(weekIndexesInResponse = false).use { server ->
+        val snapshot = sync(server)
+        val math = snapshot.events.filter { it.title == "数学分析" }
+        assertEquals(16, math.size)
+        assertEquals(LocalDate.of(2026, 8, 31), math.first().start.toLocalDate())
+        assertTrue(server.requests.count { it.contains("print-data") } in 17..23)
+    } }
+
+    @Test fun youngPagesThroughRecords() { FakeCampusServer().use { server ->
+        val http = CampusHttp()
+        val young = YoungClient(http, CasClient(http, "TGC-good", server.base), server.base)
+        young.login()
+        assertEquals(listOf("sc-1", "sc-2", "sc-3"), young.participated(pageSize = 2).map { it.getString("id") })
+        assertEquals(2, server.requests.count { it.contains("scParticipateItem") })
+        assertEquals(listOf("sc-1"), young.participated(max = 1, pageSize = 2).map { it.getString("id") })
+    } }
+
+    @Test fun expiredTgcStopsSync() { FakeCampusServer().use { server ->
+        assertThrows(NeedLoginException::class.java) { sync(server, tgc = "TGC-old") }
+    } }
+
+    @Test fun failingSourceKeepsPreviousEvents() { FakeCampusServer().use { server ->
+        val first = sync(server)
+        server.youngFails = true
+        val second = sync(server, previous = first)
+        assertEquals(first.events.count { it.kind == EventKind.SECOND_CLASS }, second.events.count { it.kind == EventKind.SECOND_CLASS })
+        val young = second.sources.single { it.id == CampusSnapshot.SOURCE_SECOND_CLASS }
+        assertFalse(young.ok)
+        assertTrue(young.message, young.message.contains("502"))
+    } }
+
+    @Test fun vacationReusesKnownFirstMonday() { FakeCampusServer().use { server ->
+        val first = sync(server)
+        server.currentWeek = 0
+        val second = sync(server, previous = first)
+        assertEquals(LocalDate.of(2026, 8, 31), second.semester!!.firstMonday)
+        assertFalse(second.sources.single { it.id == CampusSnapshot.SOURCE_TEACH_WEEK }.ok)
+        assertTrue(second.sources.single { it.id == CampusSnapshot.SOURCE_TIMETABLE }.ok)
+    } }
+
+    @Test fun snapshotRoundTrip() { FakeCampusServer().use { server ->
+        val snapshot = sync(server)
+        val decoded = SnapshotCodec.decode(SnapshotCodec.encode(snapshot))
+        assertNotNull(decoded)
+        assertEquals(snapshot, decoded)
+        assertNull(SnapshotCodec.decode("{\"version\":99}"))
+        assertNull(SnapshotCodec.decode("not json"))
+    } }
+}

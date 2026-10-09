@@ -57,7 +57,7 @@ class ReopenScriptTest(unittest.TestCase):
             with redirect_stdout(output):
                 report = check.Reporter(report_path)
                 result = check.run_check(fake, report, timeout)
-            saved = report_path.read_text()
+            saved = report_path.read_text(encoding="utf-8")
             self.assertEqual(saved, output.getvalue())
             return result, saved
 

@@ -2,6 +2,9 @@
 set -euo pipefail
 
 project_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+# Use one JDK for both tools when JAVA_HOME is set; PATH may mix javac and java versions.
+java_bin="${JAVA_HOME:+$JAVA_HOME/bin/}java"
+javac_bin="${JAVA_HOME:+$JAVA_HOME/bin/}javac"
 task_sdk_dir="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
 if [[ -f "$project_dir/local.properties" ]]; then
   while IFS='=' read -r property value; do
@@ -23,13 +26,20 @@ test_dir="$(mktemp -d)"
 cleanup() { find "$test_dir" -depth -delete; }
 trap cleanup EXIT
 source_dir="$project_dir/app/src/main/java/cn/edu/ustc/scheduler"
-javac -encoding UTF-8 -cp "$android_jar" -d "$test_dir" \
-  "$source_dir/ChatAnalyzer.java" \
-  "$source_dir/LiveCloudThrottle.java" \
+rules_dir="$project_dir/core/rules/src/main/java/cn/edu/ustc/scheduler"
+rules_test_dir="$project_dir/core/rules/src/test/java/cn/edu/ustc/scheduler"
+"$javac_bin" -encoding UTF-8 -cp "$android_jar" -d "$test_dir" \
+  "$rules_dir/ChatAnalyzer.java" \
+  "$rules_dir/LiveCloudThrottle.java" \
   "$source_dir/ModelClient.java" \
-  "$project_dir/tests/chat/ChatAnalyzerTest.java" \
-  "$project_dir/tests/chat/LiveCloudThrottleTest.java" \
+  "$rules_test_dir/ChatAnalyzerTest.java" \
+  "$rules_test_dir/LiveCloudThrottleTest.java" \
   "$project_dir/tests/chat/ModelClientEndpointTest.java"
-java -cp "$test_dir:$android_jar" cn.edu.ustc.scheduler.ChatAnalyzerTest
-java -cp "$test_dir:$android_jar" cn.edu.ustc.scheduler.ModelClientEndpointTest
-java -cp "$test_dir:$android_jar" cn.edu.ustc.scheduler.LiveCloudThrottleTest
+# Windows JVMs (Git Bash, MSYS, Cygwin) need native paths joined with ';'.
+case "$(uname -s)" in
+  MINGW*|MSYS*|CYGWIN*) class_path="$(cygpath -w "$test_dir");$(cygpath -w "$android_jar")" ;;
+  *) class_path="$test_dir:$android_jar" ;;
+esac
+"$java_bin" -cp "$class_path" cn.edu.ustc.scheduler.ChatAnalyzerTest
+"$java_bin" -cp "$class_path" cn.edu.ustc.scheduler.ModelClientEndpointTest
+"$java_bin" -cp "$class_path" cn.edu.ustc.scheduler.LiveCloudThrottleTest

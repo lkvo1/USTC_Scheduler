@@ -38,6 +38,11 @@ public class DeviceChecks extends Instrumentation {
             }else if("seed_reopen".equals(phase)){
                 Task task=new Task();task.title="自动测试 · 重新打开后提醒";task.source="自动测试";task.dueAt=System.currentTimeMillis()+25000;
                 store.save(task);out.append("PASS: seed_reopen ").append(task.id).append('\n');
+            }else if("seed_calendar".equals(phase)){
+                // Synthetic deadlines for checking the calendar colors by eye; remove with phase cleanup.
+                long now=System.currentTimeMillis();long[] offsets={3600_000L,10*3600_000L,3*86400_000L};String[] names={"一小时后截止","十小时后截止","三天后截止"};
+                for(int n=0;n<3;n++){Task task=new Task();task.title="自动测试 · "+names[n];task.source="自动测试";task.dueAt=now+offsets[n];store.save(task);out.append("SEED ").append(task.id).append('\n');}
+                out.append("PASS: seed_calendar\n");
             }else if("seed_reboot".equals(phase)){
                 String id=args.getString("task_ids","");
                 check(UUID.fromString(id).toString().equals(id),"仅接受一个规范UUID");
@@ -68,6 +73,8 @@ public class DeviceChecks extends Instrumentation {
                     .append(" interactive=").append(power.isInteractive()).append('\n');
             }else if("snapshot".equals(phase)){
                 for(Task t:store.all())out.append(t.id).append(" | ").append(t.title).append(" | ").append(t.dueAt).append(" | cal=").append(t.calendarEventId).append(" | done=").append(t.completed).append('\n');
+            }else if("campus_probe".equals(phase)){
+                out.append(CampusProbeChecks.run(c));
             }else if("model".equals(phase)){
                 out.append(ModelClientChecks.run(c));
             }else if("ui".equals(phase)){

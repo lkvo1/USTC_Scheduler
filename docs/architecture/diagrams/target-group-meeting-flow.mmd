@@ -1,0 +1,17 @@
+sequenceDiagram
+    participant G as 课题组 QQ 群
+    participant N as 通知监听
+    participant P as 理解管线
+    participant J as Jev（OpenRouter）
+    participant D as 本地数据
+    participant A as 动作执行
+    participant U as 用户
+    G->>N: “明早9点组会，每人汇报本周进展”
+    N->>N: 群在白名单内？
+    N->>P: RawItem
+    P->>P: 规则抽取：明天 09:00
+    P->>J: state + 分诊题目
+    J-->>P: group_meeting · 紧急度 4 档 · alarm
+    P->>D: 任务 + 判断记录
+    D->>A: 写日历，提前 15 分钟提醒，08:00 设闹钟
+    A-->>U: 通知“已为你加入明早 9:00 组会”

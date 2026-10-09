@@ -1,0 +1,143 @@
+package cn.edu.ustc.scheduler.feature.campus
+
+import android.content.Intent
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import cn.edu.ustc.scheduler.campus.CampusSnapshot
+import cn.edu.ustc.scheduler.campus.SourceStatus
+import cn.edu.ustc.scheduler.ui.components.ActionRow
+import cn.edu.ustc.scheduler.ui.components.GroupedSection
+import cn.edu.ustc.scheduler.ui.components.LargeTitleScaffold
+import cn.edu.ustc.scheduler.ui.theme.UstcDimens
+import cn.edu.ustc.scheduler.ui.theme.UstcTheme
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/** Settings page for the campus account: sign-in state, per-source sync results, sign-out. */
+class CampusAccountActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        CampusRepository.load(this)
+        setContent {
+            UstcTheme {
+                val state by CampusRepository.state.collectAsState()
+                CampusAccountScreen(
+                    state = state,
+                    onBack = ::finish,
+                    onLogin = { startActivity(Intent(this, CasLoginActivity::class.java)) },
+                    onSync = { CampusRepository.refresh(this, force = true) },
+                    onLogout = { CampusRepository.logout(this) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun CampusAccountScreen(
+    state: CampusState,
+    onBack: () -> Unit,
+    onLogin: () -> Unit,
+    onSync: () -> Unit,
+    onLogout: () -> Unit,
+) {
+    var confirmLogout by remember { mutableStateOf(false) }
+    LargeTitleScaffold(title = "校园账号", onBack = onBack, backLabel = "设置") {
+        item(key = "account") {
+            GroupedSection(
+                header = "统一身份认证",
+                footer = "密码只在学校的登录页里输入，蜗壳不读取、不保存。登录后只保存登录凭据（加密存放在本机），用来读取你自己的课表、教学周和第二课堂活动。",
+                rows = buildList {
+                    add { ValueRow("状态", accountStatus(state)) }
+                    add { ActionRow(if (state.loggedIn) "重新登录" else "登录", onClick = onLogin) }
+                    if (state.loggedIn) add { ActionRow("退出登录并清除校园数据", onClick = { confirmLogout = true }, destructive = true) }
+                },
+            )
+        }
+        if (state.loggedIn) {
+            item(key = "sync") {
+                val snapshot = state.snapshot
+                GroupedSection(
+                    header = "数据同步",
+                    footer = "打开日程页时，如果距上次同步超过 12 小时会自动同步一次。BB 作业还在调研，暂未接入。",
+                    rows = buildList {
+                        add {
+                            ValueRow(
+                                "上次同步",
+                                when {
+                                    state.syncing -> "同步中…"
+                                    snapshot == null -> "尚未同步"
+                                    else -> SimpleDateFormat("M月d日 HH:mm", Locale.CHINA).format(Date(snapshot.syncedAt))
+                                },
+                            )
+                        }
+                        state.error?.takeIf { !state.syncing }?.let { error -> add { ValueRow("错误", error, warn = true) } }
+                        snapshot?.semester?.let { semester -> add { ValueRow("学期", semester.name) } }
+                        snapshot?.sources?.forEach { source -> add { SourceRow(source) } }
+                        add { ActionRow(if (state.syncing) "同步中…" else "立即同步", onClick = { if (!state.syncing) onSync() }) }
+                    },
+                )
+            }
+        }
+    }
+    if (confirmLogout) {
+        AlertDialog(
+            onDismissRequest = { confirmLogout = false },
+            title = { Text("退出校园账号？") },
+            text = { Text("会删除本机保存的登录凭据和已同步的课表、第二课堂数据。手动记录的任务不受影响。") },
+            confirmButton = { TextButton(onClick = { confirmLogout = false; onLogout() }) { Text("退出", color = UstcTheme.colors.urgent) } },
+            dismissButton = { TextButton(onClick = { confirmLogout = false }) { Text("取消") } },
+        )
+    }
+}
+
+private fun accountStatus(state: CampusState): String = when {
+    !state.loggedIn -> "未登录"
+    state.needLogin -> "需要重新登录"
+    else -> "已登录"
+}
+
+private fun sourceName(id: String): String = when (id) {
+    CampusSnapshot.SOURCE_TIMETABLE -> "教务课表"
+    CampusSnapshot.SOURCE_TEACH_WEEK -> "教学周"
+    CampusSnapshot.SOURCE_SECOND_CLASS -> "第二课堂"
+    else -> id
+}
+
+@Composable
+private fun SourceRow(source: SourceStatus) = ValueRow(sourceName(source.id), source.message, warn = !source.ok)
+
+@Composable
+private fun ValueRow(title: String, value: String, warn: Boolean = false) {
+    val colors = UstcTheme.colors
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = UstcDimens.rowMinHeight).padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, style = UstcTheme.typography.body, color = colors.label, modifier = Modifier.padding(end = 12.dp))
+        Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+            Text(value, style = UstcTheme.typography.subheadline, color = if (warn) colors.urgent else colors.secondaryLabel)
+        }
+    }
+}

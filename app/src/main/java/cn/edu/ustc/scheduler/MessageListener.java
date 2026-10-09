@@ -8,6 +8,8 @@ import android.os.Parcelable;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
 
+import cn.edu.ustc.scheduler.feature.groups.GroupAllowlistStore;
+
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -43,6 +45,9 @@ public final class MessageListener extends NotificationListenerService {
         if (title.isEmpty()) title = chars(extras.getCharSequence(Notification.EXTRA_TITLE));
         title = title.replaceFirst("^\\s*\\[\\d+条(?:新消息)?\\]\\s*", "")
                 .replaceFirst("[（(]\\d+条新消息[)）]$", "").trim();
+        // Remember the chat (name and time only) so the user can tick it, then honor the allowlist.
+        GroupAllowlistStore.recordSeen(this, sbn.getPackageName(), bounded(title, 120), sbn.getPostTime());
+        if (!GroupAllowlistStore.shouldImport(this, sbn.getPackageName(), bounded(title, 120))) return;
         String source = label(sbn.getPackageName()) + (title.isEmpty() ? "" : " · " + bounded(title, 120));
         List<DeliveredText> texts;
         try { texts = notificationTexts(notification, sbn.getPostTime()); }

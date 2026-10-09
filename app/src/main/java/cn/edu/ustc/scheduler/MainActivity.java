@@ -15,13 +15,19 @@ import android.text.*;
 import android.text.method.PasswordTransformationMethod;
 import android.view.*;
 import android.widget.*;
+import cn.edu.ustc.scheduler.feature.campus.CampusAccountActivity;
+import cn.edu.ustc.scheduler.feature.campus.CampusCalendarEmbed;
+import cn.edu.ustc.scheduler.feature.campus.CampusRepository;
+import cn.edu.ustc.scheduler.feature.groups.GroupAllowlistActivity;
+import cn.edu.ustc.scheduler.feature.groups.GroupAllowlistStore;
 import java.time.*;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.concurrent.*;
 
 /** The complete phone UI; offline work never depends on a connected computer. */
-public class MainActivity extends Activity {
+// ComponentActivity (still an Activity) so Compose views such as the campus calendar can be embedded.
+public class MainActivity extends androidx.activity.ComponentActivity {
     private static final int BG=0xFFF5F6F1, INK=0xFF19372E, MUTED=0xFF718078,
             GREEN=0xFF176B57, LIGHT=0xFFE6EFE5, ORANGE=0xFFAF563B, WHITE=Color.WHITE;
     private LinearLayout root, body, nav;
@@ -134,7 +140,8 @@ public class MainActivity extends Activity {
 
     private void today(){
         List<Task> all=store.all();long now=System.currentTimeMillis();List<Task> pending=DailyPlanner.sorted(all,now);
-        body.addView(label(LocalDate.now().format(DateTimeFormatter.ofPattern("M月d日 · EEEE",Locale.CHINA)),12,MUTED,false));gap(body,12);
+        String week=CampusRepository.weekLabel(this);
+        body.addView(label(LocalDate.now().format(DateTimeFormatter.ofPattern("M月d日 · EEEE",Locale.CHINA))+(week.isEmpty()?"":" · "+week),12,MUTED,false));gap(body,12);
         LinearLayout hero=card(GREEN);hero.addView(label("把今天，安排明白。",26,WHITE,true));gap(hero,9);
         hero.addView(label("让群里的消息，变成有序的每一天。",12,0xFFD5E8DF,false));gap(hero,22);
         LinearLayout metrics=row();int urgent=0;for(Task t:pending)if(t.dueAt>0&&t.dueAt-now<=86400000L)urgent++;
@@ -154,11 +161,13 @@ public class MainActivity extends Activity {
     private void showPlan(boolean evening){new AlertDialog.Builder(this).setTitle(evening?"完成复盘与明日计划":"今日任务与优先级").setMessage(DailyPlanner.summary(store.all(),System.currentTimeMillis(),evening)).setPositiveButton("知道了",null).show();}
 
     private void tasks(){
+        List<Task> all=store.all();
+        body.addView(CampusCalendarEmbed.create(this,all),new LinearLayout.LayoutParams(-1,-2));gap(body,20);
         section("所有日程","把重要的事放在这里");
         LinearLayout filters=row();String[] names={"待完成","已完成","全部"};
         for(int n=0;n<3;n++){final int f=n;TextView chip=button(names[n],filter==n,v->{filter=f;render();});filters.addView(chip,new LinearLayout.LayoutParams(0,dp(42),1));if(n<2)space(filters,7);}body.addView(filters);gap(body,15);
         TextView add=button("＋  新建日程",true,v->editTask(null));body.addView(add,new LinearLayout.LayoutParams(-1,dp(46)));gap(body,16);
-        List<Task> all=store.all();all.sort((a,b)->{if(a.completed!=b.completed)return a.completed?1:-1;return Long.compare(a.dueAt==0?Long.MAX_VALUE:a.dueAt,b.dueAt==0?Long.MAX_VALUE:b.dueAt);});
+        all.sort((a,b)->{if(a.completed!=b.completed)return a.completed?1:-1;return Long.compare(a.dueAt==0?Long.MAX_VALUE:a.dueAt,b.dueAt==0?Long.MAX_VALUE:b.dueAt);});
         int shown=0;for(Task t:all){if(filter==0&&t.completed||filter==1&&!t.completed)continue;taskCard(t);shown++;}
         if(shown==0)empty("这里还是空的",filter==1?"完成一项任务后，它会出现在这里。":"你可以手动添加，也可以从群通知中提取。","粘贴一条通知",()->importDialog("","粘贴通知"));
     }
@@ -237,10 +246,15 @@ public class MainActivity extends Activity {
 
     private void settings(){
         section("让蜗壳开始工作","权限与偏好");
+        LinearLayout campus=card(WHITE);campus.addView(label("校园账号",18,INK,true));gap(campus,6);
+        campus.addView(label("用统一身份认证登录后，自动读取课表、教学周和第二课堂活动，显示在日程页的校园日历里。",11,MUTED,false));
+        campus.addView(link("统一身份认证  ·  "+(CampusRepository.INSTANCE.load(this).getLoggedIn()?"已登录":"未登录"),v->startActivity(new Intent(this,CampusAccountActivity.class))));
+        body.addView(campus);gap(body,14);
         LinearLayout capture=card(WHITE);capture.addView(label("通知与日历",18,INK,true));gap(capture,10);
         boolean listener=notificationAccess()&&MessageListener.connected;
         status(capture,"读取群通知",listener,notificationAccess()&&!listener?"已授权，服务等待连接；可尝试在系统设置中重新开启":"仅处理微信、QQ 实际发出的通知",v->open(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
-        capture.addView(label("收不到群消息时，请检查系统通知总开关、普通消息提醒和群免打扰。QQ 还需在“设置 → 消息通知”开启“系统消息通知”和“通知显示消息预览”；微信也需允许通知显示内容。",11,MUTED,false));
+        capture.addView(label("收不到群消息时，请检查系统通知总开关、普通消息提醒和群免打扰。QQ 还需在“设置 → 消息通知”开启“系统消息通知”和“通知显示消息预览”；微信也需允许通知显示内容。"+(huaweiFamily()?"本机还要在“设置 → 应用和服务 → 应用启动管理”把蜗壳日程改为手动管理，并允许自启动、关联启动和后台活动，否则应用退到后台后系统会停止通知读取。":""),11,MUTED,false));
+        capture.addView(link("选择要收集的群  ·  "+GroupAllowlistStore.summary(this),v->startActivity(new Intent(this,GroupAllowlistActivity.class))));
         capture.addView(link("QQ 通知设置",v->open(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,"com.tencent.mobileqq"))));
         capture.addView(link("微信通知设置",v->open(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,"com.tencent.mm"))));
         status(capture,"系统日历",CalendarBridge.hasPermission(this),"创建独立的「蜗壳日程」日历",v->{
@@ -293,6 +307,8 @@ public class MainActivity extends Activity {
             cancelCloud();prefs().edit().putString("model_endpoint",url).putString("model_name",name.getText().toString().trim()).putString("model_key",key.getText().toString().trim()).apply();d.dismiss();render();toast("配置已保存；开启云分析后可主动使用");}));d.show();
     }
     private boolean notificationAccess(){String enabled=Settings.Secure.getString(getContentResolver(),"enabled_notification_listeners");return enabled!=null&&enabled.contains(getPackageName()+"/");}
+    // HarmonyOS/EMUI block background service binding unless the app is set to manual launch management.
+    private static boolean huaweiFamily(){String m=android.os.Build.MANUFACTURER;return "HUAWEI".equalsIgnoreCase(m)||"HONOR".equalsIgnoreCase(m);}
     private boolean accessibilityEnabled(){String enabled=Settings.Secure.getString(getContentResolver(),Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);return enabled!=null&&enabled.contains(getPackageName()+"/");}
     @Override public void onRequestPermissionsResult(int r,String[] p,int[] grants){super.onRequestPermissionsResult(r,p,grants);if(r==12)refreshNotificationAccess();if(r==11&&CalendarBridge.hasPermission(this))saveWork(()->store.refreshIntegrations(),"日历已授权并同步");else render();}
     private void status(LinearLayout parent,String title,boolean ok,String desc,View.OnClickListener click){

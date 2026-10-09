@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant W as WorkManager
+    participant S as 教务 / BB 适配器
+    participant D as 本地数据
+    participant R as 总结生成
+    participant U as 首页 / 通知
+    W->>S: 06:30 同步课表、作业、考试
+    S->>D: 新增或更新课程与任务
+    W->>R: 07:50 生成今日计划
+    R->>D: 读取今天和明天的课程、任务、待确认项
+    R->>R: 规则排序（可选 Jev 打分、文本模型润色）
+    R-->>U: 08:00 早间通知，首页卡片更新

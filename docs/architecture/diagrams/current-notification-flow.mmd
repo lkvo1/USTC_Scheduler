@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant QQ as QQ/微信
+    participant NLS as MessageListener
+    participant TS as TaskStore
+    participant RP as RuleParser
+    participant CB as CalendarBridge
+    participant RS as ReminderScheduler
+    QQ->>NLS: 系统通知（单条 / Inbox / MessagingStyle）
+    NLS->>NLS: 包名白名单，取会话标题作来源，过滤无正文通知
+    NLS->>TS: importNotification(text, source, 消息时间)
+    TS->>RP: extract(text, source, 消息时间)
+    RP-->>TS: List<Task>（可能为空）
+    TS->>TS: 计算指纹，查 ignored_imports 和唯一约束
+    TS->>CB: sync(task)（有日历权限时）
+    TS->>RS: 安排提前 15 分钟的提醒
+    TS-->>NLS: 新任务数，发 TASKS_CHANGED 广播

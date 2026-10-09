@@ -1,0 +1,41 @@
+# 模块设计
+
+USTC Scheduler 按功能分成下面这些模块。每篇文档写这个模块负责什么、现在做到哪、接口怎么设计、怎么测、还有什么没定。整体分层见 [目标架构](../architecture/target-architecture.md)，代码语言和 Gradle 模块的安排见 [Kotlin 迁移方案](../architecture/kotlin-migration.md)。
+
+| 模块 | 文档 | 现在 | 下一步 |
+| --- | --- | --- | --- |
+| 界面与设计系统 | [ui-design.md](ui-design.md) | 旧界面用代码拼 View；`:core:designsystem` 第一版已建 | 用 Compose 重做首页、日程、收件箱、设置 |
+| 首页与每日安排 | [home-and-daily-plan.md](home-and-daily-plan.md) | 早晚通知里有计划文本 | 首页固定卡片：今日总结、时间线、待确认、明日计划、待办 |
+| 通知监听 | [notification-listener.md](notification-listener.md) | QQ/微信通知自动提取，群白名单在真机上用合成通知验证过 | 真实群上验证白名单；输出统一的 `RawItem` |
+| 智能分诊（Jev） | [smart-triage.md](smart-triage.md) | 关键词规则定优先级 | Jev 客户端、题目集、校准、决策策略 |
+| 提醒与弹窗 | [reminders-and-popups.md](reminders-and-popups.md) | 应用提醒、早晚通知 | 按紧急度分渠道，系统闹钟，全屏提醒 |
+| 系统日历 | [calendar.md](calendar.md) | 独立本地日历，单向同步 | 课程写入，按类别设置提醒 |
+| 聊天辅助（Jev Chat） | [jev-chat.md](jev-chat.md) | 浮层读可见文字，本地规则或云模型分析 | 先判断后生成，多条候选回复，Jev 排序 |
+| 校园账号与数据源 | [ustc-sources.md](ustc-sources.md) | 无 | 统一身份认证、教务课表、考试、BB |
+| 数据与存储 | [data-storage.md](data-storage.md) | 手写 SQLite，schema 3 | Room，原始消息和判断记录，Keystore 加密 |
+
+## 模块之间怎么连
+
+```mermaid
+flowchart LR
+    NL["通知监听"] --> TR["智能分诊"]
+    SRC["校园数据源"] --> DS[("数据与存储")]
+    TR --> DS
+    DS --> RP["提醒与弹窗"]
+    DS --> CAL["系统日历"]
+    DS --> HOME["首页与每日安排"]
+    CHAT["聊天辅助"] -.-> TR
+    UI["界面与设计系统"] --- HOME
+    UI --- CHAT
+```
+
+通知监听和校园数据源负责把信息拿进来；智能分诊决定它有多重要、该做什么；数据与存储保存结果；提醒、日历和首页把结果交给用户。聊天辅助和分诊共用 Jev 客户端。
+
+## 每篇文档的结构
+
+1. 负责什么，不负责什么
+2. 现在的实现（对应的类）
+3. 设计：接口、数据、流程
+4. 权限和限制
+5. 测试和验收
+6. 待定问题

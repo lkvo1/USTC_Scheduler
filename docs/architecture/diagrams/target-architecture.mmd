@@ -1,0 +1,53 @@
+flowchart LR
+    subgraph AUTH["账号"]
+        direction TB
+        CAS["USTC 统一身份认证<br/>WebView 登录"]
+        VAULT[("Keystore 加密<br/>凭据与密钥")]
+        CAS --- VAULT
+    end
+
+    WM["WorkManager<br/>定时同步"]
+
+    subgraph SRC["① 数据来源"]
+        direction TB
+        S3["教务系统<br/>课表 / 考试"]
+        S4["BB 平台<br/>作业 / 公告"]
+        S1["指定 QQ / 微信群<br/>通知监听"]
+        S2["聊天页<br/>无障碍读取"]
+        S5["手动 / 分享 / 粘贴"]
+    end
+
+    subgraph PIPE["② 理解管线"]
+        direction TB
+        NORM["规范化<br/>RawItem"] --> PRE["本地预筛<br/>与日期抽取"] --> JEV["Jev 分诊<br/>类别 / 紧急度 / 动作"] --> POLICY["决策策略<br/>阈值与兜底"]
+    end
+
+    DB[("③ 本地数据（Room）<br/>原始消息 · 任务 · 课程<br/>判断记录 · 动作记录")]
+
+    subgraph ACT["④ 动作执行"]
+        direction TB
+        A1["系统日历"]
+        A2["应用提醒<br/>AlarmManager"]
+        A3["系统闹钟<br/>AlarmClock"]
+        A4["高优先级通知<br/>全屏提醒"]
+    end
+
+    subgraph UI["⑤ 界面"]
+        direction TB
+        U1["首页<br/>今日总结 · 明日计划 · 待办"]
+        U2["日程<br/>周视图课表 + 任务"]
+        U3["收件箱<br/>消息与判断 · 待确认"]
+        U4["设置<br/>账号 · 群白名单 · 模型"]
+    end
+
+    LLM[("可选文本模型<br/>总结润色 / 回复草稿")]
+
+    CAS --> S3
+    CAS --> S4
+    WM --> S3
+    WM --> S4
+    S1 & S2 & S3 & S4 & S5 --> NORM
+    POLICY --> DB
+    DB --> ACT
+    DB --> UI
+    U1 -.-> LLM

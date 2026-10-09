@@ -1,0 +1,50 @@
+flowchart LR
+    subgraph EXT["外部输入"]
+        QQN["QQ / 微信<br/>系统通知"]
+        SHARE["系统分享<br/>选中文字"]
+        CHAT["QQ / 微信<br/>聊天页面"]
+    end
+
+    subgraph APP["蜗壳日程（app 进程，:app + :core:rules）"]
+        ML["MessageListener<br/>通知监听"]
+        CAS["ChatAssistantService<br/>无障碍 + 浮层"]
+        MA["MainActivity<br/>今天 / 日程 / 沟通 / 设置"]
+        TS[("TaskStore<br/>SQLite schema 3")]
+        RP["RuleParser<br/>中文截止日期规则"]
+        DP["DailyPlanner<br/>排序 / 计划 / 复盘"]
+        CA["ChatAnalyzer<br/>本地沟通规则"]
+        MC["ModelClient<br/>Chat Completions"]
+        LT["LiveCloudThrottle<br/>实时请求节流"]
+        CB["CalendarBridge"]
+        RS["ReminderScheduler"]
+        RR["ReminderReceiver"]
+        BR["BootReceiver"]
+        SP[("SharedPreferences<br/>settings")]
+        GA["GroupAllowlistStore<br/>群白名单（Kotlin）"]
+    end
+
+    subgraph SYS["Android 系统"]
+        CP[("Calendar Provider<br/>“蜗壳日程”本地日历")]
+        AM["AlarmManager"]
+        NB["通知栏"]
+    end
+
+    LLM[("用户自配的<br/>HTTPS 模型服务")]
+
+    QQN --> ML -->|importNotification| TS
+    ML -->|shouldImport| GA
+    MA -->|设置页| GA
+    SHARE --> MA -->|importText / save| TS
+    TS --> RP
+    TS --> CB --> CP
+    TS --> RS --> AM --> RR --> NB
+    RR --> DP
+    BR --> RS
+    MA --> DP
+    MA --> CA
+    CHAT --> CAS --> CA
+    CAS --> LT --> MC
+    MA --> MC
+    MC --> LLM
+    MA --- SP
+    CAS --- SP
