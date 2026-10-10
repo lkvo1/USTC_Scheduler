@@ -28,7 +28,8 @@ class GroupAllowlistStore(context: Context) {
         // getStringSet's result must not be modified in place.
         val current = HashSet(prefs.getStringSet(KEY_ALLOWED, emptySet()).orEmpty())
         if (allowed) current += key.encode() else current -= key.encode()
-        prefs.edit { putStringSet(KEY_ALLOWED, current) }
+        // Synchronous so a listener process started right after (or a test) sees the change.
+        prefs.edit(commit = true) { putStringSet(KEY_ALLOWED, current) }
     }
 
     fun recent(): List<SeenGroup> = decodeRecent(prefs.getString(KEY_RECENT, null))

@@ -1,4 +1,4 @@
-# 智能分诊（Jev）
+# 智能分诊（任务识别）
 
 ## 负责什么
 
@@ -8,11 +8,82 @@
 
 技术调研和题目设计的完整版见 [Jev 判断模型调研](../third%20party%20techniques/jev-decision-model.md)。
 
-## 现在
+## 现在（0.4.0）
 
-只有本地规则：`RuleParser` 判断有没有任务语义、抽取日期时间；`DailyPlanner` 按截止时间和关键词（紧急、必须、尽快 / 选做、有空、自愿）定优先级。没有类别，没有“是否和我有关”，也不会发现延期通知对应的旧任务。
+通知是不是任务，由设置页“任务识别方式”里选的模式决定，三种模式共用一套入库逻辑（去重、删除后抑制、写日历、提醒）。代码在 `:core:triage`（纯 Kotlin，可在电脑上测试），设置和调用入口在 `app/.../feature/triage/`。
 
-## 设计
+```mermaid
+flowchart LR
+    N["MessageListener<br/>收到群通知"] --> S["TriageService.judge"]
+    S --> M{"模式"}
+    M -- 关键词规则 --> K["KeywordJudge<br/>RuleParser + 自定义词表"]
+    M -- AI 接口 --> P{"预筛：有日期<br/>或任务词？"}
+    M -- Jev --> P
+    P -- 否 --> X["不上传，不导入"]
+    P -- 是 --> C["LlmJudge / JevJudge"]
+    C -. 失败 / 未配置 .-> K
+    K --> T["TaskStore.importParsedNotification"]
+    C --> T
+```
+
+| 模式 | 怎么判断 | 标题和日期从哪来 | 网络 |
+| --- | --- | --- | --- |
+| 关键词规则（默认） | 一句话里有任务关键词、没有排除词；默认还要求有日期 | `RuleParser` | 不联网 |
+| AI 接口 | 把固定提示词“判断该通知是否是任务日程，并提取”、当前时间、教学周起始日和 JSON 格式要求连同通知原文发给模型 | 模型返回的 `title`、`due`、`priority`、`notes` | 用户填的接口 |
+| Jev 判断模型 | 一次请求三道题：`is_task`（是非）、`category`（单选）、`urgency`（6 档打分）；`is_task` 的概率达到阈值才导入 | `RuleParser`（Jev 不输出文字） | 用户选的服务商 |
+
+### 关键词规则
+
+- 任务关键词和排除关键词可以编辑，默认值来自 `RuleParser.DEFAULT_TRIGGERS`、`DEFAULT_EXCLUDES`；清空某个列表时退回内置列表。
+- “必须包含日期”默认打开。原来只要出现“开会”“准备”“完成”这类词就会建任务，“我在开会”也会变成待确认任务；打开后没有日期的句子不导入。
+- 自定义日期正则（每行一个）用来认出规则不认识的写法，比如“月底前”。匹配上但换算不出具体时间时，任务照样导入，备注写“请手动确认”。设置页会标出编译不通过的正则。
+- 教务同步过课表后，“第8周周三”按第 1 教学周的周一换算成具体日期（`RuleParser.Options.firstTeachingMonday`）。以前会被当成“最近的周三”。
+- 内置的“已完成 / 已取消”“疑问句”过滤始终有效。
+
+### AI 接口
+
+| 协议 | 地址 | 鉴权头 |
+| --- | --- | --- |
+| OpenAI 兼容 | `{Base URL}/chat/completions`（Base URL 已经以它结尾时原样使用） | `Authorization: Bearer` |
+| Anthropic | `{Base URL}/v1/messages` | `x-api-key`，`anthropic-version: 2023-06-01` |
+| Google Gemini | `{Base URL}/v1beta/models/{模型}:generateContent` | `x-goog-api-key` |
+
+模型名不预填，由用户填写，避免写死过时的型号。回复里允许夹带代码块或说明文字，取第一个 `{` 到最后一个 `}` 解析。`due` 只给日期时按 23:59，给不出或格式不对时导入为“日期待确认”。
+
+### Jev
+
+照搬 Jev Chat Jarvis 判断路由的服务商设置（`cn/app/.../core/Prefs.kt`）：
+
+| 服务商 | 地址 | 路径 | 预设模型 |
+| --- | --- | --- | --- |
+| OpenRouter | `https://openrouter.ai/api` | `/alpha/decisions` | `typesafe/jev-1.13` |
+| 博查 Jev（限时免费） | `https://jev.bocha.cn` | `/v1/systemone` | `bocha-jev-v1` |
+| TypeSafe 官方 | `https://api.typesafe.ai` | `/v1/systemone` | `jev-latest` |
+| Vercel AI Gateway | `https://ai-gateway.vercel.sh/typesafe` | `/v1/systemone` | `typesafe-ai/jev` |
+| OpenCode Zen | `https://opencode.ai/zen` | `/v1/systemone` | `jev-1.13` |
+| 自定义 | 用户填完整地址 | | 用户填写 |
+
+两种路径的请求体相同（`model`、`state`、`questions`），返回都在 `answers` 里。地址和模型留空时用预设。阈值默认 0.5，可在 0.3 到 0.9 之间调。导入的任务备注里写“Jev：是任务 0.92 · 作业（0.80） · 紧急度 3.00/5”，紧急度 3.5 以上设为高优先级，1.5 以下为低优先级。
+
+Jev 打开“跳过动作词”的规则抽取，每一句都是候选，所以导入时先取有日期的句子，没有再取带任务词的句子，都没有就用第一行生成一条“日期待确认”的任务。
+
+### 共同规则
+
+- 预筛（默认打开）：AI 和 Jev 只收到含日期或任务词的通知，闲聊不上传、不花钱。
+- 失败退回（默认打开）：没配置、断网、HTTP 4xx/5xx、返回格式不对时，改用关键词规则判断，识别记录里写明原因。关掉后失败的通知不导入。
+- 网络：只允许 HTTPS，不跟随重定向，响应上限 1 MiB，连接 10 秒、读取 30 秒超时；429、503、529 指数退避，最多 3 次。错误信息只含状态码和响应前 120 字，不含密钥。
+- 密钥用 Android Keystore 的 AES-GCM 密钥加密，存在 `triage_secrets`；其余设置在 `triage`，写入是同步的，避免监听进程读到旧设置。
+- 识别记录：最近 30 条，只存时间、来源标签、模式、是否导入和原因，不存通知原文。
+- 设置页的“试一试”用页面上尚未保存的设置判断一段文字，不入库；AI 和 Jev 模式会真的调用接口。
+
+### 测试
+
+- `:core:triage` 单元测试 23 条：关键词模式（必须含日期、自定义词表、自定义日期正则、无效正则、教学周换算）、三种 AI 协议的请求和解析、Jev 两种路径和阈值、预筛、未配置退回、401 不退回时不导入、429 重试、拒绝明文地址。测试用本地假服务器。
+- 真机：`scripts/test-triage-device.py` 在电脑上起一个假的 AI/Jev 服务，经 `adb reverse` 让平板访问（debug 包只对 127.0.0.1 放行明文），用 fixture 通知走真实的通知监听，逐个模式核对入库结果和服务器收到的请求。用法见 [真机检查手册](../testing/device-checks.md#任务识别方式)。
+
+## 下一步设计
+
+下面是完整的 Jev 分诊设计，0.4.0 只实现了其中的 `is_task`、`category`、`urgency` 三题和“概率达到阈值就导入”的策略。
 
 ### 管线
 

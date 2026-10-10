@@ -69,8 +69,12 @@ fixture（包名 `cn.edu.ustc.scheduler.fixture`）是独立的测试应用，�
    ```
 
 4. 平板是 2560×1600，`ui` 阶段在竖屏下通过；没有在横屏下跑过。
+5. 从电脑安装（`adb install`）时，平板可能弹出“风险提示 · 继续安装”，不点的话安装报 `INSTALL_FAILED_ABORTED: User rejected permissions`。
+6. 通知脚本的合成群（“自动测试课程群”“自动测试批量课程群”）在“只收集勾选的群”模式下会被挡掉，跑之前用 `allowlist_allow` 临时勾选，跑完 `allowlist_remove`。
 
 ## instrumentation 阶段
+
+跑 `ui`、`reminder_lifecycle` 之前先 `adb -s SERIAL shell am force-stop cn.edu.ustc.scheduler`。如果应用里还开着别的页面（比如设置的子页面），启动主界面时会回到那个页面，阶段会因为找不到页签而超时。
 
 入口是 `DeviceChecks`：
 
@@ -171,6 +175,18 @@ python3 scripts/test-notification-permissions-device.py -s SERIAL --report artif
 ```
 
 真正有效的检查是运行 `phase notification_permissions`，同时由人在系统设置里关闭再打开本应用的通知总开关，20 秒内完成握手。
+
+## 任务识别方式
+
+```bash
+python scripts/test-triage-device.py -s SERIAL --adb D:/adb/platform-tools/adb.exe --report artifacts/triage-device-<版本>.log
+```
+
+脚本在电脑上起一个假的 AI/Jev 服务（OpenAI 兼容、Anthropic、Gemini、`/alpha/decisions`、`/v1/systemone`，密钥为 `bad-key` 时返回 401），用 `adb reverse tcp:18765 tcp:18765` 让平板访问。debug 包的网络安全配置只对 `127.0.0.1`、`localhost` 放行明文，release 不受影响。
+
+它用 debug 阶段 `triage_config` 切换模式（`-e mode KEYWORD|LLM|JEV`、`llm_protocol`、`llm_base`、`llm_model`、`llm_key`、`jev_provider`、`jev_base`、`jev_model`、`jev_key`、`reset true`），每种模式发 fixture 通知，按本轮标记查任务库，并核对假服务器收到的路径、模型、鉴权头和固定提示词。用户开了“只收集勾选的群”时，脚本用 `allowlist_allow` 临时勾选合成测试群，结束时 `allowlist_remove` 取消，再用 `allowlist_forget_fixture` 把合成群从“最近出现的群”里删掉，最后 `triage_config -e reset true` 恢复关键词模式、清空密钥。`triage_log` 输出识别记录（不含原文）。
+
+切换设置的阶段在主应用进程里运行，结束后监听会断开，脚本每次都会重新连接。
 
 ## 群白名单检查（手动）
 

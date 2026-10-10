@@ -60,12 +60,104 @@ public final class RuleParser {
     private static final Pattern LOW_PRIORITY = Pattern.compile("有空|不着急|不急|不紧急|非紧急|选做|自愿|可选|选读");
     private static final Pattern HEADER = Pattern.compile("(?:通知|提醒|作业|任务|安排|事项|待办)(?:清单)?[:：]?");
 
+    /**
+     * Knobs for the configurable keyword mode. Null patterns mean the built-in lists, so
+     * {@code new Options()} behaves exactly like {@link #extract(String, String, long)}.
+     */
+    public static final class Options {
+        /** Segments must contain one of these to count as a task; null = built-in action words. */
+        public Pattern trigger;
+        /** Segments containing one of these are skipped; null = built-in junk words. */
+        public Pattern exclude;
+        /** Extra date formats that count as "has a date" even when the built-in resolver cannot read them. */
+        public List<Pattern> extraDates = new ArrayList<>();
+        /** Drop segments without a resolvable (or custom-matched) date. */
+        public boolean requireDate;
+        /** Skip the action-word gate (used when another judge has already decided it is a task). */
+        public boolean skipActionGate;
+        /** Monday of teaching week 1; when set, “第8周周三” becomes an exact date. */
+        public LocalDate firstTeachingMonday;
+    }
+
+    private static final Pattern TEACHING_WEEK = Pattern.compile(
+            "第\\s*(?<week>[0-9]{1,2}|[一二三四五六七八九十]{1,3})\\s*(?:教学)?周\\s*(?:的)?(?:周|星期|礼拜)(?<weekday>[一二三四五六日天1-7])");
+
+    /** Rewrites teaching-week dates into calendar dates the resolver understands. */
+    static String applyTeachingWeeks(String text, LocalDate firstMonday) {
+        if (firstMonday == null) return text;
+        Matcher m = TEACHING_WEEK.matcher(text);
+        StringBuffer out = new StringBuffer();
+        while (m.find()) {
+            int week = chineseNumber(m.group("week"));
+            String day = m.group("weekday");
+            int weekday = Character.isDigit(day.charAt(0)) ? Integer.parseInt(day) : Math.min(7, "一二三四五六日天".indexOf(day) + 1);
+            String replacement = m.group();
+            if (week >= 1 && week <= 30 && weekday >= 1 && weekday <= 7) {
+                LocalDate date = firstMonday.plusWeeks(week - 1).plusDays(weekday - 1);
+                replacement = date.getYear() + "年" + date.getMonthValue() + "月" + date.getDayOfMonth() + "日";
+            }
+            m.appendReplacement(out, Matcher.quoteReplacement(replacement));
+        }
+        m.appendTail(out);
+        return out.toString();
+    }
+
+    private static int chineseNumber(String value) {
+        if (value.matches("[0-9]+")) return Integer.parseInt(value);
+        String digits = "零一二三四五六七八九";
+        if (value.equals("十")) return 10;
+        if (value.length() == 2 && value.charAt(0) == '十') return 10 + digits.indexOf(value.charAt(1));
+        if (value.length() == 2 && value.charAt(1) == '十') return digits.indexOf(value.charAt(0)) * 10;
+        if (value.length() == 3 && value.charAt(1) == '十') return digits.indexOf(value.charAt(0)) * 10 + digits.indexOf(value.charAt(2));
+        return value.length() == 1 ? digits.indexOf(value.charAt(0)) : -1;
+    }
+
+    /** Built-in trigger words, shown in settings as the editable default list. */
+    public static final String[] DEFAULT_TRIGGERS = {
+            "截止", "截至", "最迟", "最晚", "到期", "ddl", "deadline", "提交", "上交", "补交", "递交", "交付", "上传",
+            "交作业", "交报告", "交材料", "交论文", "交申请", "交实验", "缴费", "缴纳", "报名", "签到", "打卡",
+            "开会", "会议", "集合", "考试", "答辩", "上课", "开课", "讲座", "培训", "参加", "预约", "完成", "填写",
+            "填报", "汇报", "准备", "阅读", "复习", "预习", "批改"};
+
+    /** Built-in exclusion words. */
+    public static final String[] DEFAULT_EXCLUDES = {
+            "验证码", "校验码", "动态密码", "快递已签收", "物流提醒", "红包", "优惠券", "限时秒杀", "直播开播", "点击领取", "广告推广"};
+
+    /** A word list as one case-insensitive literal pattern, or null when the list is empty. */
+    public static Pattern wordPattern(List<String> words) {
+        StringBuilder regex = new StringBuilder();
+        for (String word : words) {
+            if (word == null || word.trim().isEmpty()) continue;
+            if (regex.length() > 0) regex.append('|');
+            regex.append(Pattern.quote(word.trim()));
+        }
+        return regex.length() == 0 ? null : Pattern.compile(regex.toString(), Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    }
+
+    /** Cheap local check used before sending text to a cloud judge: a date, or an action word, and no junk. */
+    public static boolean looksRelevant(String text) {
+        if (text == null) return false;
+        String normalized = Normalizer.normalize(text, Normalizer.Form.NFKC);
+        if (JUNK.matcher(normalized).find()) return false;
+        return hasDate(normalized) || ACTION.matcher(normalized).find();
+    }
+
     /** A missing/ambiguous date is 0. An unambiguous date without a clock uses explicit 23:59. */
     public static List<Task> extract(String text, String source, long now) {
+        return extract(text, source, now, null);
+    }
+
+    public static List<Task> extract(String text, String source, long now, Options options) {
+        Pattern trigger = options != null && options.trigger != null ? options.trigger : ACTION;
+        Pattern exclude = options != null && options.exclude != null ? options.exclude : JUNK;
+        boolean requireDate = options != null && options.requireDate;
+        boolean skipActionGate = options != null && options.skipActionGate;
+        List<Pattern> extraDates = options != null && options.extraDates != null ? options.extraDates : new ArrayList<>();
         List<Task> result = new ArrayList<>();
         if (text == null || text.trim().isEmpty()) return result;
         String normalized = Normalizer.normalize(text, Normalizer.Form.NFKC)
                 .replace('\r', '\n').replaceAll("[\\p{Cntrl}&&[^\\n\\t]]", "").trim();
+        if (options != null) normalized = applyTeachingWeeks(normalized, options.firstTeachingMonday);
         LocalDate today = java.time.Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).toLocalDate();
         String context = "";
         Set<String> seen = new LinkedHashSet<>();
@@ -80,12 +172,15 @@ public final class RuleParser {
             Matcher audience = COMPLETED_AUDIENCE.matcher(segment);
             boolean conditionalAudience = audience.find();
             if (conditionalAudience) segment = segment.substring(audience.end()).trim();
-            if (!ACTION.matcher(segment).find() || CLOSED.matcher(segment).find()
-                    || QUESTION.matcher(segment).find() || JUNK.matcher(segment).find()) continue;
+            if ((!skipActionGate && !trigger.matcher(segment).find()) || CLOSED.matcher(segment).find()
+                    || QUESTION.matcher(segment).find() || exclude.matcher(segment).find()) continue;
 
             // A temporal heading such as “明天18:00前：” applies to each subsequent list item.
             String combined = hasDate(segment) ? segment : (context.isEmpty() ? segment : context + " " + segment);
             Resolution resolution = resolve(combined, today);
+            boolean customDate = false;
+            for (Pattern date : extraDates) if (date.matcher(combined).find()) { customDate = true; break; }
+            if (requireDate && resolution.dueAt == 0 && !customDate) continue;
             Task task = new Task();
             task.createdAt = now;
             task.source = source == null || source.trim().isEmpty() ? "文本导入" : source.trim();
@@ -97,6 +192,8 @@ public final class RuleParser {
             task.notes = resolution.notes;
             if (conditionalAudience) task.notes += (task.notes.isEmpty() ? "" : "；")
                     + "原通知含适用对象条件，请核对是否需要处理";
+            if (customDate && resolution.dueAt == 0) task.notes += (task.notes.isEmpty() ? "" : "；")
+                    + "匹配了自定义日期格式，但无法换算成具体时间，请手动确认";
             task.priority = LOW_PRIORITY.matcher(segment).find() ? 3 : HIGH_PRIORITY.matcher(segment).find() ? 1 : 2;
             String key = task.title + "\u0000" + task.dueAt;
             if (seen.add(key)) result.add(task);

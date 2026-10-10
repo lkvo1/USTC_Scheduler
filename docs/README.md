@@ -12,7 +12,7 @@ docs/
 │   ├── ui-design.md             界面与设计系统
 │   ├── home-and-daily-plan.md   首页与每日安排
 │   ├── notification-listener.md 通知监听与群白名单
-│   ├── smart-triage.md          智能分诊（Jev）
+│   ├── smart-triage.md          智能分诊：通知任务识别（关键词 / AI / Jev）
 │   ├── reminders-and-popups.md  提醒与弹窗
 │   ├── calendar.md              系统日历
 │   ├── jev-chat.md              聊天辅助（Jev Chat）
@@ -20,7 +20,8 @@ docs/
 │   └── data-storage.md          数据与存储
 ├── third party techniques/      第三方技术调研
 │   ├── jev-decision-model.md    Jev 判断模型和 Jev Chat Jarvis，接入设计
-│   └── pyustc-ustc-services.md  pyustc 与统一身份认证、教务系统接口
+│   ├── pyustc-ustc-services.md  pyustc 与统一身份认证、教务系统接口
+│   └── bb-assignments.md        BB 平台作业截止时间的获取方法
 ├── testing/
 │   ├── acceptance.md            每项需求验证到了哪一步
 │   └── device-checks.md         单元测试、真机检查脚本的用法和故障恢复

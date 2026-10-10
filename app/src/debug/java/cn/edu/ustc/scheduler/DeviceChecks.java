@@ -73,6 +73,16 @@ public class DeviceChecks extends Instrumentation {
                     .append(" interactive=").append(power.isInteractive()).append('\n');
             }else if("snapshot".equals(phase)){
                 for(Task t:store.all())out.append(t.id).append(" | ").append(t.title).append(" | ").append(t.dueAt).append(" | cal=").append(t.calendarEventId).append(" | done=").append(t.completed).append('\n');
+            }else if("triage_config".equals(phase)){
+                out.append(TriageDebugChecks.configure(c,args));
+            }else if("allowlist_allow".equals(phase)){
+                out.append(TriageDebugChecks.allowTestGroup(c,args));
+            }else if("allowlist_forget_fixture".equals(phase)){
+                out.append(TriageDebugChecks.forgetFixtureGroups(c));
+            }else if("allowlist_remove".equals(phase)){
+                out.append(TriageDebugChecks.removeTestGroup(c,args));
+            }else if("triage_log".equals(phase)){
+                out.append(TriageDebugChecks.log(c));
             }else if("campus_probe".equals(phase)){
                 out.append(CampusProbeChecks.run(c));
             }else if("model".equals(phase)){

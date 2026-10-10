@@ -12,8 +12,8 @@ android {
         applicationId = "cn.edu.ustc.scheduler"
         minSdk = 26
         targetSdk = 35
-        versionCode = 8
-        versionName = "0.3.0"
+        versionCode = 9
+        versionName = "0.4.0"
     }
 
     compileOptions {
@@ -35,6 +35,7 @@ android {
 dependencies {
     implementation(project(":core:rules"))
     implementation(project(":core:campus"))
+    implementation(project(":core:triage"))
     implementation(project(":core:designsystem"))
 
     implementation(libs.androidx.core.ktx)

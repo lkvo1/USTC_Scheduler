@@ -60,6 +60,8 @@ class GroupAllowlistStore(context: Context) {
 
 `MessageListener` 在拼好标题后先调 `recordSeen`，再调 `shouldImport`，返回 false 就不导入。
 
+通过白名单的每段正文交给 `TriageService.judge`，按设置里的“任务识别方式”（关键词规则、AI 接口或 Jev）判断是不是任务、提取标题和截止时间，再由 `TaskStore.importParsedNotification` 入库。去重、删除后抑制、写日历和提醒和以前一样。详见 [智能分诊](smart-triage.md)。
+
 ### 已知问题
 
 - 群名是用户可以改的，改名后要重新勾选。

@@ -177,6 +177,16 @@ public final class TaskStore extends SQLiteOpenHelper {
         return label.equals(source) || (source != null && source.startsWith(label + " · "));
     }
 
+    /**
+     * Automatic listener import of tasks another judge already extracted (keyword rules, AI or Jev).
+     * Dedupe, deletion suppression, calendar and reminders work exactly as for rule imports.
+     */
+    public synchronized List<Task> importParsedNotification(List<Task> parsed, String text, String source) {
+        if (!notificationSource(source) || parsed == null || text == null || text.trim().isEmpty()) return new ArrayList<>();
+        String boundedText = text.length() > 32000 ? text.substring(0, 32000) : text;
+        synchronized (WRITE_LOCK) { return insertLocked(parsed, boundedText, source, true); }
+    }
+
     private List<Task> importLocked(String text, String source, long receivedAt, boolean notification) {
         List<Task> inserted = new ArrayList<>();
         if (text == null || text.trim().isEmpty()) return inserted;
@@ -185,6 +195,11 @@ public final class TaskStore extends SQLiteOpenHelper {
         try { parsed = RuleParser.extract(boundedText, safe(source), receivedAt); }
         catch (RuntimeException invalidText) { return inserted; }
         if (parsed == null) return inserted;
+        return insertLocked(parsed, boundedText, source, notification);
+    }
+
+    private List<Task> insertLocked(List<Task> parsed, String boundedText, String source, boolean notification) {
+        List<Task> inserted = new ArrayList<>();
         SQLiteDatabase db = getWritableDatabase();
         for (Task task : parsed) {
             if (task == null || inserted.size() >= 100) continue;

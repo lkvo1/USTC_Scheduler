@@ -18,6 +18,7 @@
         <activity android:name=".feature.campus.CasLoginActivity" android:exported="false" android:label="统一身份认证"/>
         <activity android:name=".feature.campus.CampusAccountActivity" android:exported="false" android:label="校园账号"/>
         <activity android:name=".feature.campus.DayScheduleActivity" android:exported="false" android:label="当天安排"/>
+        <activity android:name=".feature.triage.TriageSettingsActivity" android:exported="false" android:label="任务识别方式" android:windowSoftInputMode="adjustResize"/>
         <service android:name=".MessageListener" android:label="蜗壳日程 · 群通知提取" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE" android:exported="true">
             <intent-filter><action android:name="android.service.notification.NotificationListenerService"/></intent-filter>
         </service>

@@ -72,6 +72,18 @@ Content-Type: application/json
 - 他们记录的 QQ 9.3.50 节点：正文 `com.tencent.mobileqq:id/mjn`，群昵称 `id/mjq`，标题 `id/371`，输入框 `id/input`。QQ 整个聊天都在 `SplashActivity` 里，不能按 Activity 判断是否在聊天页。我们测的是 QQ 9.3.60，ID 是否相同需要复核。
 - 他们在 README 里提醒：在 QQ 等第三方应用里使用这类助手可能违反该应用的用户协议，账号有被限制的风险。
 
+## 0.4.0 已经实现的部分
+
+设置页“任务识别方式”里的 Jev 模式按 Jev Chat Jarvis 判断路由的设置实现（`cn/app/src/main/java/com/jev/probe/core/Prefs.kt`、`jev/JudgeClient.kt`、`jev/HttpJson.kt`，仓库提交 `fdf8d28`，2026-10-06）：
+
+- 服务商和 Jev Chat 一样有六个选项：OpenRouter（`/alpha/decisions`，`typesafe/jev-1.13`）、博查 Jev（`https://jev.bocha.cn`，`/v1/systemone`，`bocha-jev-v1`，限时免费）、TypeSafe 官方（`https://api.typesafe.ai`，`jev-latest`）、Vercel AI Gateway（`typesafe-ai/jev`）、OpenCode Zen（`jev-1.13`）和自定义完整地址。`/v1/systemone` 和 `/alpha/decisions` 的请求体都是 `model`、`state`、`questions`，返回都在 `answers` 里。
+- 网络层照 `HttpJson`：Bearer 密钥，429/529 指数退避最多 3 次，其他 4xx 不重试，错误信息只带状态码和响应前 120 字；访问 OpenRouter 时带 `HTTP-Referer` 和 `X-Title`。
+- 只发三道题：`is_task`（noul）、`category`（choice，9 类）、`urgency`（score，6 档）。题目英文，`state.message.text` 保留中文原文，另带 `now` 和规则抽出的候选（标题、截止时间）。
+- `is_task` 的概率达到阈值（默认 0.5）才导入；Jev 不写文字，标题和日期仍由规则提取。
+- 还没做：`applies_to_me`、`is_update_of`、`best_action`，待确认队列，费用统计，校准集。
+
+代码在 `core/triage/src/main/kotlin/cn/edu/ustc/scheduler/triage/Triage.kt` 的 `JevJudge`，设计和测试见 [智能分诊](../modules/smart-triage.md)。
+
 ## 用在 USTC Scheduler 上
 
 我们要解决的问题是“从一堆群消息、教务和 BB 通知里，判断哪些是紧要的日程和任务，以及该怎么提醒”。这正好是分类和打分，Jev 合适；但它不会抽取日期，也不会写总结，所以要和现有的规则、可选的文本模型配合。

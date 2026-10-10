@@ -1,4 +1,4 @@
-# 当前架构（0.2.0）
+# 当前架构（0.4.0）
 
 这份文档描述仓库里已经实现的代码，合并了原来的 `architecture.md`（接口约定）、`core-rules.md`（提取和安排规则）、`platform-integration.md`（Android 平台模块）和 `chat-assistant.md`（聊天辅助）。要做的新设计写在 [目标架构](target-architecture.md)，Kotlin 迁移的步骤写在 [Kotlin 迁移方案](kotlin-migration.md)，各功能模块的设计写在 [模块文档](../modules/README.md)。
 
@@ -6,7 +6,7 @@
 
 - 原生 Android，包名 `cn.edu.ustc.scheduler`，minSdk 26，targetSdk/compileSdk 35。字节码目标 Java 17。
 - 0.2.0 起是 Kotlin 和 Java 混合工程：构建脚本改成 Kotlin DSL，依赖版本在 `gradle/libs.versions.toml`；引入了 AndroidX、Kotlin 2.1.21 和 Jetpack Compose。新功能用 Kotlin 写，旧的 Java 类原样保留。
-- Gradle 模块：`:app`（应用）、`:core:rules`（纯 Java 规则，JVM 库）、`:core:designsystem`（Compose 主题和组件）、`:fixture`（测试应用）。
+- Gradle 模块：`:app`（应用）、`:core:rules`（纯 Java 规则，JVM 库）、`:core:campus`（统一身份认证、教务、第二课堂，0.3.0）、`:core:triage`（通知任务识别的三种方式，0.4.0）、`:core:designsystem`（Compose 主题和组件）、`:fixture`（测试应用）。
 - 旧的四个页面仍在 `MainActivity` 里用代码拼出来；第一个 Compose 页面是群白名单设置页。
 - debug 构建另有 10 个真机检查类。
 - 本地规则可以完全离线运行；远程模型是可选项，两个云开关默认关闭。界面里会明确标出结果来自本地规则还是 AI。
@@ -78,7 +78,9 @@ flowchart LR
 | `TaskStore` | `:app` | Java | SQLite 存储，导入去重，日历和提醒同步，跨实例写锁 |
 | `RuleParser` | `:core:rules` | Java | 从中文文本提取任务和截止时间 |
 | `DailyPlanner` | `:core:rules` | Java | 任务排序，生成早间计划和晚间复盘 |
-| `MessageListener` | `:app` | Java | NotificationListenerService，只收 QQ、微信（debug 另收 fixture），遵守群白名单 |
+| `MessageListener` | `:app` | Java | NotificationListenerService，只收 QQ、微信（debug 另收 fixture），遵守群白名单，交给 `TriageService` 判断 |
+| `triage.TriageEngine`、`KeywordJudge`、`LlmJudge`、`JevJudge`、`JsonHttp` | `:core:triage` | Kotlin | 通知任务识别：关键词规则、AI 接口（OpenAI 兼容 / Anthropic / Gemini）、Jev（OpenRouter 或 TypeSafe 兼容网关） |
+| `feature.triage.TriageService`、`TriageSettingsActivity`、`SecretStore` | `:app` | Kotlin + Compose | 识别设置、识别记录、加密保存 API 密钥 |
 | `feature.groups.GroupAllowlistPolicy` | `:app` | Kotlin | 群白名单的纯逻辑：模式判断、最近列表维护 |
 | `feature.groups.GroupAllowlistStore` | `:app` | Kotlin | 群白名单存储（`group_allowlist`），给 Java 调用的 `@JvmStatic` 入口 |
 | `feature.groups.GroupAllowlistActivity` | `:app` | Kotlin + Compose | 群白名单设置页 |
@@ -141,15 +143,16 @@ int priority;   // 1 高，2 中，3 低
 sequenceDiagram
     participant QQ as QQ/微信
     participant NLS as MessageListener
+    participant TR as TriageService
     participant TS as TaskStore
-    participant RP as RuleParser
     participant CB as CalendarBridge
     participant RS as ReminderScheduler
     QQ->>NLS: 系统通知（单条 / Inbox / MessagingStyle）
-    NLS->>NLS: 包名白名单，取会话标题作来源，过滤无正文通知
-    NLS->>TS: importNotification(text, source, 消息时间)
-    TS->>RP: extract(text, source, 消息时间)
-    RP-->>TS: List<Task>（可能为空）
+    NLS->>NLS: 包名白名单、群白名单，取会话标题作来源，过滤无正文通知
+    NLS->>TR: judge(text, source, 消息时间)
+    TR->>TR: 关键词规则 / AI 接口 / Jev（失败时可退回关键词）
+    TR-->>NLS: TriageResult（tasks 可能为空）
+    NLS->>TS: importParsedNotification(tasks, text, source)
     TS->>TS: 计算指纹，查 ignored_imports 和唯一约束
     TS->>CB: sync(task)（有日历权限时）
     TS->>RS: 安排提前 15 分钟的提醒

@@ -9,6 +9,8 @@ import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
 
 import cn.edu.ustc.scheduler.feature.groups.GroupAllowlistStore;
+import cn.edu.ustc.scheduler.feature.triage.TriageService;
+import cn.edu.ustc.scheduler.triage.TriageResult;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -60,8 +62,12 @@ public final class MessageListener extends NotificationListenerService {
             int imported = 0;
             try (TaskStore store = new TaskStore(this)) {
                 for (DeliveredText text : texts) {
-                    try { imported += store.importNotification(text.text, source, text.when).size(); }
-                    catch (RuntimeException ignored) { }
+                    try {
+                        // Keyword rules, an AI API or Jev decide, per the user's setting; then the usual
+                        // dedupe and calendar integration apply.
+                        TriageResult result = TriageService.judge(this, text.text, source, text.when);
+                        imported += store.importParsedNotification(result.getTasks(), text.text, source).size();
+                    } catch (RuntimeException ignored) { }
                 }
             } catch (RuntimeException ignored) { }
             preferences.edit()
