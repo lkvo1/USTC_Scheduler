@@ -6,9 +6,17 @@
 
 技术细节见 [pyustc 调研](../third%20party%20techniques/pyustc-ustc-services.md)。
 
-## 现在
+## 现在（0.5.0）
 
-没有实现。
+代码在 `:core:campus`（纯 Kotlin，`CampusHttp`、`CookieJar`、`CasClient`、`EamsClient`、`YoungClient`、`BbClient`、`CampusSync`），应用侧是 `feature/campus/`。
+
+- 登录：`CasLoginActivity` 在 WebView 里打开 `id.ustc.edu.cn`，只读 `SOURCEID_TGC`，用 Keystore 加密保存（`CredentialVault`）。
+- 教务：经访问网关（`analytics.ustc.edu.cn/.isg/gateway`）拿票据，读学期、当前教学周和课表（`weeksArray`/`weeksStr`），展开成每次上课。
+- 第二课堂：AES-CBC 加密参数，读已参与的活动。
+- BB（0.5.0）：校外先过网络信息中心的认证网关，再走登录页里的统一身份认证链接拿会话；读 Original 界面的日程表 `selectedCalendarEvents`（前 7 天到后 60 天），对 7 天前到 30 天后截止的作业打开提交页看标题判断是否已交（每次同步最多 15 页）。作业交给 `TaskStore.upsertExternal`，按 `bb:<itemSourceId>` 去重变成普通待办，有提醒、写系统日历；BB 显示已提交的标为完成；用户删掉的不再加回来；截止时间变了就更新原任务。账号页有“同步 BB 作业”开关，默认打开。
+- 同步：打开“今天”或“日程”页时，距上次同步超过 12 小时自动同步；账号页可以手动同步。每个数据源独立，一个失败时保留它上次的数据。
+
+真机（MatePad Pro，校园网）上：教务 11 门次课程 116 次上课、第二课堂 125 项、BB 5 项作业（2 项显示已提交、1 项未提交、2 项超出检查窗口）。BB 的校外网关只在电脑上不登录看到过流程，单元测试里模拟过，真机校外环境没有测。
 
 ## 设计
 
@@ -54,11 +62,11 @@ sealed interface SyncResult {
 
 | 数据源 | 地址和方式 | 状态 |
 | --- | --- | --- |
-| 教学周 | `GET jw.ustc.edu.cn/home/get-current-teach-week` → `weekIndex` | pyustc 有参考实现 |
-| 课表 | `GET /for-std/course-table` 取学生 ID 和学期，再 `GET /for-std/course-table/semester/{学期ID}/print-data/{学生ID}?weekIndex=` | pyustc 有参考实现 |
+| 教学周 | `GET jw.ustc.edu.cn/home/get-current-teach-week` → `weekIndex` | 0.3.0 已接入 |
+| 课表 | `GET /for-std/course-table` 取学生 ID 和学期，再 `GET /for-std/course-table/semester/{学期ID}/print-data/{学生ID}?weekIndex=` | 0.3.0 已接入 |
 | 考试 | 教务学生端考试页面 | 要抓包调研 |
-| BB 作业和公告 | BB 平台，CAS 登录后解析页面 | 要调研；官方 REST API 需要学校注册应用 |
-| 第二课堂 | `young.ustc.edu.cn` | pyustc 有实现，优先级低 |
+| BB 作业和公告 | 日程表 `selectedCalendarEvents` + 提交页标题，见 [BB 调研](../third%20party%20techniques/bb-assignments.md) | 0.5.0 作业已接入；公告没做 |
+| 第二课堂 | `young.ustc.edu.cn` | 0.3.0 已接入（已参与的活动） |
 
 ### 同步时机
 

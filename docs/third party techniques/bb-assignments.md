@@ -33,6 +33,14 @@ BB（`www.bb.ustc.edu.cn`，Blackboard Learn 3300.0.1，Original 界面）可以
 | `/learn/api/public/v2/courses/{id}/gradebook/columns` | 200，但 5 门课 8 列里没有一列带 `grading.due` |
 | `/learn/api/public/v1/users/me`、`/users/me/courses` | 200，可用来列课程，但拿不到截止时间 |
 
+## 0.5.0 的实现
+
+按下面的建议做了，代码在 `core/campus/src/main/kotlin/cn/edu/ustc/scheduler/campus/BbClient.kt`：
+
+- `/webapps/login/` 对访客也会下发 `s_session_id`，所以不能用这个 Cookie 判断是否已登录。第一版就是因此跳过了统一身份认证，结果日程表返回 HTTP 500。现在以页面为准：登录页还显示统一身份认证链接就说明没登录，跟随链接后不能停在 `/webapps/login/`。
+- 状态检查窗口改成 7 天前到 30 天后，刚错过截止但其实已经交了的作业也能标为完成。
+- 作业变成任务的规则见 [校园账号与数据源](../modules/ustc-sources.md)。
+
 ## 接入建议
 
 1. `BbClient`（`:core:campus`）：必要时过校外网关，再走登录页里的统一身份认证链接，复用现有 `CasClient` 和 `CampusHttp`（Location 去引号、USTC 明文地址升级 https 已经实现）。

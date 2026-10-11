@@ -2,8 +2,11 @@ package cn.edu.ustc.scheduler.feature.campus
 
 import android.content.Context
 import android.webkit.CookieManager
+import androidx.core.content.edit
 import android.webkit.WebSettings
 import cn.edu.ustc.scheduler.Task
+import cn.edu.ustc.scheduler.TaskStore
+import cn.edu.ustc.scheduler.campus.BbAssignment
 import cn.edu.ustc.scheduler.campus.CAMPUS_ZONE
 import cn.edu.ustc.scheduler.campus.CampusEvent
 import cn.edu.ustc.scheduler.campus.CampusSnapshot
@@ -91,9 +94,10 @@ object CampusRepository {
         try {
             val userAgent = runCatching { WebSettings.getDefaultUserAgent(app) }.getOrDefault(cn.edu.ustc.scheduler.campus.CampusHttp.DEFAULT_USER_AGENT)
             val snapshot = CampusSync(userAgent = userAgent).run(
-                tgc, mutableState.value.snapshot, LocalDate.now(CAMPUS_ZONE), System.currentTimeMillis(),
+                tgc, mutableState.value.snapshot, LocalDate.now(CAMPUS_ZONE), System.currentTimeMillis(), bbEnabled(app),
             )
             writeCache(app, snapshot)
+            if (bbEnabled(app)) applyBb(app, snapshot)
             mutableState.update { it.copy(snapshot = snapshot, syncing = false, error = null, needLogin = false) }
         } catch (e: NeedLoginException) {
             mutableState.update { it.copy(syncing = false, needLogin = true, error = e.message) }
@@ -114,6 +118,46 @@ object CampusRepository {
     }
 
     private fun cacheFile(app: Context) = File(app.filesDir, "campus/snapshot.json")
+
+    private fun prefs(context: Context) = context.applicationContext.getSharedPreferences("campus_prefs", Context.MODE_PRIVATE)
+
+    fun bbEnabled(context: Context): Boolean = prefs(context).getBoolean("bb_enabled", true)
+
+    fun setBbEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit { putBoolean("bb_enabled", enabled) }
+    }
+
+    /**
+     * BB assignments become ordinary tasks keyed `bb:<itemSourceId>`, so they get reminders, the
+     * system calendar and the home page like any other task. See TaskStore.upsertExternal.
+     */
+    private fun applyBb(app: Context, snapshot: CampusSnapshot) {
+        if (snapshot.bb.isEmpty()) return
+        val now = System.currentTimeMillis()
+        val tasks = snapshot.bb.map { a -> bbTask(a, now) }
+        TaskStore(app).use { it.upsertExternal(tasks, snapshot.bb.map { a -> "bb:" + a.id }) }
+    }
+
+    @JvmStatic
+    fun bbTask(a: BbAssignment, now: Long): Task = Task().apply {
+        title = a.title
+        source = if (a.course.isBlank()) "BB" else "BB · " + a.course
+        originalText = "BB 作业 · " + listOf(a.course, a.title).filter { it.isNotBlank() }.joinToString(" · ")
+        notes = listOfNotNull(
+            "来自 BB 日程表",
+            when (a.submitted) {
+                true -> "BB 显示已提交"
+                false -> "BB 显示未提交"
+                null -> null
+            },
+        ).joinToString("；")
+        dueAt = a.due.atZone(CAMPUS_ZONE).toInstant().toEpochMilli()
+        createdAt = now
+        if (a.submitted == true) {
+            completed = true
+            completedAt = now
+        }
+    }
 
     /** "第6周" for the given day, or "" when the semester start is unknown. Used by the Java home page. */
     @JvmStatic

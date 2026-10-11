@@ -188,6 +188,21 @@ python scripts/test-triage-device.py -s SERIAL --adb D:/adb/platform-tools/adb.e
 
 切换设置的阶段在主应用进程里运行，结束后监听会断开，脚本每次都会重新连接。
 
+## 监听的应用
+
+```bash
+python scripts/test-listen-device.py -s SERIAL --adb D:/adb/platform-tools/adb.exe --report artifacts/listen-device-<版本>.log
+```
+
+debug 包里 fixture 默认绕过“监听的应用”的选择。脚本用 `listen_config -e strict true` 让它像普通第三方应用：先不选它，发一条带截止的通知，应该不导入；再选上，同样的通知应该导入，来源是 fixture 的应用名“蜗壳 · 测试通知 · 群名”。结束时恢复选择、关掉 strict、取消临时勾选的群，并清掉“最近出现的群”里的合成群。`cleanup` 阶段允许删除来源以“蜗壳 · 测试通知”开头的任务（只有 strict 模式会产生）。
+
+## BB 作业（真实账号）
+
+需要先在应用里登录统一身份认证。打开“今天”或“日程”页会在超过 12 小时未同步时自动同步，也可以在“设置 → 校园账号 → 立即同步”。核对方法：
+
+- `adb exec-out run-as cn.edu.ustc.scheduler cat files/campus/snapshot.json`，看 `sources` 里 `bb` 的状态和 `bb` 数组的条数、`submitted` 分布。
+- 任务库里 `import_key LIKE 'bb:%'` 的任务数应与上面一致，`calendar_event_id` 大于 0 表示写进了系统日历。只看计数和状态，不要把作业标题和课程名写进日志。
+
 ## 群白名单检查（手动）
 
 还没有脚本，按下面的步骤做，记录写进 `artifacts/group-allowlist-<版本>.log`。全程只用 fixture，不碰真实群。

@@ -177,12 +177,68 @@ public final class TaskStore extends SQLiteOpenHelper {
         return label.equals(source) || (source != null && source.startsWith(label + " · "));
     }
 
+    /** What {@link #upsertExternal} did. */
+    public static final class ExternalSync {
+        public int added, updated, unchanged, skipped;
+    }
+
+    /**
+     * Upserts tasks from an external source (BB assignments) keyed by a stable id ({@code keys})
+     * instead of a content fingerprint, so a changed due date updates the task rather than adding
+     * a second one. A task the user deleted is remembered in ignored_imports and not re-added. When
+     * the source says an item is finished the task is marked completed; a task the user completed
+     * by hand stays completed.
+     */
+    public synchronized ExternalSync upsertExternal(List<Task> tasks, List<String> keys) {
+        ExternalSync result = new ExternalSync();
+        synchronized (WRITE_LOCK) {
+            SQLiteDatabase db = getWritableDatabase();
+            for (int i = 0; i < tasks.size() && i < keys.size(); i++) {
+                Task incoming = tasks.get(i);
+                String key = keys.get(i);
+                if (incoming == null || key == null || key.isEmpty()) continue;
+                try (Cursor ignored = db.query("ignored_imports", new String[]{"import_key"}, "import_key=?", new String[]{key}, null, null, null)) {
+                    if (ignored.moveToFirst()) { result.skipped++; continue; }
+                }
+                String existingId = null;
+                try (Cursor cursor = db.query("tasks", new String[]{"id"}, "import_key=?", new String[]{key}, null, null, null)) {
+                    if (cursor.moveToFirst()) existingId = cursor.getString(0);
+                }
+                normalize(incoming);
+                if (existingId == null) {
+                    ContentValues values = values(incoming);
+                    values.put("import_key", key);
+                    values.put("notification_import", 1);
+                    if (db.insertWithOnConflict("tasks", null, values, SQLiteDatabase.CONFLICT_IGNORE) == -1) continue;
+                    integrate(incoming);
+                    result.added++;
+                    continue;
+                }
+                Task current = get(existingId);
+                if (current == null) continue;
+                boolean finishNow = incoming.completed && !current.completed;
+                boolean changed = !current.title.equals(incoming.title) || current.dueAt != incoming.dueAt
+                        || !current.notes.equals(incoming.notes) || finishNow;
+                if (!changed) { result.unchanged++; continue; }
+                current.title = incoming.title;
+                current.dueAt = incoming.dueAt;
+                current.notes = incoming.notes;
+                if (finishNow) { current.completed = true; current.completedAt = System.currentTimeMillis(); }
+                saveLocked(current);
+                result.updated++;
+            }
+        }
+        if (result.added > 0) changed();
+        return result;
+    }
+
     /**
      * Automatic listener import of tasks another judge already extracted (keyword rules, AI or Jev).
      * Dedupe, deletion suppression, calendar and reminders work exactly as for rule imports.
      */
     public synchronized List<Task> importParsedNotification(List<Task> parsed, String text, String source) {
-        if (!notificationSource(source) || parsed == null || text == null || text.trim().isEmpty()) return new ArrayList<>();
+        // Any app the user chose to listen to may appear here, so the source label is not restricted to QQ/WeChat.
+        if (parsed == null || text == null || text.trim().isEmpty() || source == null || source.trim().isEmpty()) return new ArrayList<>();
         String boundedText = text.length() > 32000 ? text.substring(0, 32000) : text;
         synchronized (WRITE_LOCK) { return insertLocked(parsed, boundedText, source, true); }
     }

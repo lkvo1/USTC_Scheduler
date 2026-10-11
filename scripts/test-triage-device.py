@@ -179,7 +179,11 @@ def main() -> int:
          [("task", "明天18:00前提交自动测试报告")], "openai"),
     ]
     added_group = False
+    backed_up = False
     try:
+        backup = device.instrument("triage_backup", {})
+        backed_up = True
+        say("已备份当前识别设置：" + backup.split("triage_backup", 1)[-1].strip().splitlines()[0])
         allow = device.instrument("allowlist_allow", {"title": TITLE})
         added_group = "added=true" in allow
         say("测试群白名单：" + ("临时勾选合成测试群" if added_group else "合成测试群原本已允许") + ("（当前为“只收集勾选的群”）" if "mode=SELECTED" in allow else ""))
@@ -249,8 +253,12 @@ def main() -> int:
             say(f"FAIL: 清理最近出现的群失败 {error}")
             failures += 1
         try:
-            device.instrument("triage_config", {"reset": "true"})
-            say("PASS: 识别设置已恢复为关键词规则、无密钥")
+            if backed_up:
+                out = device.instrument("triage_restore", {})
+                say("PASS: 识别设置已恢复为测试前的状态：" + out.split("triage_restore", 1)[-1].strip().splitlines()[0])
+            else:
+                device.instrument("triage_config", {"reset": "true"})
+                say("PASS: 没有备份，识别设置已恢复为关键词规则、无密钥")
         except Exception as error:  # noqa: BLE001
             say(f"FAIL: 恢复设置失败 {error}")
             failures += 1

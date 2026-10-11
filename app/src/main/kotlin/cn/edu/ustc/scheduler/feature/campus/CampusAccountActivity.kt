@@ -27,6 +27,7 @@ import cn.edu.ustc.scheduler.campus.SourceStatus
 import cn.edu.ustc.scheduler.ui.components.ActionRow
 import cn.edu.ustc.scheduler.ui.components.GroupedSection
 import cn.edu.ustc.scheduler.ui.components.LargeTitleScaffold
+import cn.edu.ustc.scheduler.ui.components.ToggleRow
 import cn.edu.ustc.scheduler.ui.theme.UstcDimens
 import cn.edu.ustc.scheduler.ui.theme.UstcTheme
 import java.text.SimpleDateFormat
@@ -42,8 +43,11 @@ class CampusAccountActivity : ComponentActivity() {
         setContent {
             UstcTheme {
                 val state by CampusRepository.state.collectAsState()
+                var bb by remember { mutableStateOf(CampusRepository.bbEnabled(this)) }
                 CampusAccountScreen(
                     state = state,
+                    bbEnabled = bb,
+                    onBbChange = { bb = it; CampusRepository.setBbEnabled(this, it) },
                     onBack = ::finish,
                     onLogin = { startActivity(Intent(this, CasLoginActivity::class.java)) },
                     onSync = { CampusRepository.refresh(this, force = true) },
@@ -61,6 +65,8 @@ fun CampusAccountScreen(
     onLogin: () -> Unit,
     onSync: () -> Unit,
     onLogout: () -> Unit,
+    bbEnabled: Boolean = true,
+    onBbChange: (Boolean) -> Unit = {},
 ) {
     var confirmLogout by remember { mutableStateOf(false) }
     LargeTitleScaffold(title = "校园账号", onBack = onBack, backLabel = "设置") {
@@ -80,7 +86,7 @@ fun CampusAccountScreen(
                 val snapshot = state.snapshot
                 GroupedSection(
                     header = "数据同步",
-                    footer = "打开日程页时，如果距上次同步超过 12 小时会自动同步一次。BB 作业还在调研，暂未接入。",
+                    footer = "打开日程页时，如果距上次同步超过 12 小时会自动同步一次。BB 作业会变成待办任务（带提醒），在 BB 上已提交的自动标为完成；删掉的 BB 任务不会再加回来。",
                     rows = buildList {
                         add {
                             ValueRow(
@@ -95,6 +101,7 @@ fun CampusAccountScreen(
                         state.error?.takeIf { !state.syncing }?.let { error -> add { ValueRow("错误", error, warn = true) } }
                         snapshot?.semester?.let { semester -> add { ValueRow("学期", semester.name) } }
                         snapshot?.sources?.forEach { source -> add { SourceRow(source) } }
+                        add { ToggleRow("同步 BB 作业", bbEnabled, onBbChange, subtitle = "从 www.bb.ustc.edu.cn 的日程表读取作业截止时间") }
                         add { ActionRow(if (state.syncing) "同步中…" else "立即同步", onClick = { if (!state.syncing) onSync() }) }
                     },
                 )
@@ -122,6 +129,7 @@ private fun sourceName(id: String): String = when (id) {
     CampusSnapshot.SOURCE_TIMETABLE -> "教务课表"
     CampusSnapshot.SOURCE_TEACH_WEEK -> "教学周"
     CampusSnapshot.SOURCE_SECOND_CLASS -> "第二课堂"
+    CampusSnapshot.SOURCE_BB -> "BB 作业"
     else -> id
 }
 

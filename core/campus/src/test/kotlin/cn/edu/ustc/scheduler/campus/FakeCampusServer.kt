@@ -17,6 +17,8 @@ class FakeCampusServer(
     var currentWeek: Int = 6,
     var youngFails: Boolean = false,
     var gatewayForEams: Boolean = false,
+    var bbGate: Boolean = false,
+    var bbFails: Boolean = false,
 ) : AutoCloseable {
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
     val base: String get() = "http://127.0.0.1:${server.address.port}"
@@ -87,6 +89,47 @@ class FakeCampusServer(
                 send(x, 200, courseTable(query["weekIndex"].orEmpty()))
             }
             path.startsWith("/login/wisdom-group-learning-bg/") -> young(x, path.removePrefix("/login/wisdom-group-learning-bg/"), query)
+            path == "/" -> {
+                if (bbGate && !cookies.contains("BBGATE=ok")) redirect(x, "/nginx_auth/?next=" + "$base/".toByteArray().joinToString("") { "%02x".format(it) })
+                else send(x, 200, "<html>home</html>")
+            }
+            path == "/nginx_auth/login.php" -> {
+                if (query["ticket"]?.startsWith("ST-") != true) return send(x, 403, "gate")
+                x.responseHeaders.add("Set-Cookie", "BBGATE=ok; Path=/")
+                redirect(x, "/")
+            }
+            path == "/webapps/login/" -> {
+                if (bbFails) return send(x, 500, "down")
+                // Like the real BB: guests get a session cookie too, so the cookie alone proves nothing.
+                if (!cookies.contains("s_session_id=bb-session")) x.responseHeaders.add("Set-Cookie", "s_session_id=guest; Path=/")
+                else return redirect(x, "/webapps/portal/execute/tabs/tabAction")
+                val service = "$base/webapps/bb-SSOIntegrationDemo-BBLEARN/execute/authValidate/customLogin?returnUrl=%2Fwebapps%2Fportal&authProviderId=_103_1"
+                send(x, 200, """<div id="login"><table><tr><td></td><td><span><a href="$base/cas/login?service=${java.net.URLEncoder.encode(service, "UTF-8")}&amp;x=1">统一身份认证</a></span></td></tr></table></div>""")
+            }
+            path == "/webapps/bb-SSOIntegrationDemo-BBLEARN/execute/authValidate/customLogin" -> {
+                if (query["ticket"]?.startsWith("ST-") != true) return send(x, 403, "no ticket")
+                x.responseHeaders.add("Set-Cookie", "s_session_id=bb-session; Path=/")
+                redirect(x, "/webapps/portal/execute/tabs/tabAction")
+            }
+            path == "/webapps/portal/execute/tabs/tabAction" -> send(x, 200, "<html><title>欢迎，合成学生</title></html>")
+            path == "/webapps/calendar/calendarData/selectedCalendarEvents" -> {
+                if (!cookies.contains("s_session_id=bb-session")) return redirect(x, "/webapps/login/")
+                fun item(id: String, title: String, course: String, endUtc: String) = JSONObject().put("id", "ev$id").put("itemSourceId", id)
+                    .put("itemSourceType", "blackboard.platform.gradebook2.GradableItem").put("eventType", "作业").put("title", title)
+                    .put("calendarName", course).put("start", "x").put("end", "x").put("endDate", endUtc).put("startDate", endUtc)
+                send(x, 200, JSONArray()
+                    .put(item("_1_1", "Homework 1", "算法基础", "2026-10-10T10:00:00.000Z"))
+                    .put(item("_2_1", "Lab 2", "计算机网络", "2026-10-12T15:59:00.000Z"))
+                    .put(item("_3_1", "Final project", "计算机网络", "2026-11-20T15:59:00.000Z")).toString())
+            }
+            path.startsWith("/webapps/calendar/launch/attempt/_blackboard.platform.gradebook2.GradableItem-") -> {
+                val id = path.substringAfterLast('-')
+                redirect(x, "/webapps/assignment/uploadAssignment?course_id=c&content_id=$id&mode=view")
+            }
+            path == "/webapps/assignment/uploadAssignment" -> {
+                val heading = if (query["content_id"] == "_1_1") "复查提交历史记录: Homework 1" else "上载作业: Lab 2"
+                send(x, 200, """<html><title>$heading</title><h1 id="pageTitleText"><span>$heading</span></h1></html>""")
+            }
             else -> send(x, 404, "not found")
         }
     }

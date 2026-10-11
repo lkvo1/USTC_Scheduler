@@ -10,7 +10,7 @@
 
 `MessageListener`（Java，`NotificationListenerService`）：
 
-- 只接受 `com.tencent.mobileqq`、`com.tencent.mm`；debug 构建另外接受 fixture。
+- 0.5.0 起只接受“监听的应用”里选中的应用（`ListenApps`，存在 `listen_apps`，默认 QQ、微信）；debug 构建另外接受 fixture。来源标签 QQ、微信保持原样，其他应用用系统里的应用名，比如“钉钉 · 某群”。
 - 支持单条、长正文（`EXTRA_BIG_TEXT`）、Inbox 多行（`EXTRA_TEXT_LINES`）、MessagingStyle 多条消息（Android 11+）。每条消息带自己的时间，“明天”按那条消息的时间算。
 - 来源取会话标题（`EXTRA_CONVERSATION_TITLE`，没有就用 `EXTRA_TITLE`），去掉“[3条新消息]”这类前后缀，拼成 `QQ · 课程群名`。
 - 过滤“N 条新消息”、`[图片]`、`[语音]` 等没有正文的通知；忽略常驻通知。
@@ -18,6 +18,14 @@
 - 不扫描服务连上之前的通知，不写正文到日志。
 
 真实 QQ 9.3.60 上验证过一条群通知到任务的完整链路。微信没有验证。
+
+## 监听的应用（0.5.0）
+
+设置页“通知与日历 → 监听的应用”列出装了启动图标的应用（Manifest 里用 `<queries>` 声明启动器 intent，不需要 `QUERY_ALL_PACKAGES`），可以搜索、逐个打开。打开的应用发出的通知走同一条管线：群白名单、任务识别方式、入库。QQ、微信的聊天浮层不受影响。
+
+- 新加的应用如果开着“只收集勾选的群”，还要到“选择要收集的群”里勾选它的会话；群白名单页按应用名分组。
+- `TaskStore.importParsedNotification` 不再限定来源必须是 QQ、微信。
+- debug 阶段 `listen_config`（`-e strict true|false`、`-e fixture on|off`）让 fixture 像普通第三方应用一样受选择控制，用于真机测试 `scripts/test-listen-device.py`。
 
 ## 群白名单
 

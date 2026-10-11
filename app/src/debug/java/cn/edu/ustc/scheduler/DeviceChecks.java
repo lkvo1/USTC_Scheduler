@@ -28,7 +28,7 @@ public class DeviceChecks extends Instrumentation {
                 for(String id:ids){
                     if(id.isEmpty())continue;check(id.matches("[a-fA-F0-9-]{36}"),"合法测试任务ID");
                     Task task=store.get(id);if(task==null){check("cleanup".equals(phase),"被验证的任务存在");continue;}
-                    check(task.source.equals("自动测试")||task.source.startsWith("调试通知（模拟消息）"),"只操作合成测试来源");
+                    check(task.source.equals("自动测试")||task.source.startsWith("调试通知（模拟消息）")||task.source.startsWith("蜗壳 · 测试通知"),"只操作合成测试来源");
                     if("cleanup".equals(phase))store.delete(id,false);
                     else try(Cursor cur=c.getContentResolver().query(Uri.withAppendedPath(CalendarContract.Events.CONTENT_URI,Long.toString(task.calendarEventId)),new String[]{"title","dtstart","deleted"},null,null,null)){
                         check(cur!=null&&cur.moveToFirst()&&cur.getLong(1)==task.dueAt&&cur.getInt(2)==0&&cur.getString(0).equals((task.completed?"✓ ":"")+task.title),"通知生成的真实日历事件与截止时间一致");
@@ -77,6 +77,12 @@ public class DeviceChecks extends Instrumentation {
                 out.append(TriageDebugChecks.configure(c,args));
             }else if("allowlist_allow".equals(phase)){
                 out.append(TriageDebugChecks.allowTestGroup(c,args));
+            }else if("triage_backup".equals(phase)){
+                out.append(TriageDebugChecks.backup(c));
+            }else if("triage_restore".equals(phase)){
+                out.append(TriageDebugChecks.restore(c));
+            }else if("listen_config".equals(phase)){
+                out.append(TriageDebugChecks.listenConfig(c,args));
             }else if("allowlist_forget_fixture".equals(phase)){
                 out.append(TriageDebugChecks.forgetFixtureGroups(c));
             }else if("allowlist_remove".equals(phase)){

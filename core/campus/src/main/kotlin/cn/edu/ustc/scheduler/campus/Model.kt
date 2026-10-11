@@ -65,6 +65,8 @@ data class CampusSnapshot(
     val semester: SemesterInfo?,
     val events: List<CampusEvent>,
     val sources: List<SourceStatus>,
+    /** BB assignments; the app turns them into tasks (with reminders) rather than calendar-only events. */
+    val bb: List<BbAssignment> = emptyList(),
 ) {
     fun eventsOn(date: LocalDate): List<CampusEvent> = events.filter { DayLayout.occursOn(it, date) }
 
@@ -72,5 +74,6 @@ data class CampusSnapshot(
         const val SOURCE_TIMETABLE = "eams_timetable"
         const val SOURCE_TEACH_WEEK = "eams_week"
         const val SOURCE_SECOND_CLASS = "young"
+        const val SOURCE_BB = "bb"
     }
 }

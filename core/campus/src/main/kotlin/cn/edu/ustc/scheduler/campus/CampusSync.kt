@@ -10,6 +10,7 @@ data class CampusEndpoints(
     val cas: String = CasClient.DEFAULT_BASE,
     val eams: String = EamsClient.DEFAULT_BASE,
     val young: String = YoungClient.DEFAULT_BASE,
+    val bb: String = BbClient.DEFAULT_BASE,
 )
 
 /**
@@ -21,7 +22,7 @@ class CampusSync(
     private val endpoints: CampusEndpoints = CampusEndpoints(),
     private val userAgent: String = CampusHttp.DEFAULT_USER_AGENT,
 ) {
-    fun run(tgc: String, previous: CampusSnapshot?, today: LocalDate, now: Long): CampusSnapshot {
+    fun run(tgc: String, previous: CampusSnapshot?, today: LocalDate, now: Long, includeBb: Boolean = true): CampusSnapshot {
         val http = CampusHttp(userAgent)
         val cas = CasClient(http, tgc, endpoints.cas)
         if (!cas.isValid()) throw NeedLoginException()
@@ -66,7 +67,41 @@ class CampusSync(
             sources += SourceStatus(CampusSnapshot.SOURCE_SECOND_CLASS, false, describe(e))
         }
 
-        return CampusSnapshot(now, semester, events.sortedBy { it.start }, sources)
+        var bb = previous?.bb.orEmpty()
+        if (includeBb) {
+            try {
+                bb = syncBb(http, cas, now)
+                val open = bb.count { it.submitted != true && it.due.isAfter(LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(now), CAMPUS_ZONE)) }
+                sources += SourceStatus(CampusSnapshot.SOURCE_BB, true, "${bb.size} 项作业，$open 项未截止且未确认提交", bb.size)
+            } catch (e: NeedLoginException) {
+                throw e
+            } catch (e: Exception) {
+                sources += SourceStatus(CampusSnapshot.SOURCE_BB, false, describe(e))
+            }
+        }
+
+        return CampusSnapshot(now, semester, events.sortedBy { it.start }, sources, bb)
+    }
+
+    /**
+     * Assignments due from 7 days ago to 60 days ahead. Submission status is checked only for
+     * items due between 7 days ago and 30 days ahead (so a just-missed deadline that was in fact
+     * submitted gets marked done), at most [MAX_STATUS_CHECKS] pages per sync.
+     */
+    private fun syncBb(http: CampusHttp, cas: CasClient, now: Long): List<BbAssignment> {
+        val client = BbClient(http, cas, endpoints.bb)
+        client.login()
+        val zonedNow = java.time.Instant.ofEpochMilli(now).atZone(CAMPUS_ZONE)
+        val nowLocal = zonedNow.toLocalDateTime()
+        var checks = 0
+        return client.assignments(zonedNow.minusDays(7), zonedNow.plusDays(60)) { item ->
+            val near = item.due.isAfter(nowLocal.minusDays(7)) && item.due.isBefore(nowLocal.plusDays(30))
+            near && checks++ < MAX_STATUS_CHECKS
+        }
+    }
+
+    private companion object {
+        const val MAX_STATUS_CHECKS = 15
     }
 
     private fun describe(e: Exception): String = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
@@ -94,6 +129,14 @@ object SnapshotCodec {
         .put("sources", JSONArray().apply {
             snapshot.sources.forEach { s -> put(JSONObject().put("id", s.id).put("ok", s.ok).put("message", s.message).put("count", s.count)) }
         })
+        .put("bb", JSONArray().apply {
+            snapshot.bb.forEach { a ->
+                put(
+                    JSONObject().put("id", a.id).put("type", a.sourceType).put("title", a.title).put("course", a.course)
+                        .put("due", a.due.toString()).put("submitted", a.submitted ?: JSONObject.NULL),
+                )
+            }
+        })
         .toString()
 
     fun decode(text: String): CampusSnapshot? = runCatching {
@@ -118,6 +161,15 @@ object SnapshotCodec {
             sources = (0 until sources.length()).map { index ->
                 val s = sources.getJSONObject(index)
                 SourceStatus(s.getString("id"), s.optBoolean("ok"), s.optString("message"), s.optInt("count"))
+            },
+            bb = (root.optJSONArray("bb") ?: JSONArray()).let { array ->
+                (0 until array.length()).map { index ->
+                    val a = array.getJSONObject(index)
+                    BbAssignment(
+                        a.getString("id"), a.optString("type"), a.optString("title"), a.optString("course"),
+                        LocalDateTime.parse(a.getString("due")), if (a.isNull("submitted")) null else a.optBoolean("submitted"),
+                    )
+                }
             },
         )
     }.getOrNull()

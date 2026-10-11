@@ -5,6 +5,7 @@ import android.os.Bundle
 import androidx.core.content.edit
 import cn.edu.ustc.scheduler.feature.groups.GroupAllowlistStore
 import cn.edu.ustc.scheduler.feature.groups.GroupKey
+import cn.edu.ustc.scheduler.feature.listen.ListenApps
 import cn.edu.ustc.scheduler.feature.triage.TriageService
 import cn.edu.ustc.scheduler.triage.JevProvider
 import cn.edu.ustc.scheduler.triage.KeywordConfig
@@ -86,7 +87,79 @@ object TriageDebugChecks {
         return "PASS: allowlist_forget_fixture removed=$removed kept=${kept.length()}\n"
     }
 
+    /**
+     * `-e strict true|false` treats the fixture like any third-party app; `-e fixture on|off`
+     * adds or removes it from "监听的应用". Prints the selection, never anything else.
+     */
+    @JvmStatic
+    fun listenConfig(context: Context, args: Bundle): String {
+        args.getString("strict")?.let { ListenApps.setStrictFixture(context, it == "true") }
+        args.getString("fixture")?.let { ListenApps.setListened(context, FIXTURE, it == "on") }
+        return "PASS: listen_config strict=${ListenApps.strictFixture(context)} fixtureListened=${ListenApps.isListened(context, FIXTURE)} " +
+            "label=${ListenApps.label(context, FIXTURE)} count=${ListenApps.packages(context).size}\n"
+    }
+
     private const val FIXTURE = "cn.edu.ustc.scheduler.fixture"
+
+    /**
+     * Saves the user's current triage settings (keys stay encrypted in SecretStore under backup
+     * names) so a test can restore them afterwards instead of resetting to defaults.
+     */
+    @JvmStatic
+    fun backup(context: Context): String {
+        val config = TriageService.load(context)
+        val secrets = cn.edu.ustc.scheduler.feature.triage.SecretStore(context)
+        secrets.put(BACKUP_LLM, config.llm.apiKey)
+        secrets.put(BACKUP_JEV, config.jev.apiKey)
+        val noKeys = config.copy(llm = config.llm.copy(apiKey = ""), jev = config.jev.copy(apiKey = ""))
+        context.getSharedPreferences(BACKUP_FILE, Context.MODE_PRIVATE).edit(commit = true) {
+            putString("mode", noKeys.mode.name)
+            putString("llm", "${noKeys.llm.protocol.name}\u001F${noKeys.llm.baseUrl}\u001F${noKeys.llm.model}")
+            putString("jev", "${noKeys.jev.provider.name}\u001F${noKeys.jev.baseUrl}\u001F${noKeys.jev.model}\u001F${noKeys.jev.threshold}")
+            putString("keyword", listOf(noKeys.keyword.triggers.joinToString("\n"), noKeys.keyword.excludes.joinToString("\n"), noKeys.keyword.dateRegexes.joinToString("\n")).joinToString("\u001E"))
+            putBoolean("require_date", noKeys.keyword.requireDate)
+            putBoolean("prefilter", noKeys.prefilter)
+            putBoolean("fallback", noKeys.fallbackToKeywords)
+            putBoolean("present", true)
+        }
+        return "PASS: triage_backup mode=${config.mode} llmKey=${config.llm.apiKey.isNotEmpty()} jevKey=${config.jev.apiKey.isNotEmpty()}\n"
+    }
+
+    @JvmStatic
+    fun restore(context: Context): String {
+        val p = context.getSharedPreferences(BACKUP_FILE, Context.MODE_PRIVATE)
+        if (!p.getBoolean("present", false)) return "PASS: triage_restore nothing-to-restore\n"
+        val secrets = cn.edu.ustc.scheduler.feature.triage.SecretStore(context)
+        val llm = p.getString("llm", "")!!.split('\u001F')
+        val jev = p.getString("jev", "")!!.split('\u001F')
+        val keyword = p.getString("keyword", "")!!.split('\u001E')
+        var config = TriageService.load(context)
+        config = config.copy(
+            mode = TriageMode.valueOf(p.getString("mode", "KEYWORD")!!),
+            keyword = KeywordConfig(
+                triggers = TriageService.lines(keyword.getOrElse(0) { "" }).ifEmpty { KeywordConfig().triggers },
+                excludes = TriageService.lines(keyword.getOrElse(1) { "" }).ifEmpty { KeywordConfig().excludes },
+                dateRegexes = TriageService.regexLines(keyword.getOrElse(2) { "" }),
+                requireDate = p.getBoolean("require_date", true),
+            ),
+            llm = config.llm.copy(protocol = LlmProtocol.valueOf(llm[0]), baseUrl = llm.getOrElse(1) { "" }, model = llm.getOrElse(2) { "" }, apiKey = secrets.get(BACKUP_LLM)),
+            jev = config.jev.copy(
+                provider = JevProvider.valueOf(jev[0]), baseUrl = jev.getOrElse(1) { "" }, model = jev.getOrElse(2) { "" },
+                threshold = jev.getOrElse(3) { "0.5" }.toDouble(), apiKey = secrets.get(BACKUP_JEV),
+            ),
+            prefilter = p.getBoolean("prefilter", true),
+            fallbackToKeywords = p.getBoolean("fallback", true),
+        )
+        TriageService.save(context, config)
+        secrets.put(BACKUP_LLM, "")
+        secrets.put(BACKUP_JEV, "")
+        p.edit(commit = true) { clear() }
+        return "PASS: triage_restore mode=${config.mode} llmKey=${config.llm.apiKey.isNotEmpty()} jevKey=${config.jev.apiKey.isNotEmpty()}\n"
+    }
+
+    private const val BACKUP_FILE = "triage_test_backup"
+    private const val BACKUP_LLM = "backup_llm_key"
+    private const val BACKUP_JEV = "backup_jev_key"
 
     /** The decision log (source label, mode, result; no text) for the script to compare. */
     @JvmStatic

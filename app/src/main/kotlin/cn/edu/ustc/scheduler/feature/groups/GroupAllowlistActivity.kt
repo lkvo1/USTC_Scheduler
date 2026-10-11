@@ -76,7 +76,7 @@ fun GroupAllowlistScreen(
                 footer = if (selectedOnly) {
                     "只有下方勾选的群会被提取任务。没有群名的通知（如部分私聊）不会导入。"
                 } else {
-                    "所有 QQ、微信群里带任务语义的通知都会被提取。打开后可以只保留需要的群。"
+                    "“监听的应用”里所有会话带任务语义的通知都会被提取。打开后可以只保留需要的群。"
                 },
                 rows = listOf(
                     {
@@ -131,12 +131,8 @@ private fun appOrder(packageName: String): Int = when (packageName) {
     else -> 2
 }
 
-private fun appLabel(packageName: String): String = when (packageName) {
-    "com.tencent.mobileqq" -> "QQ"
-    "com.tencent.mm" -> "微信"
-    "cn.edu.ustc.scheduler.fixture" -> "调试通知（模拟消息）"
-    else -> packageName
-}
+@Composable
+private fun appLabel(packageName: String): String = cn.edu.ustc.scheduler.feature.listen.ListenApps.label(androidx.compose.ui.platform.LocalContext.current, packageName)
 
 private fun formatTime(at: Long): String =
     SimpleDateFormat("M月d日 HH:mm", Locale.CHINA).format(Date(at))

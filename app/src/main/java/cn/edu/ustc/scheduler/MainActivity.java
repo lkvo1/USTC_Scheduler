@@ -18,7 +18,10 @@ import android.widget.*;
 import cn.edu.ustc.scheduler.feature.campus.CampusAccountActivity;
 import cn.edu.ustc.scheduler.feature.campus.CampusCalendarEmbed;
 import cn.edu.ustc.scheduler.feature.campus.CampusRepository;
+import cn.edu.ustc.scheduler.feature.campus.TodayScheduleEmbed;
 import cn.edu.ustc.scheduler.feature.groups.GroupAllowlistActivity;
+import cn.edu.ustc.scheduler.feature.listen.ListenApps;
+import cn.edu.ustc.scheduler.feature.listen.ListenAppsActivity;
 import cn.edu.ustc.scheduler.feature.triage.TriageService;
 import cn.edu.ustc.scheduler.feature.triage.TriageSettingsActivity;
 import cn.edu.ustc.scheduler.feature.groups.GroupAllowlistStore;
@@ -151,6 +154,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         metrics.addView(metric(Integer.toString(urgent),"一天内到期 / 已逾期"),new LinearLayout.LayoutParams(0,-2,1));hero.addView(metrics);body.addView(hero);gap(body,14);
         LinearLayout actions=row();actions.addView(button("＋  记录任务",true,v->editTask(null)),new LinearLayout.LayoutParams(0,dp(48),1));space(actions,10);
         actions.addView(button("粘贴通知",false,v->importDialog("","粘贴通知")),new LinearLayout.LayoutParams(0,dp(48),1));body.addView(actions);gap(body,24);
+        // Today's classes, second-classroom activities and deadlines (campus sync + tasks).
+        body.addView(TodayScheduleEmbed.create(this,all),new LinearLayout.LayoutParams(-1,-2));gap(body,24);
         section("接下来，专注这些",pending.isEmpty()?"从一条通知开始":pending.size()+" 项待办");
         if(pending.isEmpty())empty("还没有待办任务","粘贴群通知，或在设置中开启通知读取。\n蜗壳会帮你记住重要的截止日期。", "体验示例",this::demo);
         else for(int n=0;n<Math.min(3,pending.size());n++)taskCard(pending.get(n));
@@ -254,8 +259,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         body.addView(campus);gap(body,14);
         LinearLayout capture=card(WHITE);capture.addView(label("通知与日历",18,INK,true));gap(capture,10);
         boolean listener=notificationAccess()&&MessageListener.connected;
-        status(capture,"读取群通知",listener,notificationAccess()&&!listener?"已授权，服务等待连接；可尝试在系统设置中重新开启":"仅处理微信、QQ 实际发出的通知",v->open(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
+        status(capture,"读取群通知",listener,notificationAccess()&&!listener?"已授权，服务等待连接；可尝试在系统设置中重新开启":"只处理“监听的应用”里选中的应用发出的通知",v->open(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
         capture.addView(label("收不到群消息时，请检查系统通知总开关、普通消息提醒和群免打扰。QQ 还需在“设置 → 消息通知”开启“系统消息通知”和“通知显示消息预览”；微信也需允许通知显示内容。"+(huaweiFamily()?"本机还要在“设置 → 应用和服务 → 应用启动管理”把蜗壳日程改为手动管理，并允许自启动、关联启动和后台活动，否则应用退到后台后系统会停止通知读取。":""),11,MUTED,false));
+        capture.addView(link("监听的应用  ·  "+ListenApps.summary(this),v->startActivity(new Intent(this,ListenAppsActivity.class))));
         capture.addView(link("选择要收集的群  ·  "+GroupAllowlistStore.summary(this),v->startActivity(new Intent(this,GroupAllowlistActivity.class))));
         capture.addView(link("任务识别方式  ·  "+TriageService.summary(this),v->startActivity(new Intent(this,TriageSettingsActivity.class))));
         capture.addView(link("QQ 通知设置",v->open(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,"com.tencent.mobileqq"))));

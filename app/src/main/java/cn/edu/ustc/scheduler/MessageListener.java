@@ -9,6 +9,7 @@ import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
 
 import cn.edu.ustc.scheduler.feature.groups.GroupAllowlistStore;
+import cn.edu.ustc.scheduler.feature.listen.ListenApps;
 import cn.edu.ustc.scheduler.feature.triage.TriageService;
 import cn.edu.ustc.scheduler.triage.TriageResult;
 
@@ -37,7 +38,8 @@ public final class MessageListener extends NotificationListenerService {
     }
 
     @Override public void onNotificationPosted(StatusBarNotification sbn) {
-        if (sbn == null || !acceptedPackage(sbn.getPackageName())) return;
+        // Only apps the user picked under "监听的应用" (QQ and WeChat by default).
+        if (sbn == null || !ListenApps.isListened(this, sbn.getPackageName())) return;
         if (!getSharedPreferences("settings", 0).getBoolean("auto_import", true)) return;
         Notification notification = sbn.getNotification();
         if (notification == null || (notification.flags & Notification.FLAG_ONGOING_EVENT) != 0) return;
@@ -82,15 +84,8 @@ public final class MessageListener extends NotificationListenerService {
         });
     }
 
-    private static boolean acceptedPackage(String packageName) {
-        return "com.tencent.mobileqq".equals(packageName) || "com.tencent.mm".equals(packageName)
-                || (BuildConfig.DEBUG && "cn.edu.ustc.scheduler.fixture".equals(packageName));
-    }
-
-    private static String label(String packageName) {
-        if ("com.tencent.mobileqq".equals(packageName)) return "QQ";
-        if ("com.tencent.mm".equals(packageName)) return "微信";
-        return "调试通知（模拟消息）";
+    private String label(String packageName) {
+        return ListenApps.label(this, packageName);
     }
 
     private static List<DeliveredText> notificationTexts(Notification notification, long postedAt) {

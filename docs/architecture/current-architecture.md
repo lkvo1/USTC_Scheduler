@@ -1,4 +1,4 @@
-# 当前架构（0.4.0）
+# 当前架构（0.5.0）
 
 这份文档描述仓库里已经实现的代码，合并了原来的 `architecture.md`（接口约定）、`core-rules.md`（提取和安排规则）、`platform-integration.md`（Android 平台模块）和 `chat-assistant.md`（聊天辅助）。要做的新设计写在 [目标架构](target-architecture.md)，Kotlin 迁移的步骤写在 [Kotlin 迁移方案](kotlin-migration.md)，各功能模块的设计写在 [模块文档](../modules/README.md)。
 
@@ -78,7 +78,10 @@ flowchart LR
 | `TaskStore` | `:app` | Java | SQLite 存储，导入去重，日历和提醒同步，跨实例写锁 |
 | `RuleParser` | `:core:rules` | Java | 从中文文本提取任务和截止时间 |
 | `DailyPlanner` | `:core:rules` | Java | 任务排序，生成早间计划和晚间复盘 |
-| `MessageListener` | `:app` | Java | NotificationListenerService，只收 QQ、微信（debug 另收 fixture），遵守群白名单，交给 `TriageService` 判断 |
+| `MessageListener` | `:app` | Java | NotificationListenerService，只收“监听的应用”里选中的应用（默认 QQ、微信，debug 另收 fixture），遵守群白名单，交给 `TriageService` 判断 |
+| `feature.listen.ListenApps`、`ListenAppsActivity` | `:app` | Kotlin + Compose | 监听哪些应用；应用名作为来源标签 |
+| `campus.BbClient` | `:core:campus` | Kotlin | BB 登录（校外网关、统一身份认证）、日程表作业、提交状态 |
+| `feature.campus.TodaySchedule` | `:app` | Kotlin + Compose | “今天”页的今日安排卡片 |
 | `triage.TriageEngine`、`KeywordJudge`、`LlmJudge`、`JevJudge`、`JsonHttp` | `:core:triage` | Kotlin | 通知任务识别：关键词规则、AI 接口（OpenAI 兼容 / Anthropic / Gemini）、Jev（OpenRouter 或 TypeSafe 兼容网关） |
 | `feature.triage.TriageService`、`TriageSettingsActivity`、`SecretStore` | `:app` | Kotlin + Compose | 识别设置、识别记录、加密保存 API 密钥 |
 | `feature.groups.GroupAllowlistPolicy` | `:app` | Kotlin | 群白名单的纯逻辑：模式判断、最近列表维护 |

@@ -33,7 +33,7 @@ class CasClientTest {
     } }
 
     @Test fun gatewaySyncStillReadsTimetable() { FakeCampusServer(gatewayForEams = true).use { server ->
-        val snapshot = CampusSync(CampusEndpoints(server.base, server.base, server.base)).run("TGC-good", null, LocalDate.of(2026, 10, 9), 1L)
+        val snapshot = CampusSync(CampusEndpoints(server.base, server.base, server.base, server.base)).run("TGC-good", null, LocalDate.of(2026, 10, 9), 1L)
         assertTrue(snapshot.sources.all { it.ok })
         assertEquals(24, snapshot.events.count { it.kind == EventKind.COURSE })
     } }
@@ -289,9 +289,10 @@ class ScheduleTest {
 
 class CampusSyncTest {
     private val today = LocalDate.of(2026, 10, 9)
+    private val NOW = LocalDate.of(2026, 10, 9).atTime(12, 0).atZone(CAMPUS_ZONE).toInstant().toEpochMilli()
 
     private fun sync(server: FakeCampusServer, tgc: String = "TGC-good", previous: CampusSnapshot? = null) =
-        CampusSync(CampusEndpoints(server.base, server.base, server.base)).run(tgc, previous, today, 1_000L)
+        CampusSync(CampusEndpoints(server.base, server.base, server.base, server.base)).run(tgc, previous, today, NOW)
 
     @Test fun fullSyncWithWeekIndexes() { FakeCampusServer().use { server ->
         val snapshot = sync(server)
@@ -314,6 +315,42 @@ class CampusSyncTest {
         assertEquals(LocalDate.of(2026, 8, 31), math.first().start.toLocalDate())
         assertTrue(server.requests.count { it.contains("print-data") } in 17..23)
     } }
+
+    @Test fun bbAssignmentsWithStatus() { FakeCampusServer().use { server ->
+        val snapshot = sync(server)
+        val bb = snapshot.bb.associateBy { it.id }
+        assertEquals(3, bb.size)
+        assertEquals(LocalDateTime.of(2026, 10, 10, 18, 0), bb.getValue("_1_1").due)
+        assertEquals("算法基础", bb.getValue("_1_1").course)
+        assertEquals(true, bb.getValue("_1_1").submitted)
+        assertEquals(false, bb.getValue("_2_1").submitted)
+        assertNull(bb.getValue("_3_1").submitted)
+        val source = snapshot.sources.single { it.id == CampusSnapshot.SOURCE_BB }
+        assertTrue(source.message, source.ok && source.message.startsWith("3 项作业"))
+        assertEquals(2, server.requests.count { it.contains("/launch/attempt/") })
+        assertEquals(snapshot, SnapshotCodec.decode(SnapshotCodec.encode(snapshot)))
+    } }
+
+    @Test fun bbThroughOffCampusGate() { FakeCampusServer(bbGate = true).use { server ->
+        assertEquals(3, sync(server).bb.size)
+        assertTrue(server.requests.any { it.startsWith("GET /nginx_auth/login.php") && it.contains("ticket=ST-") })
+    } }
+
+    @Test fun bbFailureKeepsPreviousAssignments() { FakeCampusServer().use { server ->
+        val first = sync(server)
+        server.bbFails = true
+        val second = sync(server, previous = first)
+        assertEquals(first.bb, second.bb)
+        assertFalse(second.sources.single { it.id == CampusSnapshot.SOURCE_BB }.ok)
+        assertTrue(second.sources.single { it.id == CampusSnapshot.SOURCE_TIMETABLE }.ok)
+    } }
+
+    @Test fun bbParsersTolerateOddPages() {
+        assertNull(BbClient.parseStatus("<html><title>别的页面</title></html>"))
+        assertEquals(false, BbClient.parseStatus("<title>x</title><h1 id=\"pageTitleText\"><span>上载作业: A</span></h1>"))
+        assertEquals(emptyList<BbAssignment>(), BbClient.parseCalendar("[{\"title\":\"no id or time\"}]"))
+        assertThrows(CampusException::class.java) { BbClient.parseCalendar("<html>") }
+    }
 
     @Test fun youngPagesThroughRecords() { FakeCampusServer().use { server ->
         val http = CampusHttp()
