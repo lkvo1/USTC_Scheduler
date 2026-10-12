@@ -12,6 +12,7 @@ USTC Scheduler 按功能分成下面这些模块。每篇文档写这个模块�
 | 系统日历 | [calendar.md](calendar.md) | 独立本地日历，单向同步 | 课程写入，按类别设置提醒 |
 | 聊天辅助（Jev Chat） | [jev-chat.md](jev-chat.md) | 浮层读可见文字，本地规则或云模型分析 | 先判断后生成，多条候选回复，Jev 排序 |
 | 校园账号与数据源 | [ustc-sources.md](ustc-sources.md) | 无 | 统一身份认证、教务课表、考试、BB |
+| 助教管理 | [teaching-assistant.md](teaching-assistant.md) | 0.6.0：复用统一身份认证，读取已录用课程、岗位要求、周/月汇报和未读通知，生成待办与明确期限提醒；真实账号尚未验证 | 真实助教账号验收，确认学期、课程与工作状态一致 |
 | 数据与存储 | [data-storage.md](data-storage.md) | 手写 SQLite，schema 3 | Room，原始消息和判断记录，Keystore 加密 |
 
 ## 模块之间怎么连

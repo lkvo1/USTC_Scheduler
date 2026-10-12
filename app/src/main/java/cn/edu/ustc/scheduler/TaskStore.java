@@ -82,6 +82,15 @@ public final class TaskStore extends SQLiteOpenHelper {
         }
     }
 
+    /** Looks up the locally editable task for an external source's stable import key. */
+    public synchronized Task getExternal(String key) {
+        if (key == null || key.isEmpty()) return null;
+        try (Cursor cursor = getReadableDatabase().query("tasks", null, "import_key=?", new String[]{key},
+                null, null, null)) {
+            return cursor.moveToFirst() ? read(cursor) : null;
+        }
+    }
+
     public synchronized Task save(Task task) {
         synchronized (WRITE_LOCK) { return saveLocked(task); }
     }
@@ -190,6 +199,16 @@ public final class TaskStore extends SQLiteOpenHelper {
      * by hand stays completed.
      */
     public synchronized ExternalSync upsertExternal(List<Task> tasks, List<String> keys) {
+        return upsertExternal(tasks, keys, false);
+    }
+
+    /**
+     * When the source has no deadline, optionally retain the user's current local deadline.
+     * A positive source deadline remains authoritative. Read and merge under the shared write
+     * lock so an earlier source snapshot cannot erase a date saved through another store.
+     */
+    public synchronized ExternalSync upsertExternal(List<Task> tasks, List<String> keys,
+                                                    boolean preserveMissingDeadline) {
         ExternalSync result = new ExternalSync();
         synchronized (WRITE_LOCK) {
             SQLiteDatabase db = getWritableDatabase();
@@ -216,12 +235,14 @@ public final class TaskStore extends SQLiteOpenHelper {
                 }
                 Task current = get(existingId);
                 if (current == null) continue;
+                long effectiveDue = preserveMissingDeadline && incoming.dueAt == 0
+                        ? current.dueAt : incoming.dueAt;
                 boolean finishNow = incoming.completed && !current.completed;
-                boolean changed = !current.title.equals(incoming.title) || current.dueAt != incoming.dueAt
+                boolean changed = !current.title.equals(incoming.title) || current.dueAt != effectiveDue
                         || !current.notes.equals(incoming.notes) || finishNow;
                 if (!changed) { result.unchanged++; continue; }
                 current.title = incoming.title;
-                current.dueAt = incoming.dueAt;
+                current.dueAt = effectiveDue;
                 current.notes = incoming.notes;
                 if (finishNow) { current.completed = true; current.completedAt = System.currentTimeMillis(); }
                 saveLocked(current);

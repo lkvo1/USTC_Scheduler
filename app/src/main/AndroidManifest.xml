@@ -24,6 +24,7 @@
         <activity android:name=".feature.groups.GroupAllowlistActivity" android:exported="false" android:label="选择要收集的群"/>
         <activity android:name=".feature.campus.CasLoginActivity" android:exported="false" android:label="统一身份认证"/>
         <activity android:name=".feature.campus.CampusAccountActivity" android:exported="false" android:label="校园账号"/>
+        <activity android:name=".feature.campus.TeachingAssistantActivity" android:exported="false" android:label="助教管理"/>
         <activity android:name=".feature.campus.DayScheduleActivity" android:exported="false" android:label="当天安排"/>
         <activity android:name=".feature.listen.ListenAppsActivity" android:exported="false" android:label="监听的应用" android:windowSoftInputMode="adjustResize"/>
         <activity android:name=".feature.triage.TriageSettingsActivity" android:exported="false" android:label="任务识别方式" android:windowSoftInputMode="adjustResize"/>

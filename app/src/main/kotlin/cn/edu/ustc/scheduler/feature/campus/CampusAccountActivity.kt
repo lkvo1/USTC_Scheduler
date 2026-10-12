@@ -52,6 +52,7 @@ class CampusAccountActivity : ComponentActivity() {
                     onLogin = { startActivity(Intent(this, CasLoginActivity::class.java)) },
                     onSync = { CampusRepository.refresh(this, force = true) },
                     onLogout = { CampusRepository.logout(this) },
+                    onTeachingAssistant = { startActivity(Intent(this, TeachingAssistantActivity::class.java)) },
                 )
             }
         }
@@ -67,16 +68,18 @@ fun CampusAccountScreen(
     onLogout: () -> Unit,
     bbEnabled: Boolean = true,
     onBbChange: (Boolean) -> Unit = {},
+    onTeachingAssistant: () -> Unit = {},
 ) {
     var confirmLogout by remember { mutableStateOf(false) }
     LargeTitleScaffold(title = "校园账号", onBack = onBack, backLabel = "设置") {
         item(key = "account") {
             GroupedSection(
                 header = "统一身份认证",
-                footer = "密码只在学校的登录页里输入，蜗壳不读取、不保存。登录后只保存登录凭据（加密存放在本机），用来读取你自己的课表、教学周和第二课堂活动。",
+                footer = "密码只在学校的登录页里输入，蜗壳不读取、不保存。登录凭据加密保存在本机，用来同步课程、活动、BB 作业及你开启的助教管理数据。",
                 rows = buildList {
                     add { ValueRow("状态", accountStatus(state)) }
                     add { ActionRow(if (state.loggedIn) "重新登录" else "登录", onClick = onLogin) }
+                    add { ActionRow("助教管理", onClick = onTeachingAssistant) }
                     if (state.loggedIn) add { ActionRow("退出登录并清除校园数据", onClick = { confirmLogout = true }, destructive = true) }
                 },
             )
@@ -90,19 +93,26 @@ fun CampusAccountScreen(
                     rows = buildList {
                         add {
                             ValueRow(
-                                "上次同步",
+                                "课表与 BB 同步",
                                 when {
                                     state.syncing -> "同步中…"
-                                    snapshot == null -> "尚未同步"
+                                    snapshot == null || snapshot.syncedAt <= 0 -> "尚未同步"
                                     else -> SimpleDateFormat("M月d日 HH:mm", Locale.CHINA).format(Date(snapshot.syncedAt))
                                 },
                             )
                         }
                         state.error?.takeIf { !state.syncing }?.let { error -> add { ValueRow("错误", error, warn = true) } }
                         snapshot?.semester?.let { semester -> add { ValueRow("学期", semester.name) } }
-                        snapshot?.sources?.forEach { source -> add { SourceRow(source) } }
+                        snapshot?.sources?.filter { it.id != CampusSnapshot.SOURCE_TAM }?.forEach { source -> add { SourceRow(source) } }
+                        if (state.tamSyncing) {
+                            add { ValueRow("助教管理", state.tamProgress ?: "正在读取助教数据…") }
+                        } else {
+                            val tamStatus = snapshot?.sources?.firstOrNull { it.id == CampusSnapshot.SOURCE_TAM }
+                            if (state.tamError != null) add { ValueRow("助教管理", state.tamError, warn = true) }
+                            else if (tamStatus != null) add { SourceRow(tamStatus) }
+                        }
                         add { ToggleRow("同步 BB 作业", bbEnabled, onBbChange, subtitle = "从 www.bb.ustc.edu.cn 的日程表读取作业截止时间") }
-                        add { ActionRow(if (state.syncing) "同步中…" else "立即同步", onClick = { if (!state.syncing) onSync() }) }
+                        add { ActionRow(if (state.syncing || state.tamSyncing) "继续同步可用数据源" else "立即同步", onClick = onSync) }
                     },
                 )
             }
@@ -130,6 +140,7 @@ private fun sourceName(id: String): String = when (id) {
     CampusSnapshot.SOURCE_TEACH_WEEK -> "教学周"
     CampusSnapshot.SOURCE_SECOND_CLASS -> "第二课堂"
     CampusSnapshot.SOURCE_BB -> "BB 作业"
+    CampusSnapshot.SOURCE_TAM -> "助教管理"
     else -> id
 }
 

@@ -11,6 +11,7 @@ data class CampusEndpoints(
     val eams: String = EamsClient.DEFAULT_BASE,
     val young: String = YoungClient.DEFAULT_BASE,
     val bb: String = BbClient.DEFAULT_BASE,
+    val tam: String = TamClient.DEFAULT_BASE,
 )
 
 /**
@@ -22,7 +23,7 @@ class CampusSync(
     private val endpoints: CampusEndpoints = CampusEndpoints(),
     private val userAgent: String = CampusHttp.DEFAULT_USER_AGENT,
 ) {
-    fun run(tgc: String, previous: CampusSnapshot?, today: LocalDate, now: Long, includeBb: Boolean = true): CampusSnapshot {
+    fun run(tgc: String, previous: CampusSnapshot?, today: LocalDate, now: Long, includeBb: Boolean = true, includeTam: Boolean = false): CampusSnapshot {
         val http = CampusHttp(userAgent)
         val cas = CasClient(http, tgc, endpoints.cas)
         if (!cas.isValid()) throw NeedLoginException()
@@ -80,7 +81,24 @@ class CampusSync(
             }
         }
 
-        return CampusSnapshot(now, semester, events.sortedBy { it.start }, sources, bb)
+        var tam = previous?.tam
+        var tamSyncedAt = previous?.tamSyncedAt ?: 0L
+        if (includeTam) {
+            try {
+                tam = TamClient(http, cas, endpoints.tam).sync()
+                tamSyncedAt = now
+                val pending = tam.workItems.count { !it.done }
+                sources += SourceStatus(CampusSnapshot.SOURCE_TAM, true, "${tam.courses.size} 门助教课程，$pending 项待办", pending)
+            } catch (e: NeedLoginException) {
+                throw e
+            } catch (e: Exception) {
+                // A failed or incomplete fetch must not erase the last complete TAM snapshot.
+                // Unexpected transport/URI errors may include one-time tickets in their text.
+                sources += SourceStatus(CampusSnapshot.SOURCE_TAM, false, "助教同步未完成，请检查网络、校园登录状态和助教账号权限。")
+            }
+        }
+
+        return CampusSnapshot(now, semester, events.sortedBy { it.start }, sources, bb, tam, tamSyncedAt)
     }
 
     /**
@@ -114,6 +132,7 @@ object SnapshotCodec {
     fun encode(snapshot: CampusSnapshot): String = JSONObject()
         .put("version", VERSION)
         .put("syncedAt", snapshot.syncedAt)
+        .put("tamSyncedAt", snapshot.tamSyncedAt)
         .put("semester", snapshot.semester?.let {
             JSONObject().put("id", it.id).put("name", it.name).put("firstMonday", it.firstMonday?.toString()).put("weekCount", it.weekCount)
         })
@@ -137,6 +156,7 @@ object SnapshotCodec {
                 )
             }
         })
+        .put("tam", snapshot.tam?.let(TamCacheCodec::encode))
         .toString()
 
     fun decode(text: String): CampusSnapshot? = runCatching {
@@ -171,6 +191,8 @@ object SnapshotCodec {
                     )
                 }
             },
+            tam = root.optJSONObject("tam")?.let(TamCacheCodec::decode),
+            tamSyncedAt = root.optLong("tamSyncedAt"),
         )
     }.getOrNull()
 }

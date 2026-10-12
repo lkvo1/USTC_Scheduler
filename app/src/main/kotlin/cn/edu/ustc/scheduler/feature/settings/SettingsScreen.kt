@@ -20,6 +20,7 @@ import cn.edu.ustc.scheduler.feature.campus.CampusRepository
 import cn.edu.ustc.scheduler.feature.groups.GroupAllowlistActivity
 import cn.edu.ustc.scheduler.feature.groups.GroupAllowlistStore
 import cn.edu.ustc.scheduler.feature.listen.ListenApps
+import cn.edu.ustc.scheduler.feature.campus.TeachingAssistantActivity
 import cn.edu.ustc.scheduler.feature.listen.ListenAppsActivity
 import cn.edu.ustc.scheduler.feature.triage.TriageService
 import cn.edu.ustc.scheduler.feature.triage.TriageSettingsActivity
@@ -124,6 +125,7 @@ fun SettingsScreen(state: SettingsState, actions: SettingsActions, open: (Class<
             footer = "登录后自动同步课表、教学周、第二课堂和 BB 作业。",
             rows = listOf(
                 { NavigationRow("统一身份认证", onClick = { open(CampusAccountActivity::class.java) }, value = if (state.loggedIn) "已登录" else "未登录") },
+                { NavigationRow("助教管理", onClick = { open(TeachingAssistantActivity::class.java) }, value = "课程与工作安排") },
             ),
         )
         GroupedSection(
