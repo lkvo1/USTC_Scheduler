@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -210,13 +211,18 @@ fun ToggleRow(
     }
 }
 
-/** A tappable row with a trailing value and chevron that opens another page. */
+/**
+ * A tappable row with a trailing value and chevron that opens another page or runs an action.
+ * [valueColor] marks a status value, e.g. warning for "去开启".
+ */
 @Composable
 fun NavigationRow(
     title: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     value: String? = null,
+    subtitle: String? = null,
+    valueColor: Color? = null,
 ) {
     val colors = UstcTheme.colors
     Row(
@@ -227,11 +233,35 @@ fun NavigationRow(
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title, style = UstcTheme.typography.body, color = colors.label, modifier = Modifier.weight(1f))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = UstcTheme.typography.body, color = colors.label)
+            if (subtitle != null) {
+                Text(subtitle, style = UstcTheme.typography.footnote, color = colors.secondaryLabel)
+            }
+        }
         if (value != null) {
-            Text(value, style = UstcTheme.typography.body, color = colors.secondaryLabel)
+            Text(
+                value, style = UstcTheme.typography.body, color = valueColor ?: colors.secondaryLabel,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 12.dp),
+            )
         }
         Text("  ›", style = UstcTheme.typography.body, color = colors.tertiaryLabel)
+    }
+}
+
+/** A read-only row: title on the left, value on the right, no chevron. */
+@Composable
+fun InfoRow(title: String, value: String, modifier: Modifier = Modifier) {
+    val colors = UstcTheme.colors
+    Row(
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = UstcDimens.rowMinHeight)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, style = UstcTheme.typography.body, color = colors.label, modifier = Modifier.weight(1f))
+        Text(value, style = UstcTheme.typography.body, color = colors.secondaryLabel)
     }
 }
 

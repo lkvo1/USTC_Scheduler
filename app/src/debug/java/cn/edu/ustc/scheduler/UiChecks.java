@@ -116,9 +116,10 @@ public final class UiChecks {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
             context.startActivity(launch);
             tap(description("日程"), "日程页签", false);
-            // Scroll: in landscape on a tablet the campus calendar card fills the screen above these.
-            tap(text("待完成"), "待完成筛选", true);
-            tap(text("＋  新建日程"), "新建日程按钮", true);
+            select(text("清单"), "清单视图", false);
+            select(text("待完成"), "待完成筛选", true);
+            tap(description("添加任务"), "添加按钮", false);
+            tap(text("记录任务"), "记录任务选项", false);
             awaitNode(text("记录一件重要的事"), "新建任务对话框", false);
 
             step = "填写手动任务";
@@ -161,7 +162,7 @@ public final class UiChecks {
                 Task task = store.get(taskId);
                 return task != null && task.completed && task.completedAt > 0;
             });
-            tap(text("已完成"), "已完成筛选", true);
+            select(text("已完成"), "已完成筛选", true);
 
             step = "通过列表恢复任务";
             tap(description("恢复任务：" + editedTitle), "本轮任务恢复控件", true);
@@ -169,7 +170,7 @@ public final class UiChecks {
                 Task task = store.get(taskId);
                 return task != null && !task.completed && task.completedAt == 0;
             });
-            tap(text("待完成"), "待完成筛选", true);
+            select(text("待完成"), "待完成筛选", true);
             report.append("PASS: UI 完成与恢复，完成时间状态正确\n");
 
             step = "通过详情删除任务";
@@ -338,6 +339,33 @@ public final class UiChecks {
                 if (scroll) scrollToward(lastScroll, forward);
                 return false;
             });
+        }
+
+        /**
+         * For segments and filter chips: done once the option is selected, clicking it if needed. A
+         * selected Compose tab is reported as not clickable, so tap() alone would wait forever on it.
+         */
+        void select(NodeMatch match, String label, boolean scroll) throws Exception {
+            final long[] lastScroll = {0};
+            final boolean[] forward = {true};
+            await(label + "已选中", () -> {
+                AccessibilityNodeInfo node = find(match);
+                if (node != null) {
+                    if (selectedHere(node)) { node.recycle(); return true; }
+                    clickClosest(node);
+                    return false;
+                }
+                if (scroll) scrollToward(lastScroll, forward);
+                return false;
+            });
+        }
+
+        /** The text node of a Compose tab sits inside the node that carries the selected state. */
+        boolean selectedHere(AccessibilityNodeInfo node) {
+            if (node.isSelected()) return true;
+            AccessibilityNodeInfo parent = node.getParent();
+            if (parent == null) return false;
+            try { return parent.isSelected(); } finally { parent.recycle(); }
         }
 
         void awaitNode(NodeMatch match, String label, boolean scroll) throws Exception {

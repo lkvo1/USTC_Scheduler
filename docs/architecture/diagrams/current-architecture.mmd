@@ -8,7 +8,7 @@ flowchart LR
     subgraph APP["蜗壳日程（app 进程，:app + :core:rules）"]
         ML["MessageListener<br/>通知监听"]
         CAS["ChatAssistantService<br/>无障碍 + 浮层"]
-        MA["MainActivity<br/>今天 / 日程 / 沟通 / 设置"]
+        MA["MainActivity<br/>今天 / 日程 / 收件箱 / 设置"]
         TS[("TaskStore<br/>SQLite schema 3")]
         RP["RuleParser<br/>中文截止日期规则"]
         DP["DailyPlanner<br/>排序 / 计划 / 复盘"]

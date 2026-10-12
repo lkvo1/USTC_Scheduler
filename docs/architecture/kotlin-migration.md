@@ -86,7 +86,7 @@ flowchart TB
 | K2 设计系统 | `:core:designsystem`：颜色、字体、间距、圆角，大标题页、分组列表、开关行等组件，浅色和深色 | 组件有 Preview，被至少一个页面使用 | 本次完成第一版 |
 | K3 第一个 Kotlin 功能 | 群白名单：Kotlin 的策略和存储，Compose 设置页，Java 的 `MessageListener` 调用它 | 单元测试通过；真机上未勾选的群不产生任务 | 本次完成，2026-10-09 在 MatePad Pro 上用 fixture 验证 |
 | K4 数据层 | `:core:data`，Room 接管 schema 3 的数据库，`TaskStore` 改成 Kotlin Repository；模型密钥迁到 Keystore | 旧库升级后任务、指纹和删除队列不丢；`core`、`import_deletion` 真机阶段通过 | 待做 |
-| K5 新首页 | Compose 版首页、日程、设置，替换 `MainActivity` 的四个页面；改写 `UiChecks` | 新的 `ui` 真机阶段通过 | 进行中：2026-10-12 “今天”页换成 Compose（`feature.home`），底部标签栏保留在 Java 里以免改动 `UiChecks`；构建、单元测试、lint 通过，Xiaomi Pad 8 上 `core`、`ui` 通过 |
+| K5 新首页 | Compose 版首页、日程、设置，替换 `MainActivity` 的四个页面；改写 `UiChecks` | 新的 `ui` 真机阶段通过 | 基本完成：2026-10-12 四个页签（今天、日程、收件箱、设置）都换成 Compose（`feature.home` / `schedule` / `inbox` / `settings`），“沟通”并进收件箱；`UiChecks` 改成用加号新建、用 `select()` 切换筛选；Xiaomi Pad 8 上 `core`、`ui` 通过。剩下：底部标签栏和对话框仍是 View |
 | K6 网络和数据源 | `:core:network`，统一身份认证、教务、Jev 客户端 | 见各模块文档的完成标准 | 待做 |
 | K7 平台组件 | `MessageListener`、`ChatAssistantService`、提醒相关类按需改写为 Kotlin | 对应真机阶段通过 | 待做 |
 

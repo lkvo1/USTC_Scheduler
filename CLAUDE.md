@@ -65,7 +65,9 @@ python3 -m unittest discover -s tests/device -p 'test_*.py' -v   # 真机脚本�
 - 新功能和界面一律 Kotlin + Compose，放在 `app/src/main/kotlin/.../feature/<功能>/`。旧 Java 类（`MainActivity`、`TaskStore`、`CalendarBridge`、`ReminderScheduler`、`ReminderReceiver`、`BootReceiver`、`MessageListener`、`ChatAssistantService`、`ModelClient`）只在要大改时才转 Kotlin，不为转换而转换。
 - 给 Java 调的 Kotlin 入口用 `object` + `@JvmStatic`；不向 Java 暴露 `suspend` 函数，需要时另写阻塞或回调版本。
 - `:core:rules` 和 `:app` 用同一个包名，依赖 Java 包级访问跨模块（例如 `LiveCloudThrottle` 的包级字段）。把 `:core:rules` 的类改成 Kotlin 时要注意可见性。
-- 日程、沟通、设置三个旧页面在 `MainActivity` 里用代码拼 View，颜色常量写死，只有浅色。“今天”页是整页 Compose（`feature/home`：纯逻辑 `HomeModel` + 无状态 `HomeScreen` + 入口 `HomeEmbed`），任务对话框仍在 Java 里，经 `HomeActions` 回调。底部标签栏由 `MainActivity` 绘制，颜色取 `HomeEmbed.palette`；`UiChecks` 靠标签的 contentDescription（“今天”“日程”）定位页面，改标签栏时要保留。其他 Compose 页面（群白名单、监听的应用、任务识别方式、校园账号/日历）通过 `*Embed` 嵌进 `MainActivity`（它继承 `ComponentActivity`）或作为独立 Activity。界面方向和已定的设计决策见 `docs/modules/ui-design.md`。
+- 四个页签都是整页 Compose：今天 `feature/home`、日程 `feature/schedule`、收件箱 `feature/inbox`、设置 `feature/settings`。每个包里有纯逻辑（`HomeModel`、`ScheduleModel`、`SystemStatus.missingSetup`，都有 JVM 单元测试）、无状态的 `*Screen` 和给 Java 的 `*Embed` 入口。页面骨架用 `:core:designsystem` 的 `TabPage`。`MainActivity` 只画底部标签栏（颜色取 `HomeEmbed.palette`），并实现 `HomeActions` / `TaskActions` / `InboxActions` / `SettingsActions`：任务、粘贴、模型配置等对话框仍是 View，云模型分析的请求和取消也在 Java 里。每次任务变化整页重建，所以要跨重建保留的页面状态（日程的清单/月历和筛选、收件箱的草稿）存在 `MainActivity` 字段里，输入框的按键不触发重建。
+- `UiChecks` 靠无障碍文字定位：页签描述“今天”“日程”、加号“添加任务”、任务行“日程详情：…”、勾选圈“完成任务：…”“恢复任务：…”、按钮“本地分析”“复制分析内容”。改界面时保留这些文字。页面要用普通竖向滚动（报告成 ScrollView）而不是 LazyColumn，测试才能滚动查找。选中的分段/筛选在无障碍里不可点击，测试用 `select()`。
+- 其他 Compose 页面（群白名单、监听的应用、任务识别方式、校园账号、24 小时视图）是独立 Activity。界面方向和已定的设计决策见 `docs/modules/ui-design.md`。
 
 ### 数据流
 

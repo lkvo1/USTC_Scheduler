@@ -21,11 +21,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -39,12 +36,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -52,7 +47,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import cn.edu.ustc.scheduler.Task
 import cn.edu.ustc.scheduler.campus.CAMPUS_ZONE
 import cn.edu.ustc.scheduler.campus.CampusEvent
@@ -62,10 +56,18 @@ import cn.edu.ustc.scheduler.campus.Urgency
 import cn.edu.ustc.scheduler.feature.campus.CampusRepository
 import cn.edu.ustc.scheduler.feature.campus.CasLoginActivity
 import cn.edu.ustc.scheduler.feature.campus.DayScheduleActivity
+import cn.edu.ustc.scheduler.feature.schedule.TaskActions
+import cn.edu.ustc.scheduler.feature.settings.SetupStep
+import cn.edu.ustc.scheduler.feature.settings.SystemActions
+import cn.edu.ustc.scheduler.feature.settings.SystemStatus
+import cn.edu.ustc.scheduler.feature.settings.fix
+import cn.edu.ustc.scheduler.feature.settings.missingSetup
 import cn.edu.ustc.scheduler.ui.components.CardHeader
 import cn.edu.ustc.scheduler.ui.components.CheckCircle
+import cn.edu.ustc.scheduler.ui.components.FloatingAddButton
 import cn.edu.ustc.scheduler.ui.components.PillButton
 import cn.edu.ustc.scheduler.ui.components.SurfaceCard
+import cn.edu.ustc.scheduler.ui.components.TabPage
 import cn.edu.ustc.scheduler.ui.theme.DarkUstcColors
 import cn.edu.ustc.scheduler.ui.theme.LightUstcColors
 import cn.edu.ustc.scheduler.ui.theme.UstcColors
@@ -79,11 +81,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /** What the home page asks MainActivity to do; the task dialogs still live in Java. */
-interface HomeActions {
-    /** Floating add button: choose between recording a task and pasting a notification. */
-    fun add()
-    fun openTask(taskId: String)
-    fun toggleTask(taskId: String, done: Boolean)
+interface HomeActions : TaskActions {
     /** A task without a date: open the editor so the user can pick one. */
     fun setTime(taskId: String)
     /** A task without a date that the user does not need; deleting it also blocks re-import. */
@@ -107,10 +105,12 @@ class ChromePalette(
 /** Entry point for MainActivity's 今天 tab: the whole page, scrolling on its own. */
 object HomeEmbed {
     @JvmStatic
-    fun create(activity: ComponentActivity, tasks: List<Task>, actions: HomeActions): View = ComposeView(activity).apply {
+    fun create(activity: ComponentActivity, tasks: List<Task>, actions: HomeActions, system: SystemActions): View = ComposeView(activity).apply {
         CampusRepository.load(activity)
         CampusRepository.refresh(activity, force = false)
         val snapshot = tasks.toList()
+        // Read on each render; MainActivity re-renders on resume, i.e. after returning from system settings.
+        val missing = SystemStatus.read(activity).missingSetup()
         setContent {
             UstcTheme {
                 val campus by CampusRepository.state.collectAsState()
@@ -131,6 +131,8 @@ object HomeEmbed {
                     actions = actions,
                     onOpenDay = { date -> activity.startActivity(DayScheduleActivity.intent(activity, date)) },
                     onLogin = { activity.startActivity(Intent(activity, CasLoginActivity::class.java)) },
+                    missingSetup = missing,
+                    onFixSetup = { step -> system.fix(step) },
                 )
             }
         }
@@ -158,7 +160,6 @@ private val WEEKDAY_TIME = DateTimeFormatter.ofPattern("EEE HH:mm", Locale.CHINA
 private val MONTH_DAY = DateTimeFormatter.ofPattern("M月d日", Locale.CHINA)
 private val TIME_COLUMN = 44.dp
 private val RAIL_COLUMN = 20.dp
-private val MAX_CONTENT_WIDTH = 720.dp
 
 @Composable
 fun HomeScreen(
@@ -168,38 +169,42 @@ fun HomeScreen(
     onOpenDay: (LocalDate) -> Unit,
     onLogin: () -> Unit,
     modifier: Modifier = Modifier,
+    missingSetup: List<SetupStep> = emptyList(),
+    onFixSetup: (SetupStep) -> Unit = {},
 ) {
+    Box(modifier.fillMaxSize()) {
+        // Bottom room so the add button never hides the last card.
+        TabPage(title = "今天", subtitle = state.dateLine, bottomPadding = 88.dp) {
+            if (missingSetup.isNotEmpty()) SetupCard(missingSetup, onFixSetup)
+            SummaryCard(state)
+            if (state.confirms.isNotEmpty()) ConfirmCard(state, actions)
+            TimelineCard(state, now, actions, onOpenDay, onLogin)
+            TodoCard(state, actions)
+            TomorrowCard(state, actions, onOpenDay)
+        }
+        FloatingAddButton(onClick = { actions.add() }, modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp))
+    }
+}
+
+/** Only the permissions still missing; the card disappears once everything needed is on. */
+@Composable
+private fun SetupCard(steps: List<SetupStep>, onFix: (SetupStep) -> Unit) {
     val colors = UstcTheme.colors
-    Box(modifier.fillMaxSize().background(colors.background)) {
-        Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            // Tablets in landscape: keep cards a readable width instead of stretching edge to edge.
-            Column(
-                Modifier
-                    .widthIn(max = MAX_CONTENT_WIDTH)
-                    .fillMaxWidth()
-                    .padding(horizontal = UstcDimens.pageGutter)
-                    // Room at the bottom so the add button never hides the last card.
-                    .padding(top = 12.dp, bottom = 88.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+    SurfaceCard(Modifier.border(1.dp, colors.warning.copy(alpha = 0.5f), RoundedCornerShape(UstcDimens.cardCorner))) {
+        Text("还差 ${steps.size} 步，蜗壳就能自己工作", style = UstcTheme.typography.headline, color = colors.label)
+        steps.forEachIndexed { index, step ->
+            if (index > 0) Hairline()
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { onFix(step) }.padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column {
-                    Text("今天", style = UstcTheme.typography.largeTitle, color = colors.label)
-                    Text(state.dateLine, style = UstcTheme.typography.subheadline, color = colors.secondaryLabel)
+                Column(Modifier.weight(1f)) {
+                    Text(step.title, style = UstcTheme.typography.subheadline, color = colors.label)
+                    Text(step.detail, style = UstcTheme.typography.caption, color = colors.secondaryLabel)
                 }
-                SummaryCard(state)
-                if (state.confirms.isNotEmpty()) ConfirmCard(state, actions)
-                TimelineCard(state, now, actions, onOpenDay, onLogin)
-                TodoCard(state, actions)
-                TomorrowCard(state, actions, onOpenDay)
+                Text("去开启 ›", style = UstcTheme.typography.footnote, fontWeight = FontWeight.SemiBold, color = colors.warning)
             }
         }
-        AddButton(
-            onClick = { actions.add() },
-            modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
-        )
     }
 }
 
@@ -483,24 +488,6 @@ private fun TomorrowCard(state: HomeState, actions: HomeActions, onOpenDay: (Loc
 }
 
 @Composable
-private fun AddButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val colors = UstcTheme.colors
-    Box(
-        modifier
-            .size(56.dp)
-            .shadow(6.dp, CircleShape)
-            .clip(CircleShape)
-            .background(colors.accent)
-            .clickable(role = Role.Button, onClick = onClick)
-            // One node: the description sits on the clickable button and the "+" glyph is not read.
-            .clearAndSetSemantics { contentDescription = "添加任务" },
-        contentAlignment = Alignment.Center,
-    ) {
-        Text("+", color = colors.onAccent, fontSize = 30.sp, fontWeight = FontWeight.Normal)
-    }
-}
-
-@Composable
 private fun Hairline(modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth().height(0.5.dp).background(UstcTheme.colors.separator))
 }
@@ -551,6 +538,7 @@ private fun previewState(): Pair<HomeState, LocalDateTime> {
 
 private object PreviewActions : HomeActions {
     override fun add() {}
+    override fun paste() {}
     override fun openTask(taskId: String) {}
     override fun toggleTask(taskId: String, done: Boolean) {}
     override fun setTime(taskId: String) {}
