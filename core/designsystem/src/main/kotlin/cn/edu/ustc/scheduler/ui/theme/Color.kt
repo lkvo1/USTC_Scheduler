@@ -4,7 +4,11 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
-/** Semantic colors modeled on the iOS system palette; see docs/modules/ui-design.md. */
+/**
+ * Semantic colors modeled on the iOS system palette; see docs/modules/ui-design.md. There is no
+ * separate "done" green: completed items use the accent check and faded text, so the brand green
+ * keeps a single meaning.
+ */
 @Immutable
 data class UstcColors(
     val background: Color,
@@ -18,7 +22,6 @@ data class UstcColors(
     val onAccent: Color,
     val urgent: Color,
     val warning: Color,
-    val calm: Color,
     val isDark: Boolean,
 )
 
@@ -34,7 +37,6 @@ val LightUstcColors = UstcColors(
     onAccent = Color(0xFFFFFFFF),
     urgent = Color(0xFFFF3B30),
     warning = Color(0xFFFF9500),
-    calm = Color(0xFF34C759),
     isDark = false,
 )
 
@@ -50,7 +52,6 @@ val DarkUstcColors = UstcColors(
     onAccent = Color(0xFF000000),
     urgent = Color(0xFFFF453A),
     warning = Color(0xFFFF9F0A),
-    calm = Color(0xFF30D158),
     isDark = true,
 )
 

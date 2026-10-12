@@ -1,0 +1,106 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## 项目概况
+
+蜗壳日程（USTC Scheduler）是给科大学生用的原生 Android 日程助手：监听 QQ/微信等应用的系统通知并提取任务，同步统一身份认证、教务课表、第二课堂和 BB 作业，写系统日历、安排提醒、推送早晚计划。包名 `cn.edu.ustc.scheduler`，minSdk 26，compile/targetSdk 35，字节码 Java 17。当前版本以 `app/build.gradle.kts` 里的 `versionName`/`versionCode` 为准（README 开头的版本号可能滞后）。
+
+文档、界面文字、开发日志都用中文；代码注释用英文。
+
+## 构建和测试
+
+需要 JDK 17+（JDK 23 也能跑 Gradle）、Android SDK Platform 35 / Build Tools 35.0.0，`local.properties` 里写 `sdk.dir`（Windows 用正斜杠，不提交）。**仓库必须放在纯英文路径下**，AGP 在 Windows 上遇到中文路径会拒绝构建。Windows 上用 `gradlew.bat`，Git Bash 里可以用 `./gradlew`。
+
+```bash
+./gradlew :core:rules:test :core:campus:test :core:triage:test :app:testDebugUnitTest   # 全部 JVM 单元测试
+./gradlew :app:assembleDebug :fixture:assembleDebug   # 主应用和测试用 fixture 应用
+./gradlew :app:lintDebug                              # lint abortOnError=true；基线是调试代码里 15 条 ApplySharedPref warning
+```
+
+单个测试（Kotlin 模块用标准 JUnit 4 过滤）：
+
+```bash
+./gradlew :core:campus:test --tests 'cn.edu.ustc.scheduler.campus.CasClientTest'
+./gradlew :core:triage:test --tests '*TriageTest*'
+./gradlew :app:testDebugUnitTest --tests '*GroupAllowlistPolicyTest*'
+```
+
+`:core:rules` 的测试特殊：`CoreTest`、`ChatAnalyzerTest`、`LiveCloudThrottleTest` 是自带 `main()` 的断言套件，遇到第一个失败就抛 `AssertionError`；`RulesRegressionTest` 只是用 JUnit 包了一层，所以最小粒度是一整个套件（`--tests '*RulesRegressionTest.ruleParserAndDailyPlanner'`）。新规则断言加进这些套件里，保持它们能脱离 Gradle 单独运行。
+
+不经 Gradle 的脚本：
+
+```bash
+bash scripts/test-core.sh   # 只用 javac/java 跑 RuleParser + DailyPlanner
+bash scripts/test-chat.sh   # ChatAnalyzer、LiveCloudThrottle、ModelClientEndpointTest（需要 API 35 的 android.jar）
+python3 -m unittest discover -s tests/device -p 'test_*.py' -v   # 真机脚本自身的逻辑
+```
+
+`tests/chat/ModelClientEndpointTest.java` 依赖 `android.jar`，不在任何 Gradle 模块里，只由 `test-chat.sh` 运行。`test_reboot_script` 里有个 1 毫秒超时的用例会偶发失败，和改动无关。
+
+真机检查（debug 构建才有）：`adb shell am instrument -w -e phase <阶段> cn.edu.ustc.scheduler/.DeviceChecks`，或用 `python3 scripts/test-device.py -s SERIAL --phases ...`。成功标志是 `PASS` 加 `INSTRUMENTATION_CODE: -1`。阶段列表、各 `scripts/test-*-device.py` 的用法、华为/鸿蒙和小米/HyperOS 设备的额外设置和故障恢复都在 `docs/testing/device-checks.md`，跑真机前先读它。几条容易踩的坑：
+
+- 跑 `ui`、`reminder_lifecycle` 前先 `adb shell am force-stop cn.edu.ustc.scheduler`，否则会回到上次停留的子页面而超时。
+- 小米/HyperOS：主应用要开“后台弹出界面”，否则 `ui` 卡在“启动主界面”；`adb install -r` 后几秒内运行时权限会被清掉，要等几秒再 `pm grant` 并确认 `granted=true`。
+- 主应用的 instrumentation（包括脚本最后的 `cleanup`）会断开通知监听，之后要重新连接；`uiautomator dump` 会让无障碍服务短暂断开，检查无障碍状态要看截图。
+- 群白名单是“只收集勾选的群”时，合成测试群会被挡掉，要用 `allowlist_allow` / `allowlist_remove` 阶段临时放行。
+
+## 架构
+
+### Gradle 模块
+
+| 模块 | 类型 | 内容 |
+| --- | --- | --- |
+| `:app` | Android 应用，Java + Kotlin | Activity、Service、Receiver、Compose 页面 |
+| `:core:rules` | 纯 Java `java-library` | `Task`、`RuleParser`（中文截止日期规则）、`DailyPlanner`、`ChatAnalyzer`、`LiveCloudThrottle` |
+| `:core:campus` | 纯 Kotlin/JVM | `CasClient`、`EamsClient`、`YoungClient`（第二课堂）、`BbClient`、`CampusSync`、自写 `CookieJar` |
+| `:core:triage` | 纯 Kotlin/JVM，`api` 依赖 `:core:rules` | `TriageEngine` 与 `KeywordJudge` / `LlmJudge`（OpenAI 兼容、Anthropic、Gemini）/ `JevJudge` |
+| `:core:designsystem` | Android 库，Compose | iOS 风格主题和组件（`LargeTitleScaffold`、`GroupedSection`、`ToggleRow`…） |
+| `:fixture` | Android 应用，Java | 发合成通知、显示合成聊天页的测试应用 |
+
+纯 JVM 模块里的 HTTP 流程都对着本地假服务器测试（`FakeCampusServer`、`FakeApi`）。`:core:campus`、`:core:triage` 对 `org.json` 是 `compileOnly`（Android 自带，打进 APK 会重复），测试里才是 `testImplementation`，不要改成 `implementation`。依赖版本统一在 `gradle/libs.versions.toml`。
+
+### Java / Kotlin 分工（见 `docs/architecture/kotlin-migration.md`）
+
+- 新功能和界面一律 Kotlin + Compose，放在 `app/src/main/kotlin/.../feature/<功能>/`。旧 Java 类（`MainActivity`、`TaskStore`、`CalendarBridge`、`ReminderScheduler`、`ReminderReceiver`、`BootReceiver`、`MessageListener`、`ChatAssistantService`、`ModelClient`）只在要大改时才转 Kotlin，不为转换而转换。
+- 给 Java 调的 Kotlin 入口用 `object` + `@JvmStatic`；不向 Java 暴露 `suspend` 函数，需要时另写阻塞或回调版本。
+- `:core:rules` 和 `:app` 用同一个包名，依赖 Java 包级访问跨模块（例如 `LiveCloudThrottle` 的包级字段）。把 `:core:rules` 的类改成 Kotlin 时要注意可见性。
+- 日程、沟通、设置三个旧页面在 `MainActivity` 里用代码拼 View，颜色常量写死，只有浅色。“今天”页是整页 Compose（`feature/home`：纯逻辑 `HomeModel` + 无状态 `HomeScreen` + 入口 `HomeEmbed`），任务对话框仍在 Java 里，经 `HomeActions` 回调。底部标签栏由 `MainActivity` 绘制，颜色取 `HomeEmbed.palette`；`UiChecks` 靠标签的 contentDescription（“今天”“日程”）定位页面，改标签栏时要保留。其他 Compose 页面（群白名单、监听的应用、任务识别方式、校园账号/日历）通过 `*Embed` 嵌进 `MainActivity`（它继承 `ComponentActivity`）或作为独立 Activity。界面方向和已定的设计决策见 `docs/modules/ui-design.md`。
+
+### 数据流
+
+通知导入：`MessageListener`（NotificationListenerService）→ 按 `ListenApps` 过滤包名 → `GroupAllowlistStore` 记录会话并检查白名单 → `TriageService.judge`（关键词 / AI / Jev，云模式失败可退回关键词）→ `TaskStore.importParsedNotification` → `CalendarBridge` 写“蜗壳日程”本地日历 + `ReminderScheduler` 排提前 15 分钟的提醒。
+
+校园数据：`CampusRepository`（单线程 `object`，暴露 `StateFlow<CampusState>`）→ `CampusSync` 依次跑 CAS、教务、第二课堂、BB，单个源失败保留上次结果 → 快照以 JSON 文件缓存（`SnapshotCodec`）。BB 作业经 `TaskStore.upsertExternal` 变成普通任务，键为 `bb:<itemSourceId>`。教务同步得到的第 1 教学周周一会传给 `RuleParser.Options`，用于换算“第 8 周周三”。
+
+### TaskStore 的约束
+
+SQLite（schema 3）是唯一的真相来源，日历和提醒失败不影响本地保存。改它时注意：
+
+- 锁顺序固定为“实例 `synchronized` → 全局 `WRITE_LOCK`”。`ReminderScheduler.scheduleCurrent` / `cancelCurrent` 只能在持有 `WRITE_LOCK` 时调用（有 `Thread.holdsLock` 检查）。恢复提醒只传任务 ID，在锁内重读当前任务（`rescheduleReminder`、`withCurrentTask`）。
+- 导入入口语义不同：`importText`（用户主动，不查忽略表）、`importNotification` / `importParsedNotification`（自动导入，遵守 `ignored_imports`）、`upsertExternal`（外部数据源，按键更新）。自动导入按来源、标题、原文、截止时间算 SHA-256 指纹，`import_key` 唯一约束防并发重复。
+- `delete(id)` 会把自动导入任务的指纹记进 `ignored_imports`，同一通知不会再导入；`delete(id, false)` 只给测试清理用。
+- 每次变更发包内广播 `TaskStore.ACTION_CHANGED`。`dueAt=0` 表示截止时间待确认，不写日历、不排提醒。
+
+### 设置和密钥
+
+SharedPreferences：`settings`（通用设置和计数）、`group_allowlist`（白名单，会话键是“包名 + `\u001F` + 标题”）、`triage`（识别方式）。API 密钥用 `SecretStore`、统一身份认证的 `SOURCEID_TGC` 用 `CredentialVault`，都是 Android Keystore AES-GCM；旧的聊天云分析密钥 `model_key` 仍是明文。会被 instrumentation 切换的设置要用同步 `commit()`，`apply()` 在进程马上被杀时不落盘。
+
+### debug 专用部分
+
+- `app/src/debug/`：`DeviceChecks` instrumentation 及各阶段检查类；`debug_network_security.xml` 只对 127.0.0.1 放行明文，用于 `adb reverse` 到电脑上的假 AI/Jev 服务（`scripts/test-triage-device.py`）。release 禁止明文 HTTP。
+- 只有 debug 版接受 `cn.edu.ustc.scheduler.fixture` 的通知，来源标成“调试通知（模拟消息）”。
+- 真机检查只创建、只清理合成来源的任务（“自动测试”“调试通知（模拟消息）”“蜗壳 · 测试通知”），按本轮 UUID 定向删除，绝不批量删除用户数据。新增合成来源时要同步更新 `DeviceChecks` 里 `cleanup` 的来源白名单；会改用户设置的脚本要先备份、结束时恢复（参考 `triage_backup` / `triage_restore`）。
+
+## Windows 上的注意事项
+
+- Python 脚本解码 adb 输出要显式 `encoding='utf-8'`（中文 Windows 默认 GBK），终端设 `PYTHONIOENCODING=utf-8`。
+- Git Bash 里 `adb shell ... /sdcard/...` 前加 `MSYS_NO_PATHCONV=1`；Python 找不到 adb 时给通知脚本加 `--adb`。
+- `gradlew clean` 删不掉 `lint-cache` 时先 `./gradlew --stop`。
+
+## 文档约定（docs/README.md）
+
+- 开发记录写进 `docs/log/<当天日期>.md`，按版本分节；架构变化同步更新 `docs/architecture/`，模块接口变化同步更新 `docs/modules/` 里对应文档，需求验证状态在 `docs/testing/acceptance.md`。
+- 只把真正跑过的写成“通过”，没测的明确写“未验证”；失败的运行也要记下以及怎么解决的。
+- `artifacts/` 不进版本库，证据只写文件名（如 `artifacts/device-0.2.0-core.log`），不写链接。
+- 不记录真实群号、群名、成员、聊天原文和密钥。

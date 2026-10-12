@@ -68,9 +68,19 @@ fixture（包名 `cn.edu.ustc.scheduler.fixture`）是独立的测试应用，�
    adb -s SERIAL shell cmd notification allow_listener cn.edu.ustc.scheduler/cn.edu.ustc.scheduler.MessageListener
    ```
 
-4. 平板是 2560×1600，`ui` 阶段在竖屏下通过；没有在横屏下跑过。
+4. 平板是 2560×1600，`ui` 阶段在竖屏下通过；在 MatePad 上没有跑过横屏，小米平板横屏见下一节。
 5. 从电脑安装（`adb install`）时，平板可能弹出“风险提示 · 继续安装”，不点的话安装报 `INSTALL_FAILED_ABORTED: User rejected permissions`。
 6. 通知脚本的合成群（“自动测试课程群”“自动测试批量课程群”）在“只收集勾选的群”模式下会被挡掉，跑之前用 `allowlist_allow` 临时勾选，跑完 `allowlist_remove`。
+
+## 小米和 HyperOS 设备
+
+在 Xiaomi Pad 8（HyperOS 3.0，Android 16 / API 36）上验证过（2026-10-12）：
+
+1. 开发者选项里要打开三项：USB 调试；USB 安装（`adb install` 要用，可能要求登录小米账号）；USB 调试（安全设置）（`ui` 阶段要模拟点击）。没开 USB 调试时，Windows 里平板只显示成 MTP 设备，`adb devices` 是空的。
+2. 每次 `adb install` 平板上都会弹安装确认，不点会报 `INSTALL_FAILED_USER_RESTRICTED: Install canceled by user`。主应用申请了通知读取和无障碍，可能比 fixture 多一层风险提示。
+3. 主应用要打开“后台弹出界面”：设置 → 应用设置 → 应用管理 → 蜗壳日程 → 权限。不开的话，`ui` 强制停止 App 后无法从后台打开主界面，会卡在“启动主界面”。logcat 里是 `MIUILOG- Permission Denied Activity`。可以用 `adb -s SERIAL shell appops get cn.edu.ustc.scheduler 10021` 查看状态，`allow` 才行。
+4. 覆盖安装（`adb install -r`）后几秒内，HyperOS 会把运行时权限清掉，日历和通知变回 false。装完先等几秒，再 `pm grant`，然后用 `dumpsys package cn.edu.ustc.scheduler | grep granted=` 确认生效。
+5. 横屏下 `ui` 阶段通过（2026-10-12 起，“待完成”筛选和“新建日程”会自动滚动到屏幕内）。竖屏没跑过。
 
 ## instrumentation 阶段
 

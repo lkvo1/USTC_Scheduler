@@ -6,10 +6,9 @@
 
 ## 现在
 
-- 首页（“今天”页）显示两个数字（待办数、24 小时内到期数）、“记录任务”“粘贴通知”按钮、待办列表和查看早晚计划的链接。
-- `DailyPlanner`（Java，`:core:rules`）生成早间计划（逾期、今日截止、明日截止、后续、日期待确认）和晚间复盘（今天完成的、今晚还没完成的、明日计划）。
-- 早晚通知默认 08:00 和 21:00，时刻可改。
-- 0.5.0：“今天”页在按钮下面加了“今日安排”卡片（`TodayScheduleEmbed`，Compose 嵌进旧页面）。列出今天的课程、第二课堂活动和截止（包括 BB 作业），按紧张程度着色，正在上的课标“进行中”，已过的变灰，跨天活动单列；没有安排时显示下一项；18:00 以后多一行明天的概要；未登录时提示登录。点“查看今天的完整时间轴”进入 24 小时视图。此前教务课表和第二课堂只在日历里显示，“今天”页看不到。
+- 2026-10-12：“今天”页整页换成 Compose，按下面“首页布局”实现，构建和单元测试通过，Xiaomi Pad 8 横屏浅色模式下截图核对过，深色模式和真实课表数据下还没看过（见 [开发日志](../log/2026-10-12.md)）。平板横屏时内容最宽 720dp、居中。代码在 `feature/home/`：`HomeModel`（纯逻辑，算出页面要显示的一切，有 JVM 单元测试）、`HomeScreen`（无状态界面）、`HomeEmbed`（给 `MainActivity` 的入口）、`HomeActions`（回调 Java 里的任务对话框）。0.5.0 的“今日安排”卡片（`TodayScheduleEmbed`）被新页面的时间线取代，代码已删。
+- `DailyPlanner`（Java，`:core:rules`）生成早间计划（逾期、今日截止、明日截止、后续、日期待确认）和晚间复盘（今天完成的、今晚还没完成的、明日计划）。首页的待办排序也用它。
+- 早晚通知默认 08:00 和 21:00，时刻可改。通知正文仍是 `DailyPlanner.summary`，还没改成和首页同一句话。
 
 ## 设计
 
@@ -17,34 +16,35 @@
 
 从上到下：
 
-1. 大标题“今天”，下面一行日期和教学周（“10月9日 周五 · 第6周”）。
-2. 总结卡片：一句话概括今天，比如“今天 3 节课，2 项截止，晚上 7 点组会”。下方三个数字：课程、截止、待确认。
-3. 待确认卡片（有才显示）：分诊置信度不够的消息，每条有“加入”“忽略”按钮。
-4. 时间线：今天的课程、考试、组会、截止，按时间排；已过去的变灰；正在进行的高亮。
-5. 待办清单：没有具体时间的任务，可以直接勾选完成。
-6. 明日计划：明天的课程和截止，晚上 18:00 以后展开显示，白天折叠。
+1. 大标题“今天”，下面一行日期和教学周（“10月13日 周二 · 第8周”）。
+2. 总结卡片：一句话概括今天（“3 节课，2 项截止，1 项已逾期”），下面一行是正在进行或接下来的一项（“接下来 14:00 程序设计 II · 三教 3C201”）。再下面三个数字：课程（含考试）、今天的截止、待确认。
+3. 待确认卡片（有才显示）：现在放的是日期待确认的任务（`dueAt=0`），最多 3 条，显示来源、原文和解析说明，按钮是“设置时间”（打开编辑框）和“不需要”（确认后删除，自动导入的会记进忽略表，不再导入）。分诊置信度不够的通知要等待确认队列做好后再放进来。
+4. 时间线：今天的课程、考试、第二课堂和截止按时间排在一条竖线上。课程是实心圆点，第二课堂是空心圆，考试是红点，截止是按紧急度着色的菱形。已过的和已完成的变淡，正在上的课标“进行中”，24 小时内的截止显示“还剩 X 小时”，逾期的标红。当前时刻是一条红线。跨天活动列在时间线上方。点截止打开任务详情，点课程打开 24 小时视图。
+5. 待办：今天以外还没完成的有日期任务（今天的已经在时间线上），按 `DailyPlanner` 的顺序，最多 5 条，多了显示“全部 N 项 ›”跳到日程页。勾选圈的颜色表示紧急度，点圈直接完成。
+6. 明天：一行概要（“明天：2 节课 · 1 项截止”），18:00 以后展开列出前 5 项；下面是“早间计划”“晚间复盘”两个入口。
+7. 右下角浮动的加号：选“记录任务”或“粘贴通知”。
 
 ### 总结怎么生成
 
-默认用模板，不依赖网络：
+默认用模板，不依赖网络。原先设计的 `SummaryGenerator` / `DaySummary` 实现成了 `HomeModel.build(tasks, campusEvents, semester, loggedIn, now)`，返回 `HomeState`：
 
 ```kotlin
-data class DaySummary(
-    val headline: String,          // 一句话
-    val courseCount: Int,
-    val dueCount: Int,
-    val pendingConfirmCount: Int,
-    val timeline: List<TimelineEntry>,
-    val todos: List<Task>,
-    val tomorrow: List<TimelineEntry>,
+data class HomeState(
+    val dateLine: String,              // "10月13日 周二 · 第8周"
+    val headline: String,              // "3 节课，2 项截止，1 项已逾期"
+    val next: String?,                 // "进行中：大学物理(A)，11:20 结束" / "接下来 14:00 …"
+    val courseCount: Int, val dueCount: Int, val confirmCount: Int,
+    val confirms: List<ConfirmItem>,   // 日期待确认的任务
+    val spans: List<TimelineEntry>,    // 跨天活动
+    val timeline: List<TimelineEntry>, // 课程、考试、第二课堂、今天的截止
+    val nowIndex: Int,                 // “现在”红线插在哪一行前面
+    val todos: List<TodoItem>, val todoTotal: Int,
+    val tomorrow: List<TimelineEntry>, val tomorrowLine: String, val tomorrowExpanded: Boolean,
+    // …
 )
-
-interface SummaryGenerator {
-    fun build(today: LocalDate, tasks: List<Task>, sessions: List<CourseSession>): DaySummary
-}
 ```
 
-排序沿用 `DailyPlanner` 的分组（逾期、24 小时内、3 天内、其他、待确认），再把课程按时间插进时间线。
+一句话总结按“考试、课程、第二课堂、今天的截止、更早的逾期”的顺序拼，没有内容时是“今天没有课程和截止”。待办排序沿用 `DailyPlanner` 的分组（逾期、24 小时内、3 天内、其他）。日期一律按北京时间（`CAMPUS_ZONE`）算，和校园日历一致。
 
 可选增强：
 
@@ -53,11 +53,11 @@ interface SummaryGenerator {
 
 ### 早晚通知
 
-通知正文和首页总结用同一个 `SummaryGenerator`，保证一致。早间通知展开后是时间线的前 5 项；晚间通知是今天完成情况和明天的前 5 项。点击打开首页并滚动到对应位置。
+通知正文要改成和首页用同一个 `HomeModel.headline`，保证一致（还没做）。早间通知展开后是时间线的前 5 项；晚间通知是今天完成情况和明天的前 5 项。点击打开首页并滚动到对应位置。
 
 ## 测试
 
-- `SummaryGenerator`：JVM 单元测试，覆盖空日、只有课、跨午夜、逾期任务、待确认。
+- `HomeModelTest`（`app/src/test`）：11 个用例，覆盖总结措辞、空日、时间线状态和红线位置、“接下来”一行、深夜逾期、待确认和待办的分流、暂定 23:59 的标记、已完成的截止、教学周、明日概要和傍晚展开、跨天活动。2026-10-12 全部通过。
 - 现有 `DailyPlanner` 193 条测试保留。
 - 真机：首页各卡片显示；早晚通知内容和首页一致；默认 21:00 实际送达（目前还没验证）。
 

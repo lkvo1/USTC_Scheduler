@@ -202,9 +202,9 @@ fun ToggleRow(
             onCheckedChange = null,
             enabled = enabled,
             colors = SwitchDefaults.colors(
-                checkedTrackColor = colors.calm,
+                checkedTrackColor = colors.accent,
                 checkedThumbColor = colors.surface,
-                checkedBorderColor = colors.calm,
+                checkedBorderColor = colors.accent,
             ),
         )
     }

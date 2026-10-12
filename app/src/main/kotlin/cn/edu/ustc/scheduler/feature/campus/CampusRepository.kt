@@ -159,13 +159,6 @@ object CampusRepository {
         }
     }
 
-    /** "第6周" for the given day, or "" when the semester start is unknown. Used by the Java home page. */
-    @JvmStatic
-    fun weekLabel(context: Context): String {
-        val week = load(context).snapshot?.semester?.weekOf(LocalDate.now(CAMPUS_ZONE)) ?: return ""
-        return "第${week}周"
-    }
-
     /** Dated tasks become deadline blocks ending at their due time; undated tasks are left out. */
     fun taskEvents(tasks: List<Task>): List<CampusEvent> = tasks.filter { it.dueAt > 0 }.map { task ->
         val due = LocalDateTime.ofInstant(Instant.ofEpochMilli(task.dueAt), CAMPUS_ZONE)

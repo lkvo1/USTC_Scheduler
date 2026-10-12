@@ -18,13 +18,17 @@ import android.widget.*;
 import cn.edu.ustc.scheduler.feature.campus.CampusAccountActivity;
 import cn.edu.ustc.scheduler.feature.campus.CampusCalendarEmbed;
 import cn.edu.ustc.scheduler.feature.campus.CampusRepository;
-import cn.edu.ustc.scheduler.feature.campus.TodayScheduleEmbed;
 import cn.edu.ustc.scheduler.feature.groups.GroupAllowlistActivity;
+import cn.edu.ustc.scheduler.feature.home.ChromePalette;
+import cn.edu.ustc.scheduler.feature.home.HomeActions;
+import cn.edu.ustc.scheduler.feature.home.HomeEmbed;
 import cn.edu.ustc.scheduler.feature.listen.ListenApps;
 import cn.edu.ustc.scheduler.feature.listen.ListenAppsActivity;
 import cn.edu.ustc.scheduler.feature.triage.TriageService;
 import cn.edu.ustc.scheduler.feature.triage.TriageSettingsActivity;
 import cn.edu.ustc.scheduler.feature.groups.GroupAllowlistStore;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import java.time.*;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
@@ -56,6 +60,17 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         @Override public void onReceive(Context c,Intent i){ if(tab!=2) render(); }
     };
     private SharedPreferences prefs(){return getSharedPreferences("settings",MODE_PRIVATE);}
+    // The Compose home page (feature.home) calls back here for the dialogs that are still Java.
+    private final HomeActions homeActions=new HomeActions(){
+        @Override public void add(){new AlertDialog.Builder(MainActivity.this).setTitle("添加").setItems(new String[]{"记录任务","粘贴通知"},(d,n)->{if(n==0)editTask(null);else importDialog("","粘贴通知");}).show();}
+        @Override public void openTask(String id){Task t=store.get(id);if(t!=null)detail(t);}
+        @Override public void toggleTask(String id,boolean done){saveWork(()->store.setCompleted(id,done),done?"完成一项，做得不错":"已恢复待办");}
+        @Override public void setTime(String id){Task t=store.get(id);if(t!=null)editTask(t);}
+        @Override public void dismiss(String id){Task t=store.get(id);if(t!=null)confirmDelete(t);}
+        @Override public void openAllTasks(){tab=1;filter=0;render();}
+        @Override public void showPlan(boolean evening){MainActivity.this.showPlan(evening);}
+        @Override public void demo(){MainActivity.this.demo();}
+    };
 
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
@@ -117,54 +132,50 @@ public class MainActivity extends androidx.activity.ComponentActivity {
 
     private void render(){
         countdownLabels.clear();
-        root=column();root.setBackgroundColor(BG);root.setFitsSystemWindows(true);
+        ChromePalette chrome=HomeEmbed.palette(this);
+        boolean home=tab==0;
+        root=column();root.setBackgroundColor(home?chrome.background:BG);root.setFitsSystemWindows(true);
         setContentView(root);
-        LinearLayout header=row();header.setPadding(dp(22),dp(18),dp(22),dp(13));
-        LinearLayout mark=column();
-        TextView brand=label("蜗壳日程",23,INK,true);mark.addView(brand);
-        mark.addView(label("USTC SCHEDULER",9,MUTED,true));
-        header.addView(mark,new LinearLayout.LayoutParams(0,-2,1));
-        TextView mode=label("●  本地优先",11,GREEN,true);mode.setPadding(dp(10),dp(7),dp(10),dp(7));mode.setBackground(shape(LIGHT,20));header.addView(mode);
-        root.addView(header);
-        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setClipToPadding(false);
-        body=column();body.setPadding(dp(20),dp(3),dp(20),dp(26));scroll.addView(body);
-        root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        nav=row();nav.setPadding(dp(10),dp(8),dp(10),dp(9));nav.setBackgroundColor(WHITE);
+        applySystemBars(chrome,home);
+        if(home){
+            // The Compose home page draws its own large title, scrolls by itself and follows dark mode.
+            root.addView(HomeEmbed.create(this,store.all(),homeActions),new LinearLayout.LayoutParams(-1,0,1));
+        }else{
+            LinearLayout header=row();header.setPadding(dp(22),dp(18),dp(22),dp(13));
+            LinearLayout mark=column();
+            TextView brand=label("蜗壳日程",23,INK,true);mark.addView(brand);
+            mark.addView(label("USTC SCHEDULER",9,MUTED,true));
+            header.addView(mark,new LinearLayout.LayoutParams(0,-2,1));
+            TextView mode=label("●  本地优先",11,GREEN,true);mode.setPadding(dp(10),dp(7),dp(10),dp(7));mode.setBackground(shape(LIGHT,20));header.addView(mode);
+            root.addView(header);
+            ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setClipToPadding(false);
+            body=column();body.setPadding(dp(20),dp(3),dp(20),dp(26));scroll.addView(body);
+            root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        }
+        View line=new View(this);line.setBackgroundColor(chrome.separator);root.addView(line,new LinearLayout.LayoutParams(-1,Math.max(1,dp(0.5f))));
+        nav=row();nav.setPadding(dp(10),dp(6),dp(10),dp(8));nav.setBackgroundColor(chrome.surface);
         String[] titles={"今天","日程","沟通","设置"};String[] icons={"◷","▤","◇","☷"};
         for(int n=0;n<4;n++){
-            final int index=n;LinearLayout item=column();item.setGravity(Gravity.CENTER);item.setPadding(0,dp(7),0,dp(7));
-            item.setBackground(shape(tab==n?LIGHT:WHITE,14));
-            TextView icon=label(icons[n],21,tab==n?GREEN:MUTED,true);icon.setGravity(Gravity.CENTER);item.addView(icon);
-            TextView caption=label(titles[n],11,tab==n?GREEN:MUTED,tab==n);caption.setGravity(Gravity.CENTER);item.addView(caption);
+            final int index=n;LinearLayout item=column();item.setGravity(Gravity.CENTER);item.setPadding(0,dp(5),0,dp(5));
+            int color=tab==n?chrome.accent:chrome.secondaryLabel;
+            TextView icon=label(icons[n],21,color,true);icon.setGravity(Gravity.CENTER);item.addView(icon);
+            TextView caption=label(titles[n],11,color,tab==n);caption.setGravity(Gravity.CENTER);item.addView(caption);
             item.setContentDescription(titles[n]);item.setOnClickListener(v->{tab=index;render();});
-            nav.addView(item,new LinearLayout.LayoutParams(0,dp(60),1));
+            nav.addView(item,new LinearLayout.LayoutParams(0,dp(56),1));
         }
         root.addView(nav);
-        if(tab==0)today();else if(tab==1)tasks();else if(tab==2)chat();else settings();
+        if(tab==1)tasks();else if(tab==2)chat();else if(tab==3)settings();
+    }
+    // The bottom bar follows the system theme; the old View pages below the header are still light-only.
+    private void applySystemBars(ChromePalette chrome,boolean home){
+        int top=home?chrome.background:BG;
+        getWindow().setStatusBarColor(top);
+        getWindow().setNavigationBarColor(chrome.surface);
+        WindowInsetsControllerCompat bars=WindowCompat.getInsetsController(getWindow(),root);
+        bars.setAppearanceLightStatusBars(!(home&&chrome.dark));
+        bars.setAppearanceLightNavigationBars(!chrome.dark);
     }
 
-    private void today(){
-        List<Task> all=store.all();long now=System.currentTimeMillis();List<Task> pending=DailyPlanner.sorted(all,now);
-        String week=CampusRepository.weekLabel(this);
-        body.addView(label(LocalDate.now().format(DateTimeFormatter.ofPattern("M月d日 · EEEE",Locale.CHINA))+(week.isEmpty()?"":" · "+week),12,MUTED,false));gap(body,12);
-        LinearLayout hero=card(GREEN);hero.addView(label("把今天，安排明白。",26,WHITE,true));gap(hero,9);
-        hero.addView(label("让群里的消息，变成有序的每一天。",12,0xFFD5E8DF,false));gap(hero,22);
-        LinearLayout metrics=row();int urgent=0;for(Task t:pending)if(t.dueAt>0&&t.dueAt-now<=86400000L)urgent++;
-        metrics.addView(metric(Integer.toString(pending.size()),"待办任务"),new LinearLayout.LayoutParams(0,-2,1));
-        metrics.addView(metric(Integer.toString(urgent),"一天内到期 / 已逾期"),new LinearLayout.LayoutParams(0,-2,1));hero.addView(metrics);body.addView(hero);gap(body,14);
-        LinearLayout actions=row();actions.addView(button("＋  记录任务",true,v->editTask(null)),new LinearLayout.LayoutParams(0,dp(48),1));space(actions,10);
-        actions.addView(button("粘贴通知",false,v->importDialog("","粘贴通知")),new LinearLayout.LayoutParams(0,dp(48),1));body.addView(actions);gap(body,24);
-        // Today's classes, second-classroom activities and deadlines (campus sync + tasks).
-        body.addView(TodayScheduleEmbed.create(this,all),new LinearLayout.LayoutParams(-1,-2));gap(body,24);
-        section("接下来，专注这些",pending.isEmpty()?"从一条通知开始":pending.size()+" 项待办");
-        if(pending.isEmpty())empty("还没有待办任务","粘贴群通知，或在设置中开启通知读取。\n蜗壳会帮你记住重要的截止日期。", "体验示例",this::demo);
-        else for(int n=0;n<Math.min(3,pending.size());n++)taskCard(pending.get(n));
-        gap(body,16);section("你的每日安排",String.format(Locale.CHINA,"每天 %02d:00 / %02d:00",prefs().getInt("morning_hour",8),prefs().getInt("evening_hour",21)));
-        LinearLayout plan=card(WHITE);plan.addView(label(LocalTime.now().getHour()>=18?"晚间复盘":"今日计划",17,INK,true));gap(plan,9);
-        plan.addView(label(DailyPlanner.summary(all,now,LocalTime.now().getHour()>=18),13,INK,false));gap(plan,12);
-        LinearLayout controls=row();controls.addView(link("查看早间计划",v->showPlan(false)),new LinearLayout.LayoutParams(0,-2,1));controls.addView(link("查看晚间复盘",v->showPlan(true)),new LinearLayout.LayoutParams(0,-2,1));plan.addView(controls);body.addView(plan);
-    }
-    private LinearLayout metric(String number,String text){LinearLayout c=column();c.addView(label(number,34,WHITE,true));c.addView(label(text,11,0xFFD5E8DF,false));return c;}
     private void showPlan(boolean evening){new AlertDialog.Builder(this).setTitle(evening?"完成复盘与明日计划":"今日任务与优先级").setMessage(DailyPlanner.summary(store.all(),System.currentTimeMillis(),evening)).setPositiveButton("知道了",null).show();}
 
     private void tasks(){
@@ -194,9 +205,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     private void detail(Task t){
         String text="来源："+t.source+"\n截止："+(t.dueAt==0?"待确认":format(t.dueAt))+"\n日历："+(t.calendarEventId>0?"已同步系统日历":"尚未同步")+
                 (t.notes==null||t.notes.isEmpty()?"":"\n\n"+t.notes)+(t.originalText==null||t.originalText.isEmpty()?"":"\n\n原始文字\n"+t.originalText);
-        new AlertDialog.Builder(this).setTitle(t.title).setMessage(text).setPositiveButton("编辑",(d,w)->editTask(t)).setNeutralButton("删除",(d,w)->{
-            new AlertDialog.Builder(this).setTitle("删除这项日程？").setMessage("同时移除蜗壳创建的日历事件和提醒。").setNegativeButton("保留",null).setPositiveButton("删除",(x,y)->saveWork(()->store.delete(t.id),"已删除")).show();
-        }).setNegativeButton("关闭",null).show();
+        new AlertDialog.Builder(this).setTitle(t.title).setMessage(text).setPositiveButton("编辑",(d,w)->editTask(t)).setNeutralButton("删除",(d,w)->confirmDelete(t)).setNegativeButton("关闭",null).show();
+    }
+    private void confirmDelete(Task t){
+        new AlertDialog.Builder(this).setTitle("删除这项日程？").setMessage("同时移除蜗壳创建的日历事件和提醒。").setNegativeButton("保留",null).setPositiveButton("删除",(x,y)->saveWork(()->store.delete(t.id),"已删除")).show();
     }
 
     private void editTask(Task existing){

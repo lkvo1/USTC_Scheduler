@@ -4,8 +4,8 @@ USTC Scheduler 按功能分成下面这些模块。每篇文档写这个模块�
 
 | 模块 | 文档 | 现在 | 下一步 |
 | --- | --- | --- | --- |
-| 界面与设计系统 | [ui-design.md](ui-design.md) | 旧界面用代码拼 View；`:core:designsystem` 第一版已建 | 用 Compose 重做首页、日程、收件箱、设置 |
-| 首页与每日安排 | [home-and-daily-plan.md](home-and-daily-plan.md) | 早晚通知里有计划文本 | 首页固定卡片：今日总结、时间线、待确认、明日计划、待办 |
+| 界面与设计系统 | [ui-design.md](ui-design.md) | “今天”页已改用 Compose 和设计系统（未验证）；日程、沟通、设置仍是代码拼 View；参考应用和五项设计决策已定 | 用 Compose 重做日程、收件箱、设置，底部标签栏 |
+| 首页与每日安排 | [home-and-daily-plan.md](home-and-daily-plan.md) | 首页五张卡片已写好（总结、待确认、时间线、待办、明天），小米平板浅色模式下核对过 | 深色模式和真实课表下核对；早晚通知和首页用同一句总结；待确认接入分诊队列 |
 | 通知监听 | [notification-listener.md](notification-listener.md) | QQ/微信通知自动提取，群白名单在真机上用合成通知验证过 | 真实群上验证白名单；输出统一的 `RawItem` |
 | 智能分诊（任务识别） | [smart-triage.md](smart-triage.md) | 0.4.0：通知是否是任务可选关键词规则、AI 接口或 Jev 三种方式判断 | Jev 完整题目集（适用对象、改期识别、建议动作）、校准、待确认队列 |
 | 提醒与弹窗 | [reminders-and-popups.md](reminders-and-popups.md) | 应用提醒、早晚通知 | 按紧急度分渠道，系统闹钟，全屏提醒 |

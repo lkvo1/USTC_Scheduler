@@ -68,7 +68,7 @@ fun UstcColors.forUrgency(urgency: Urgency): Color = when (urgency) {
 
 fun UstcColors.forLoad(load: DayLoad): Color = when (load) {
     DayLoad.FREE -> Color.Transparent
-    DayLoad.LIGHT -> calm
+    DayLoad.LIGHT -> accent
     DayLoad.BUSY -> warning
     DayLoad.INTENSE -> urgent
 }

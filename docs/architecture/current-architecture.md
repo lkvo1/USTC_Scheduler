@@ -7,7 +7,7 @@
 - 原生 Android，包名 `cn.edu.ustc.scheduler`，minSdk 26，targetSdk/compileSdk 35。字节码目标 Java 17。
 - 0.2.0 起是 Kotlin 和 Java 混合工程：构建脚本改成 Kotlin DSL，依赖版本在 `gradle/libs.versions.toml`；引入了 AndroidX、Kotlin 2.1.21 和 Jetpack Compose。新功能用 Kotlin 写，旧的 Java 类原样保留。
 - Gradle 模块：`:app`（应用）、`:core:rules`（纯 Java 规则，JVM 库）、`:core:campus`（统一身份认证、教务、第二课堂，0.3.0）、`:core:triage`（通知任务识别的三种方式，0.4.0）、`:core:designsystem`（Compose 主题和组件）、`:fixture`（测试应用）。
-- 旧的四个页面仍在 `MainActivity` 里用代码拼出来；第一个 Compose 页面是群白名单设置页。
+- 日程、沟通、设置三个旧页面仍在 `MainActivity` 里用代码拼出来；“今天”页 2026-10-12 换成了整页 Compose（`feature.home`，Xiaomi Pad 8 上 `ui` 真机阶段通过），底部标签栏仍由 `MainActivity` 绘制。第一个 Compose 页面是群白名单设置页。
 - debug 构建另有 10 个真机检查类。
 - 本地规则可以完全离线运行；远程模型是可选项，两个云开关默认关闭。界面里会明确标出结果来自本地规则还是 AI。
 - 手机装好后独立运行，不需要电脑。
@@ -73,7 +73,9 @@ flowchart LR
 
 | 类 | 模块 | 语言 | 做什么 |
 | --- | --- | --- | --- |
-| `MainActivity` | `:app` | Java | 四个页面（今天、日程、沟通、设置），任务表单，分享入口，权限引导，模型配置 |
+| `MainActivity` | `:app` | Java | 底部标签栏和系统栏颜色；日程、沟通、设置三个页面；任务表单、详情和删除确认（首页通过 `HomeActions` 回调使用），分享入口，权限引导，模型配置 |
+| `feature.home.HomeModel` | `:app` | Kotlin | 首页的纯逻辑：一句话总结、时间线、待确认、待办、明日概要，有 JVM 单元测试 |
+| `feature.home.HomeScreen`、`HomeEmbed`、`HomeActions` | `:app` | Kotlin + Compose | “今天”页的界面、给 `MainActivity` 的入口和回调接口；`HomeEmbed.palette` 把设计令牌的颜色交给 Java 的标签栏 |
 | `Task` | `:core:rules` | Java | 任务数据对象 |
 | `TaskStore` | `:app` | Java | SQLite 存储，导入去重，日历和提醒同步，跨实例写锁 |
 | `RuleParser` | `:core:rules` | Java | 从中文文本提取任务和截止时间 |
@@ -81,7 +83,6 @@ flowchart LR
 | `MessageListener` | `:app` | Java | NotificationListenerService，只收“监听的应用”里选中的应用（默认 QQ、微信，debug 另收 fixture），遵守群白名单，交给 `TriageService` 判断 |
 | `feature.listen.ListenApps`、`ListenAppsActivity` | `:app` | Kotlin + Compose | 监听哪些应用；应用名作为来源标签 |
 | `campus.BbClient` | `:core:campus` | Kotlin | BB 登录（校外网关、统一身份认证）、日程表作业、提交状态 |
-| `feature.campus.TodaySchedule` | `:app` | Kotlin + Compose | “今天”页的今日安排卡片 |
 | `triage.TriageEngine`、`KeywordJudge`、`LlmJudge`、`JevJudge`、`JsonHttp` | `:core:triage` | Kotlin | 通知任务识别：关键词规则、AI 接口（OpenAI 兼容 / Anthropic / Gemini）、Jev（OpenRouter 或 TypeSafe 兼容网关） |
 | `feature.triage.TriageService`、`TriageSettingsActivity`、`SecretStore` | `:app` | Kotlin + Compose | 识别设置、识别记录、加密保存 API 密钥 |
 | `feature.groups.GroupAllowlistPolicy` | `:app` | Kotlin | 群白名单的纯逻辑：模式判断、最近列表维护 |
@@ -282,5 +283,5 @@ sequenceDiagram
 - 日期解析是规则，覆盖面有限；延期通知不会自动改旧任务。
 - 浮层依赖 QQ/微信的无障碍节点结构，客户端升级可能失效。
 - 日历单向同步；本地数据没有云同步，卸载即丢失。
-- 旧界面用代码拼装，样式常量写死在 `MainActivity` 里。新页面改用 `:core:designsystem` 的 Compose 组件，旧页面在 K5 阶段替换。
+- 日程、沟通、设置三个旧页面用代码拼装，样式常量写死在 `MainActivity` 里，只有浅色；“今天”页和底部标签栏跟随系统深浅色，所以深色模式下这三页和标签栏颜色不统一。旧页面在 K5 阶段替换。
 - 模型密钥未加密存储。

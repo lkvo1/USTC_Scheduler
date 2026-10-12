@@ -116,8 +116,9 @@ public final class UiChecks {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
             context.startActivity(launch);
             tap(description("日程"), "日程页签", false);
-            tap(text("待完成"), "待完成筛选", false);
-            tap(text("＋  新建日程"), "新建日程按钮", false);
+            // Scroll: in landscape on a tablet the campus calendar card fills the screen above these.
+            tap(text("待完成"), "待完成筛选", true);
+            tap(text("＋  新建日程"), "新建日程按钮", true);
             awaitNode(text("记录一件重要的事"), "新建任务对话框", false);
 
             step = "填写手动任务";
