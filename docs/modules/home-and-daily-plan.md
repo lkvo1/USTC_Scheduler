@@ -6,7 +6,7 @@
 
 ## 现在
 
-- 2026-10-12：“今天”页整页换成 Compose，按下面“首页布局”实现，构建和单元测试通过，Xiaomi Pad 8 横屏浅色模式下截图核对过，深色模式和真实课表数据下还没看过（见 [开发日志](../log/2026-10-12.md)）。平板横屏时内容最宽 720dp、居中。代码在 `feature/home/`：`HomeModel`（纯逻辑，算出页面要显示的一切，有 JVM 单元测试）、`HomeScreen`（无状态界面）、`HomeEmbed`（给 `MainActivity` 的入口）、`HomeActions`（回调 Java 里的任务对话框）。0.5.0 的“今日安排”卡片（`TodayScheduleEmbed`）被新页面的时间线取代，代码已删。
+- 2026-10-12：“今天”页整页换成 Compose，按下面“首页布局”实现，构建和单元测试通过，Xiaomi Pad 8 横屏浅色、深色模式下都截图核对过，真实课表数据下还没看过（见 [开发日志](../log/2026-10-12.md)）。平板横屏时内容最宽 720dp、居中。代码在 `feature/home/`：`HomeModel`（纯逻辑，算出页面要显示的一切，有 JVM 单元测试）、`HomeScreen`（无状态界面）、`HomeEmbed`（给 `MainActivity` 的入口）、`HomeActions`（回调 Java 里的任务对话框）。0.5.0 的“今日安排”卡片（`TodayScheduleEmbed`）被新页面的时间线取代，代码已删。
 - `DailyPlanner`（Java，`:core:rules`）生成早间计划（逾期、今日截止、明日截止、后续、日期待确认）和晚间复盘（今天完成的、今晚还没完成的、明日计划）。首页的待办排序也用它。
 - 早晚通知默认 08:00 和 21:00，时刻可改。通知正文仍是 `DailyPlanner.summary`，还没改成和首页同一句话。
 

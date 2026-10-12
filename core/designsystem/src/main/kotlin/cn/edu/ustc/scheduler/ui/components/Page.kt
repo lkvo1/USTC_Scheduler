@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -90,11 +91,15 @@ fun SegmentedControl(
     modifier: Modifier = Modifier,
 ) {
     val colors = UstcTheme.colors
+    // iOS segmented-control fills: in dark mode the selected segment is a lighter gray (#636366),
+    // since an elevated surface color is nearly as dark as the track and hides the selection.
+    val track = if (colors.isDark) Color(0x3D767680) else Color(0x1F767680)
+    val thumb = if (colors.isDark) Color(0xFF636366) else colors.surface
     Row(
         modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(9.dp))
-            .background(colors.label.copy(alpha = if (colors.isDark) 0.16f else 0.06f))
+            .background(track)
             .padding(2.dp),
     ) {
         options.forEachIndexed { index, option ->
@@ -103,8 +108,9 @@ fun SegmentedControl(
                 Modifier
                     .weight(1f)
                     .heightIn(min = 34.dp)
+                    .then(if (on) Modifier.shadow(1.dp, RoundedCornerShape(7.dp)) else Modifier)
                     .clip(RoundedCornerShape(7.dp))
-                    .background(if (on) colors.surfaceElevated else colors.label.copy(alpha = 0f))
+                    .background(if (on) thumb else Color.Transparent)
                     .semantics { this.selected = on }
                     .clickable(role = Role.Tab) { onSelect(index) },
                 contentAlignment = Alignment.Center,
