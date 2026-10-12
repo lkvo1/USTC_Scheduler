@@ -145,4 +145,32 @@ class HomeModelTest {
         assertTrue(state.timeline.isEmpty())
         assertEquals("今天没有课程和截止", state.headline)
     }
+
+    @Test fun nextEventUsesAnOngoingClassAndNeverSubstitutesADeadline() {
+        val state = build(listOf(task("更早的截止", at(10, 30))), courses, at(10, 20))
+        assertEquals("大学物理", state.nextEvent?.title)
+        assertEquals(EntryStatus.ONGOING, state.nextEvent?.status)
+        val afterClasses = build(listOf(task("今晚的报告", at(22, 0))), courses, at(20, 0))
+        assertNull(afterClasses.nextEvent)
+        assertEquals("今晚的报告", afterClasses.deadlines.single().title)
+    }
+
+    @Test fun overdueBacklogCannotHideTheNearestUpcomingDeadlines() {
+        val overdue = (1..6).map { task("逾期 $it", day.minusDays(it.toLong()).atTime(18, 0)) }
+        val next = listOf(task("明天提交", day.plusDays(1).atTime(9, 0)), task("今天提交", at(18, 0)), task("以后提交", day.plusDays(7).atTime(9, 0)))
+        val state = build(overdue + next, emptyList(), at(10, 0))
+        assertEquals(listOf("逾期 1", "今天提交", "明天提交"), state.deadlines.map { it.title })
+        assertEquals(6, state.overdueTotal)
+        assertEquals(9, state.deadlineTotal)
+    }
+
+    @Test fun deadlineSelectionExcludesCompletedAndUndatedAndKeepsFutureDates() {
+        val tasks = listOf(task("未定时间", null), task("已完成", at(18, 0), done = true),
+            task("下月报告", day.plusDays(30).atTime(16, 0)), task("已经到期", at(10, 0)))
+        val state = build(tasks, emptyList(), at(10, 0))
+        assertEquals(listOf("已经到期", "下月报告"), state.deadlines.map { it.title })
+        assertTrue(state.deadlines.first().overdue)
+        assertEquals(1, state.confirmCount)
+        assertEquals(2, state.deadlineTotal)
+    }
 }

@@ -1,4 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <application android:networkSecurityConfig="@xml/debug_network_security" />
+    <application android:networkSecurityConfig="@xml/debug_network_security">
+        <activity android:name=".debug.DesignPreviewActivity" android:exported="true" android:label="蜗壳设计预览 · 示例数据" />
+    </application>
     <instrumentation android:name=".DeviceChecks" android:targetPackage="cn.edu.ustc.scheduler" android:label="蜗壳真机自检"/>
 </manifest>

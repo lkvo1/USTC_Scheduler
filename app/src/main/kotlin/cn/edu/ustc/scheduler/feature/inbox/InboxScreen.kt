@@ -3,19 +3,22 @@ package cn.edu.ustc.scheduler.feature.inbox
 import android.content.Intent
 import android.view.View
 import androidx.activity.ComponentActivity
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -23,18 +26,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import cn.edu.ustc.scheduler.feature.settings.SystemStatus
 import cn.edu.ustc.scheduler.feature.triage.TriageLogEntry
 import cn.edu.ustc.scheduler.feature.triage.TriageService
 import cn.edu.ustc.scheduler.feature.triage.TriageSettingsActivity
-import cn.edu.ustc.scheduler.ui.components.CardHeader
-import cn.edu.ustc.scheduler.ui.components.PillButton
-import cn.edu.ustc.scheduler.ui.components.SurfaceCard
 import cn.edu.ustc.scheduler.ui.components.TabPage
 import cn.edu.ustc.scheduler.ui.theme.UstcTheme
 import java.text.SimpleDateFormat
@@ -76,6 +74,7 @@ object InboxEmbed {
         }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun InboxScreen(
     initialDraft: String,
@@ -88,10 +87,11 @@ fun InboxScreen(
 ) {
     val colors = UstcTheme.colors
     var draft by remember { mutableStateOf(initialDraft) }
-    var busy by remember { mutableStateOf(cloudBusy) }
-    TabPage(title = "收件箱", subtitle = "粘贴的文字、通知的识别结果都在这里") {
-        SurfaceCard {
-            CardHeader("粘贴文字")
+    var busy by remember(cloudBusy) { mutableStateOf(cloudBusy) }
+    var showAnalysis by remember { mutableStateOf(analysis.isNotEmpty() || cloudBusy) }
+    TabPage(title = "收件箱", subtitle = "把通知里的任务，整理成日程") {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("从文字提取日程", style = UstcTheme.typography.title2, color = colors.label)
             OutlinedTextField(
                 value = draft,
                 onValueChange = {
@@ -100,78 +100,111 @@ fun InboxScreen(
                     busy = false
                     actions.draftChanged(it)
                 },
+                label = { Text("通知或消息") },
                 placeholder = { Text("粘贴群通知、作业要求，或者对方发来的消息…") },
+                supportingText = { Text("在本机识别任务与时间，确认后再加入日程。") },
                 minLines = 4,
+                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth(),
             )
-            Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PillButton("提取日程", onClick = { actions.extract(draft) }, modifier = Modifier.weight(1f))
-                PillButton("本地分析", onClick = { actions.analyzeLocal(draft) }, modifier = Modifier.weight(1f), primary = false)
-                PillButton(
-                    if (busy) "正在分析…" else "云模型分析",
-                    onClick = { if (!busy) actions.analyzeCloud(draft) },
-                    modifier = Modifier.weight(1f),
-                    primary = false,
-                )
-            }
-            Text(
-                "“提取日程”在本机识别任务和截止时间。“本地分析”整理沟通要点，不联网；“云模型分析”会把文字发到你在设置里配置的服务。",
-                style = UstcTheme.typography.footnote, color = colors.secondaryLabel, modifier = Modifier.padding(top = 8.dp),
-            )
+            Button(
+                onClick = { actions.extract(draft) },
+                enabled = draft.isNotBlank(),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            ) { Text("提取日程") }
         }
-        if (analysis.isNotEmpty()) {
-            SurfaceCard {
-                CardHeader("沟通参考")
-                Text(analysis, style = UstcTheme.typography.subheadline, color = colors.label)
-                Text(
-                    "复制分析内容", style = UstcTheme.typography.subheadline, color = colors.accent,
-                    modifier = Modifier.padding(top = 6.dp).clickable(role = Role.Button) { actions.copyAnalysis() }.padding(vertical = 6.dp),
-                )
+        Column(Modifier.fillMaxWidth().padding(top = 16.dp)) {
+            HorizontalDivider(color = colors.separator)
+            FlowRow(
+                Modifier.fillMaxWidth().padding(top = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text("沟通辅助", style = UstcTheme.typography.headline, color = colors.label,
+                    modifier = Modifier.padding(vertical = 13.dp))
+                TextButton(onClick = { showAnalysis = !showAnalysis }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(if (showAnalysis) "收起分析工具" else "展开分析工具")
+                }
+            }
+            Text("需要整理沟通要点时，使用上方文字进行分析。",
+                style = UstcTheme.typography.footnote, color = colors.secondaryLabel)
+            if (showAnalysis) {
+                FlowRow(
+                    Modifier.fillMaxWidth().padding(top = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedButton(onClick = { actions.analyzeLocal(draft) }, enabled = draft.isNotBlank(),
+                        modifier = Modifier.heightIn(min = 48.dp)) { Text("本地分析") }
+                    OutlinedButton(
+                        onClick = { actions.analyzeCloud(draft) },
+                        enabled = draft.isNotBlank() && !busy,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) { Text(if (busy) "正在分析…" else "云模型分析") }
+                }
+                Text("本地分析不联网。云模型分析会把文字发送到你在设置里配置的服务。",
+                    style = UstcTheme.typography.footnote, color = colors.secondaryLabel,
+                    modifier = Modifier.padding(top = 10.dp))
+                if (analysis.isNotEmpty()) {
+                    Text("沟通参考", style = UstcTheme.typography.headline, color = colors.label,
+                        modifier = Modifier.padding(top = 20.dp, bottom = 8.dp))
+                    Text(analysis, style = UstcTheme.typography.body, color = colors.label)
+                    TextButton(onClick = { actions.copyAnalysis() }, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text("复制分析内容")
+                    }
+                }
             }
         }
-        SurfaceCard {
-            CardHeader("最近的识别记录", action = "识别方式", onAction = openTriage)
+        Column(Modifier.fillMaxWidth().padding(top = 16.dp)) {
+            HorizontalDivider(color = colors.separator)
+            FlowRow(
+                Modifier.fillMaxWidth().padding(top = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text("最近的识别记录", style = UstcTheme.typography.headline, color = colors.label,
+                    modifier = Modifier.padding(vertical = 13.dp))
+                TextButton(onClick = openTriage, modifier = Modifier.heightIn(min = 48.dp)) { Text("识别方式") }
+            }
             if (log.isEmpty()) {
                 Text(
                     if (listening) "还没有收到通知。新的通知判断后会列在这里。" else "在设置里开启“读取通知”后，每条通知的判断结果会列在这里。",
-                    style = UstcTheme.typography.subheadline, color = colors.secondaryLabel,
+                    style = UstcTheme.typography.body, color = colors.secondaryLabel,
+                    modifier = Modifier.padding(vertical = 12.dp),
                 )
             } else {
-                log.forEachIndexed { index, entry ->
-                    if (index > 0) Box(Modifier.padding(start = 18.dp).fillMaxWidth().height(0.5.dp).background(colors.separator))
+                log.forEach { entry ->
                     LogRow(entry)
+                    HorizontalDivider(color = colors.separator)
                 }
-                Text(
-                    "只记录来源和判断原因，不保存通知原文。最多保留 30 条。",
-                    style = UstcTheme.typography.footnote, color = colors.secondaryLabel, modifier = Modifier.padding(top = 8.dp),
-                )
             }
+            Text("只记录来源和判断原因，不保存通知原文。最多保留 30 条。",
+                style = UstcTheme.typography.footnote, color = colors.secondaryLabel,
+                modifier = Modifier.padding(top = 12.dp))
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LogRow(entry: TriageLogEntry) {
     val colors = UstcTheme.colors
-    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.Top) {
-        Box(
-            Modifier.padding(top = 6.dp, end = 10.dp).size(8.dp).clip(CircleShape)
-                .background(if (entry.isTask) colors.accent else colors.tertiaryLabel),
-        )
-        Column(Modifier.weight(1f)) {
-            Text(
-                if (entry.isTask) "加入 ${entry.count} 项" else "没有加入",
-                style = UstcTheme.typography.subheadline, color = colors.label,
-            )
-            Text(
-                entry.source.ifBlank { "未知来源" } + " · " + time(entry.at),
-                style = UstcTheme.typography.caption, color = colors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
+    Row(Modifier.fillMaxWidth().padding(vertical = 16.dp), verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text(time(entry.at), style = UstcTheme.typography.footnote.copy(fontFeatureSettings = "tnum"),
+            color = colors.secondaryLabel, modifier = Modifier.width(72.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(if (entry.isTask) "加入 ${entry.count} 项" else "没有加入",
+                    style = UstcTheme.typography.subheadline, fontWeight = FontWeight.SemiBold,
+                    color = if (entry.isTask) colors.accent else colors.label)
+                Text(entry.mode, style = UstcTheme.typography.footnote, color = colors.secondaryLabel)
+            }
+            Text(entry.source.ifBlank { "未知来源" }, style = UstcTheme.typography.footnote, color = colors.secondaryLabel)
             if (entry.explanation.isNotBlank()) {
-                Text(entry.explanation, style = UstcTheme.typography.caption, color = colors.secondaryLabel, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(entry.explanation, style = UstcTheme.typography.footnote, color = colors.secondaryLabel)
             }
         }
-        Text(entry.mode, style = UstcTheme.typography.caption, color = colors.tertiaryLabel, modifier = Modifier.padding(start = 8.dp))
     }
 }
 

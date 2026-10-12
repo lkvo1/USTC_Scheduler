@@ -24,6 +24,18 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.IconButton
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -41,10 +53,8 @@ import androidx.compose.ui.unit.dp
 import cn.edu.ustc.scheduler.ui.theme.UstcDimens
 import cn.edu.ustc.scheduler.ui.theme.UstcTheme
 
-/**
- * Page skeleton with an iOS-style large title that collapses into a centered small title
- * once it scrolls away. [content] fills a LazyColumn below the title.
- */
+/** Native top app bar and a bounded reading column for secondary screens. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LargeTitleScaffold(
     title: String,
@@ -54,62 +64,24 @@ fun LargeTitleScaffold(
     content: LazyListScope.() -> Unit,
 ) {
     val colors = UstcTheme.colors
-    val listState = rememberLazyListState()
-    val collapsed by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 } }
-    val smallTitleAlpha by animateFloatAsState(if (collapsed) 1f else 0f, label = "smallTitle")
-    Column(
-        modifier
-            .fillMaxSize()
-            .background(colors.background)
-            .statusBarsPadding(),
-    ) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(44.dp)
-                .padding(horizontal = 8.dp),
-        ) {
-            if (onBack != null) {
-                Text(
-                    text = "‹ $backLabel",
-                    style = UstcTheme.typography.body,
-                    color = colors.accent,
-                    modifier = Modifier
-                        .align(Alignment.CenterStart)
-                        .clip(RoundedCornerShape(UstcDimens.buttonCorner))
-                        .clickable(role = Role.Button, onClick = onBack)
-                        .padding(horizontal = 8.dp, vertical = 8.dp),
-                )
-            }
-            Text(
-                text = title,
-                style = UstcTheme.typography.headline,
-                color = colors.label,
-                maxLines = 1,
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .alpha(smallTitleAlpha),
-            )
-        }
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .fillMaxSize()
-                .navigationBarsPadding(),
-        ) {
-            item(key = "large-title") {
-                Text(
-                    text = title,
-                    style = UstcTheme.typography.largeTitle,
-                    color = colors.label,
-                    modifier = Modifier.padding(
-                        start = UstcDimens.pageGutter,
-                        end = UstcDimens.pageGutter,
-                        top = 4.dp,
-                        bottom = 12.dp,
-                    ),
-                )
-            }
+    Column(modifier.fillMaxSize().background(colors.background).statusBarsPadding().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+        TopAppBar(
+            title = { Text(title, style = UstcTheme.typography.title2) },
+            navigationIcon = {
+                if (onBack != null) IconButton(onClick = onBack, modifier = Modifier.semantics { contentDescription = backLabel }) {
+                    Canvas(Modifier.size(24.dp)) {
+                        val w = 2.dp.toPx()
+                        drawLine(colors.label, Offset(4.dp.toPx(), 12.dp.toPx()), Offset(20.dp.toPx(), 12.dp.toPx()), w)
+                        drawLine(colors.label, Offset(4.dp.toPx(), 12.dp.toPx()), Offset(11.dp.toPx(), 5.dp.toPx()), w)
+                        drawLine(colors.label, Offset(4.dp.toPx(), 12.dp.toPx()), Offset(11.dp.toPx(), 19.dp.toPx()), w)
+                    }
+                }
+            },
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.header, titleContentColor = colors.label),
+            windowInsets = WindowInsets(0, 0, 0, 0),
+        )
+        LazyColumn(Modifier.widthIn(max = MaxContentWidth).fillMaxSize().navigationBarsPadding()) {
+            item(key = "top-space") { Spacer(Modifier.height(16.dp)) }
             content()
             item(key = "bottom-space") { Spacer(Modifier.height(32.dp)) }
         }
@@ -128,40 +100,15 @@ fun GroupedSection(
     footer: String? = null,
 ) {
     val colors = UstcTheme.colors
-    Column(modifier.padding(horizontal = UstcDimens.pageGutter, vertical = 8.dp)) {
-        if (header != null) {
-            Text(
-                text = header,
-                style = UstcTheme.typography.footnote,
-                color = colors.secondaryLabel,
-                modifier = Modifier.padding(start = 16.dp, bottom = 6.dp),
-            )
-        }
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(UstcDimens.groupCorner))
-                .background(colors.surface),
-        ) {
+    Column(modifier.padding(horizontal = UstcDimens.pageGutter, vertical = 12.dp)) {
+        if (header != null) Text(header, style = UstcTheme.typography.headline, color = colors.label, modifier = Modifier.padding(bottom = 8.dp))
+        Column(Modifier.fillMaxWidth()) {
             rows.forEachIndexed { index, row ->
                 row()
-                if (index < rows.lastIndex) {
-                    HorizontalDivider(
-                        modifier = Modifier.padding(start = 16.dp),
-                        thickness = 0.5.dp,
-                        color = colors.separator,
-                    )
-                }
+                if (index < rows.lastIndex) HorizontalDivider(thickness = 0.5.dp, color = colors.separator)
             }
         }
-        if (footer != null) {
-            Text(
-                text = footer,
-                style = UstcTheme.typography.footnote,
-                color = colors.secondaryLabel,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp),
-            )
-        }
+        if (footer != null) Text(footer, style = UstcTheme.typography.footnote, color = colors.secondaryLabel, modifier = Modifier.padding(top = 8.dp))
     }
 }
 
@@ -181,7 +128,7 @@ fun ToggleRow(
             .fillMaxWidth()
             .heightIn(min = UstcDimens.rowMinHeight)
             .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -190,8 +137,7 @@ fun ToggleRow(
                 title,
                 style = UstcTheme.typography.body,
                 color = if (enabled) colors.label else colors.tertiaryLabel,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+
             )
             if (subtitle != null) {
                 Text(subtitle, style = UstcTheme.typography.footnote, color = colors.secondaryLabel)
@@ -230,7 +176,7 @@ fun NavigationRow(
             .fillMaxWidth()
             .heightIn(min = UstcDimens.rowMinHeight)
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -242,10 +188,14 @@ fun NavigationRow(
         if (value != null) {
             Text(
                 value, style = UstcTheme.typography.body, color = valueColor ?: colors.secondaryLabel,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 12.dp),
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 116.dp).padding(start = 12.dp),
             )
         }
-        Text("  ›", style = UstcTheme.typography.body, color = colors.tertiaryLabel)
+        Canvas(Modifier.padding(start = 12.dp).size(16.dp)) {
+            val w = 1.5.dp.toPx()
+            drawLine(colors.tertiaryLabel, Offset(5.dp.toPx(), 3.dp.toPx()), Offset(10.dp.toPx(), 8.dp.toPx()), w)
+            drawLine(colors.tertiaryLabel, Offset(10.dp.toPx(), 8.dp.toPx()), Offset(5.dp.toPx(), 13.dp.toPx()), w)
+        }
     }
 }
 
@@ -257,11 +207,11 @@ fun InfoRow(title: String, value: String, modifier: Modifier = Modifier) {
         modifier
             .fillMaxWidth()
             .heightIn(min = UstcDimens.rowMinHeight)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(title, style = UstcTheme.typography.body, color = colors.label, modifier = Modifier.weight(1f))
-        Text(value, style = UstcTheme.typography.body, color = colors.secondaryLabel)
+        Text(value, style = UstcTheme.typography.body, color = colors.secondaryLabel, modifier = Modifier.weight(1f), textAlign = TextAlign.End)
     }
 }
 
@@ -282,7 +232,7 @@ fun ActionRow(
             .fillMaxWidth()
             .heightIn(min = UstcDimens.rowMinHeight)
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 11.dp),
+            .padding(vertical = 12.dp),
     )
 }
 

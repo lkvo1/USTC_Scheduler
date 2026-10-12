@@ -4,6 +4,16 @@ import android.content.Intent
 import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.Button
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -118,35 +128,25 @@ fun CampusCalendarCard(
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(UstcDimens.cardCorner))
-            .background(colors.surface)
-            .padding(16.dp),
+            .padding(vertical = 4.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column {
                 Text("校园日历", style = UstcTheme.typography.title2, color = colors.label)
                 Text(subtitle(state, semester, today), style = UstcTheme.typography.footnote, color = colors.secondaryLabel)
             }
             if (state.loggedIn) {
-                PillButton(if (state.syncing) "同步中…" else "同步", enabled = !state.syncing, onClick = onRefresh)
-                Spacer(Modifier.width(8.dp))
-                PillButton("账号", onClick = onOpenAccount)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PillButton(if (state.syncing) "同步中…" else "同步", enabled = !state.syncing, onClick = onRefresh)
+                    PillButton("账号", onClick = onOpenAccount)
+                }
             }
         }
         if (!state.loggedIn || state.needLogin) {
             Spacer(Modifier.height(12.dp))
-            Text(
-                if (state.needLogin) "校园账号需要重新登录" else "登录统一身份认证",
-                style = UstcTheme.typography.headline,
-                color = colors.onAccent,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(UstcDimens.buttonCorner))
-                    .background(colors.accent)
-                    .clickable(role = Role.Button, onClick = onLogin)
-                    .padding(vertical = 12.dp),
-            )
+            Button(onClick = onLogin, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Text(if (state.needLogin) "校园账号需要重新登录" else "登录统一身份认证")
+            }
         } else if (state.error != null && !state.syncing) {
             Spacer(Modifier.height(8.dp))
             Text("上次同步失败：${state.error}", style = UstcTheme.typography.footnote, color = colors.urgent)
@@ -155,7 +155,14 @@ fun CampusCalendarCard(
         MonthHeader(month, onPrevious = { month = month.minusMonths(1) }, onNext = { month = month.plusMonths(1) },
             onToday = { month = YearMonth.from(today) })
         Spacer(Modifier.height(8.dp))
-        MonthGrid(month, today, semester, now, eventsOf = { date -> eventsFor(date, campus, taskEvents) }, onOpenDay = onOpenDay)
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val gridWidth = maxOf(maxWidth, 364.dp)
+            Box(Modifier.horizontalScroll(rememberScrollState())) {
+                Box(Modifier.width(gridWidth)) {
+                    MonthGrid(month, today, semester, now, eventsOf = { date -> eventsFor(date, campus, taskEvents) }, onOpenDay = onOpenDay)
+                }
+            }
+        }
         Spacer(Modifier.height(10.dp))
         LoadLegend()
     }
@@ -275,7 +282,7 @@ private fun DayCell(
             )
         }
         Spacer(Modifier.height(3.dp))
-        // Load bar: green light, orange busy, red intense; empty days show nothing.
+        // Load bar: blue light, amber busy, red intense; empty days show nothing.
         Box(
             Modifier
                 .width(22.dp)
@@ -297,10 +304,11 @@ private fun DayCell(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LoadLegend() {
     val colors = UstcTheme.colors
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf(DayLoad.LIGHT, DayLoad.BUSY, DayLoad.INTENSE).forEach { load ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(width = 14.dp, height = 4.dp).clip(RoundedCornerShape(2.dp)).background(colors.forLoad(load)))
@@ -315,15 +323,15 @@ fun LoadLegend() {
 @Composable
 fun PillButton(text: String, onClick: () -> Unit, enabled: Boolean = true, description: String? = null) {
     val colors = UstcTheme.colors
-    Text(
-        text,
-        style = UstcTheme.typography.subheadline,
-        color = if (enabled) colors.accent else colors.tertiaryLabel,
-        modifier = Modifier
-            .clip(RoundedCornerShape(UstcDimens.buttonCorner))
-            .border(1.dp, colors.separator, RoundedCornerShape(UstcDimens.buttonCorner))
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-    )
+    TextButton(onClick = onClick, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp).then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier)) {
+        if (text == "‹" || text == "›") {
+            Canvas(Modifier.size(20.dp)) {
+                val left = text == "‹"
+                val x1 = if (left) 13.dp.toPx() else 7.dp.toPx()
+                val x2 = if (left) 7.dp.toPx() else 13.dp.toPx()
+                drawLine(colors.accent, Offset(x1, 4.dp.toPx()), Offset(x2, 10.dp.toPx()), 2.dp.toPx())
+                drawLine(colors.accent, Offset(x2, 10.dp.toPx()), Offset(x1, 16.dp.toPx()), 2.dp.toPx())
+            }
+        } else Text(text)
+    }
 }

@@ -1,0 +1,540 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-10-12T22:43:10+08:00",
+  "title": "Design System: 蜗壳日程",
+  "extensions": {
+    "colorMeta": {
+      "light-background": {
+        "role": "neutral",
+        "displayName": "light background",
+        "tonalRamp": [
+          "oklch(15.00% 0.0120 259.82)",
+          "oklch(26.43% 0.0120 259.82)",
+          "oklch(37.86% 0.0120 259.82)",
+          "oklch(49.29% 0.0120 259.82)",
+          "oklch(60.71% 0.0120 259.82)",
+          "oklch(72.14% 0.0120 259.82)",
+          "oklch(83.57% 0.0120 259.82)",
+          "oklch(95.00% 0.0120 259.82)"
+        ]
+      },
+      "light-surface": {
+        "role": "neutral",
+        "displayName": "light surface",
+        "tonalRamp": [
+          "oklch(15.00% 0.0070 268.55)",
+          "oklch(26.43% 0.0070 268.55)",
+          "oklch(37.86% 0.0070 268.55)",
+          "oklch(49.29% 0.0070 268.55)",
+          "oklch(60.71% 0.0070 268.55)",
+          "oklch(72.14% 0.0070 268.55)",
+          "oklch(83.57% 0.0070 268.55)",
+          "oklch(95.00% 0.0070 268.55)"
+        ]
+      },
+      "light-surface-elevated": {
+        "role": "neutral",
+        "displayName": "light surface elevated",
+        "tonalRamp": [
+          "oklch(15.00% 0.0226 269.44)",
+          "oklch(26.43% 0.0226 269.44)",
+          "oklch(37.86% 0.0226 269.44)",
+          "oklch(49.29% 0.0226 269.44)",
+          "oklch(60.71% 0.0226 269.44)",
+          "oklch(72.14% 0.0226 269.44)",
+          "oklch(83.57% 0.0226 269.44)",
+          "oklch(95.00% 0.0226 269.44)"
+        ]
+      },
+      "light-label": {
+        "role": "neutral",
+        "displayName": "light label",
+        "tonalRamp": [
+          "oklch(15.00% 0.0422 258.30)",
+          "oklch(26.43% 0.0422 258.30)",
+          "oklch(37.86% 0.0422 258.30)",
+          "oklch(49.29% 0.0422 258.30)",
+          "oklch(60.71% 0.0422 258.30)",
+          "oklch(72.14% 0.0422 258.30)",
+          "oklch(83.57% 0.0422 258.30)",
+          "oklch(95.00% 0.0422 258.30)"
+        ]
+      },
+      "light-secondary-label": {
+        "role": "neutral",
+        "displayName": "light secondary label",
+        "tonalRamp": [
+          "oklch(15.00% 0.0390 259.36)",
+          "oklch(26.43% 0.0390 259.36)",
+          "oklch(37.86% 0.0390 259.36)",
+          "oklch(49.29% 0.0390 259.36)",
+          "oklch(60.71% 0.0390 259.36)",
+          "oklch(72.14% 0.0390 259.36)",
+          "oklch(83.57% 0.0390 259.36)",
+          "oklch(95.00% 0.0390 259.36)"
+        ]
+      },
+      "light-tertiary-label": {
+        "role": "neutral",
+        "displayName": "light tertiary label",
+        "tonalRamp": [
+          "oklch(15.00% 0.0427 261.98)",
+          "oklch(26.43% 0.0427 261.98)",
+          "oklch(37.86% 0.0427 261.98)",
+          "oklch(49.29% 0.0427 261.98)",
+          "oklch(60.71% 0.0427 261.98)",
+          "oklch(72.14% 0.0427 261.98)",
+          "oklch(83.57% 0.0427 261.98)",
+          "oklch(95.00% 0.0427 261.98)"
+        ]
+      },
+      "light-separator": {
+        "role": "neutral",
+        "displayName": "light separator",
+        "tonalRamp": [
+          "oklch(15.00% 0.0277 260.31)",
+          "oklch(26.43% 0.0277 260.31)",
+          "oklch(37.86% 0.0277 260.31)",
+          "oklch(49.29% 0.0277 260.31)",
+          "oklch(60.71% 0.0277 260.31)",
+          "oklch(72.14% 0.0277 260.31)",
+          "oklch(83.57% 0.0277 260.31)",
+          "oklch(95.00% 0.0277 260.31)"
+        ]
+      },
+      "light-accent": {
+        "role": "primary",
+        "displayName": "light accent",
+        "tonalRamp": [
+          "oklch(15.00% 0.1522 268.34)",
+          "oklch(26.43% 0.1522 268.34)",
+          "oklch(37.86% 0.1522 268.34)",
+          "oklch(49.29% 0.1522 268.34)",
+          "oklch(60.71% 0.1522 268.34)",
+          "oklch(72.14% 0.1522 268.34)",
+          "oklch(83.57% 0.1522 268.34)",
+          "oklch(95.00% 0.1522 268.34)"
+        ]
+      },
+      "light-on-accent": {
+        "role": "primary",
+        "displayName": "light on accent",
+        "tonalRamp": [
+          "oklch(15.00% 0.0000 89.88)",
+          "oklch(26.43% 0.0000 89.88)",
+          "oklch(37.86% 0.0000 89.88)",
+          "oklch(49.29% 0.0000 89.88)",
+          "oklch(60.71% 0.0000 89.88)",
+          "oklch(72.14% 0.0000 89.88)",
+          "oklch(83.57% 0.0000 89.88)",
+          "oklch(95.00% 0.0000 89.88)"
+        ]
+      },
+      "light-urgent": {
+        "role": "primary",
+        "displayName": "light urgent",
+        "tonalRamp": [
+          "oklch(15.00% 0.1453 32.35)",
+          "oklch(26.43% 0.1453 32.35)",
+          "oklch(37.86% 0.1453 32.35)",
+          "oklch(49.29% 0.1453 32.35)",
+          "oklch(60.71% 0.1453 32.35)",
+          "oklch(72.14% 0.1453 32.35)",
+          "oklch(83.57% 0.1453 32.35)",
+          "oklch(95.00% 0.1453 32.35)"
+        ]
+      },
+      "light-warning": {
+        "role": "primary",
+        "displayName": "light warning",
+        "tonalRamp": [
+          "oklch(15.00% 0.0981 68.00)",
+          "oklch(26.43% 0.0981 68.00)",
+          "oklch(37.86% 0.0981 68.00)",
+          "oklch(49.29% 0.0981 68.00)",
+          "oklch(60.71% 0.0981 68.00)",
+          "oklch(72.14% 0.0981 68.00)",
+          "oklch(83.57% 0.0981 68.00)",
+          "oklch(95.00% 0.0981 68.00)"
+        ]
+      },
+      "light-header": {
+        "role": "neutral",
+        "displayName": "light header",
+        "tonalRamp": [
+          "oklch(15.00% 0.0246 265.59)",
+          "oklch(26.43% 0.0246 265.59)",
+          "oklch(37.86% 0.0246 265.59)",
+          "oklch(49.29% 0.0246 265.59)",
+          "oklch(60.71% 0.0246 265.59)",
+          "oklch(72.14% 0.0246 265.59)",
+          "oklch(83.57% 0.0246 265.59)",
+          "oklch(95.00% 0.0246 265.59)"
+        ]
+      },
+      "light-accent-container": {
+        "role": "primary",
+        "displayName": "light accent container",
+        "tonalRamp": [
+          "oklch(15.00% 0.0448 267.42)",
+          "oklch(26.43% 0.0448 267.42)",
+          "oklch(37.86% 0.0448 267.42)",
+          "oklch(49.29% 0.0448 267.42)",
+          "oklch(60.71% 0.0448 267.42)",
+          "oklch(72.14% 0.0448 267.42)",
+          "oklch(83.57% 0.0448 267.42)",
+          "oklch(95.00% 0.0448 267.42)"
+        ]
+      },
+      "light-on-accent-container": {
+        "role": "primary",
+        "displayName": "light on accent container",
+        "tonalRamp": [
+          "oklch(15.00% 0.0938 264.90)",
+          "oklch(26.43% 0.0938 264.90)",
+          "oklch(37.86% 0.0938 264.90)",
+          "oklch(49.29% 0.0938 264.90)",
+          "oklch(60.71% 0.0938 264.90)",
+          "oklch(72.14% 0.0938 264.90)",
+          "oklch(83.57% 0.0938 264.90)",
+          "oklch(95.00% 0.0938 264.90)"
+        ]
+      },
+      "dark-background": {
+        "role": "neutral",
+        "displayName": "dark background",
+        "tonalRamp": [
+          "oklch(15.00% 0.0263 260.95)",
+          "oklch(26.43% 0.0263 260.95)",
+          "oklch(37.86% 0.0263 260.95)",
+          "oklch(49.29% 0.0263 260.95)",
+          "oklch(60.71% 0.0263 260.95)",
+          "oklch(72.14% 0.0263 260.95)",
+          "oklch(83.57% 0.0263 260.95)",
+          "oklch(95.00% 0.0263 260.95)"
+        ]
+      },
+      "dark-surface": {
+        "role": "neutral",
+        "displayName": "dark surface",
+        "tonalRamp": [
+          "oklch(15.00% 0.0423 264.21)",
+          "oklch(26.43% 0.0423 264.21)",
+          "oklch(37.86% 0.0423 264.21)",
+          "oklch(49.29% 0.0423 264.21)",
+          "oklch(60.71% 0.0423 264.21)",
+          "oklch(72.14% 0.0423 264.21)",
+          "oklch(83.57% 0.0423 264.21)",
+          "oklch(95.00% 0.0423 264.21)"
+        ]
+      },
+      "dark-surface-elevated": {
+        "role": "neutral",
+        "displayName": "dark surface elevated",
+        "tonalRamp": [
+          "oklch(15.00% 0.0467 262.19)",
+          "oklch(26.43% 0.0467 262.19)",
+          "oklch(37.86% 0.0467 262.19)",
+          "oklch(49.29% 0.0467 262.19)",
+          "oklch(60.71% 0.0467 262.19)",
+          "oklch(72.14% 0.0467 262.19)",
+          "oklch(83.57% 0.0467 262.19)",
+          "oklch(95.00% 0.0467 262.19)"
+        ]
+      },
+      "dark-label": {
+        "role": "neutral",
+        "displayName": "dark label",
+        "tonalRamp": [
+          "oklch(15.00% 0.0175 264.48)",
+          "oklch(26.43% 0.0175 264.48)",
+          "oklch(37.86% 0.0175 264.48)",
+          "oklch(49.29% 0.0175 264.48)",
+          "oklch(60.71% 0.0175 264.48)",
+          "oklch(72.14% 0.0175 264.48)",
+          "oklch(83.57% 0.0175 264.48)",
+          "oklch(95.00% 0.0175 264.48)"
+        ]
+      },
+      "dark-secondary-label": {
+        "role": "neutral",
+        "displayName": "dark secondary label",
+        "tonalRamp": [
+          "oklch(15.00% 0.0325 261.72)",
+          "oklch(26.43% 0.0325 261.72)",
+          "oklch(37.86% 0.0325 261.72)",
+          "oklch(49.29% 0.0325 261.72)",
+          "oklch(60.71% 0.0325 261.72)",
+          "oklch(72.14% 0.0325 261.72)",
+          "oklch(83.57% 0.0325 261.72)",
+          "oklch(95.00% 0.0325 261.72)"
+        ]
+      },
+      "dark-tertiary-label": {
+        "role": "neutral",
+        "displayName": "dark tertiary label",
+        "tonalRamp": [
+          "oklch(15.00% 0.0434 259.63)",
+          "oklch(26.43% 0.0434 259.63)",
+          "oklch(37.86% 0.0434 259.63)",
+          "oklch(49.29% 0.0434 259.63)",
+          "oklch(60.71% 0.0434 259.63)",
+          "oklch(72.14% 0.0434 259.63)",
+          "oklch(83.57% 0.0434 259.63)",
+          "oklch(95.00% 0.0434 259.63)"
+        ]
+      },
+      "dark-separator": {
+        "role": "neutral",
+        "displayName": "dark separator",
+        "tonalRamp": [
+          "oklch(15.00% 0.0458 260.49)",
+          "oklch(26.43% 0.0458 260.49)",
+          "oklch(37.86% 0.0458 260.49)",
+          "oklch(49.29% 0.0458 260.49)",
+          "oklch(60.71% 0.0458 260.49)",
+          "oklch(72.14% 0.0458 260.49)",
+          "oklch(83.57% 0.0458 260.49)",
+          "oklch(95.00% 0.0458 260.49)"
+        ]
+      },
+      "dark-accent": {
+        "role": "primary",
+        "displayName": "dark accent",
+        "tonalRamp": [
+          "oklch(15.00% 0.0888 270.97)",
+          "oklch(26.43% 0.0888 270.97)",
+          "oklch(37.86% 0.0888 270.97)",
+          "oklch(49.29% 0.0888 270.97)",
+          "oklch(60.71% 0.0888 270.97)",
+          "oklch(72.14% 0.0888 270.97)",
+          "oklch(83.57% 0.0888 270.97)",
+          "oklch(95.00% 0.0888 270.97)"
+        ]
+      },
+      "dark-on-accent": {
+        "role": "primary",
+        "displayName": "dark on accent",
+        "tonalRamp": [
+          "oklch(15.00% 0.1281 264.55)",
+          "oklch(26.43% 0.1281 264.55)",
+          "oklch(37.86% 0.1281 264.55)",
+          "oklch(49.29% 0.1281 264.55)",
+          "oklch(60.71% 0.1281 264.55)",
+          "oklch(72.14% 0.1281 264.55)",
+          "oklch(83.57% 0.1281 264.55)",
+          "oklch(95.00% 0.1281 264.55)"
+        ]
+      },
+      "dark-urgent": {
+        "role": "primary",
+        "displayName": "dark urgent",
+        "tonalRamp": [
+          "oklch(15.00% 0.0904 30.85)",
+          "oklch(26.43% 0.0904 30.85)",
+          "oklch(37.86% 0.0904 30.85)",
+          "oklch(49.29% 0.0904 30.85)",
+          "oklch(60.71% 0.0904 30.85)",
+          "oklch(72.14% 0.0904 30.85)",
+          "oklch(83.57% 0.0904 30.85)",
+          "oklch(95.00% 0.0904 30.85)"
+        ]
+      },
+      "dark-warning": {
+        "role": "primary",
+        "displayName": "dark warning",
+        "tonalRamp": [
+          "oklch(15.00% 0.1065 75.54)",
+          "oklch(26.43% 0.1065 75.54)",
+          "oklch(37.86% 0.1065 75.54)",
+          "oklch(49.29% 0.1065 75.54)",
+          "oklch(60.71% 0.1065 75.54)",
+          "oklch(72.14% 0.1065 75.54)",
+          "oklch(83.57% 0.1065 75.54)",
+          "oklch(95.00% 0.1065 75.54)"
+        ]
+      },
+      "dark-header": {
+        "role": "neutral",
+        "displayName": "dark header",
+        "tonalRamp": [
+          "oklch(15.00% 0.0546 264.35)",
+          "oklch(26.43% 0.0546 264.35)",
+          "oklch(37.86% 0.0546 264.35)",
+          "oklch(49.29% 0.0546 264.35)",
+          "oklch(60.71% 0.0546 264.35)",
+          "oklch(72.14% 0.0546 264.35)",
+          "oklch(83.57% 0.0546 264.35)",
+          "oklch(95.00% 0.0546 264.35)"
+        ]
+      },
+      "dark-accent-container": {
+        "role": "primary",
+        "displayName": "dark accent container",
+        "tonalRamp": [
+          "oklch(15.00% 0.0892 264.17)",
+          "oklch(26.43% 0.0892 264.17)",
+          "oklch(37.86% 0.0892 264.17)",
+          "oklch(49.29% 0.0892 264.17)",
+          "oklch(60.71% 0.0892 264.17)",
+          "oklch(72.14% 0.0892 264.17)",
+          "oklch(83.57% 0.0892 264.17)",
+          "oklch(95.00% 0.0892 264.17)"
+        ]
+      },
+      "dark-on-accent-container": {
+        "role": "primary",
+        "displayName": "dark on accent container",
+        "tonalRamp": [
+          "oklch(15.00% 0.0370 268.90)",
+          "oklch(26.43% 0.0370 268.90)",
+          "oklch(37.86% 0.0370 268.90)",
+          "oklch(49.29% 0.0370 268.90)",
+          "oklch(60.71% 0.0370 268.90)",
+          "oklch(72.14% 0.0370 268.90)",
+          "oklch(83.57% 0.0370 268.90)",
+          "oklch(95.00% 0.0370 268.90)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "large-title": {
+        "displayName": "large-title",
+        "purpose": "页签大标题与重点时间"
+      },
+      "title2": {
+        "displayName": "title2",
+        "purpose": "重点事项、较大分区和次级工具栏"
+      },
+      "headline": {
+        "displayName": "headline",
+        "purpose": "分区标题与强调条目"
+      },
+      "body": {
+        "displayName": "body",
+        "purpose": "正文与设置列表"
+      },
+      "subheadline": {
+        "displayName": "subheadline",
+        "purpose": "常规任务与按钮"
+      },
+      "footnote": {
+        "displayName": "footnote",
+        "purpose": "解释、来源和说明"
+      },
+      "caption": {
+        "displayName": "caption",
+        "purpose": "时间线与小标签"
+      }
+    },
+    "shadows": [],
+    "motion": [],
+    "breakpoints": [
+      {
+        "name": "navigation-rail-min-width",
+        "value": "600dp"
+      },
+      {
+        "name": "home-compact-below-height",
+        "value": "700dp"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "主要按钮",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Material 按钮，最小触控高度 48dp。 仅为设计面板的 1× 浏览器预览；Android 行为以原生实现为准。",
+      "html": "<button class=\"ds-button-primary\">设置时间</button>",
+      "css": ".ds-button-primary{background:#4460BF;color:#FFFFFF;border:0;border-radius:999px;min-height:48px;padding:10px 24px;font:400 14px/20px sans-serif;cursor:pointer} .ds-button-primary:hover{filter:brightness(.96)} .ds-button-primary:active{filter:brightness(.9)} .ds-button-primary:focus-visible{outline:3px solid #4460BF;outline-offset:3px} .ds-button-primary:disabled{opacity:.38;cursor:default}"
+    },
+    {
+      "name": "次要按钮",
+      "kind": "button",
+      "refersTo": "button-tonal",
+      "description": "Material 按钮，最小触控高度 48dp。 仅为设计面板的 1× 浏览器预览；Android 行为以原生实现为准。",
+      "html": "<button class=\"ds-button-tonal\">设置时间</button>",
+      "css": ".ds-button-tonal{background:#D3E0FF;color:#263C70;border:0;border-radius:999px;min-height:48px;padding:10px 24px;font:400 14px/20px sans-serif;cursor:pointer} .ds-button-tonal:hover{filter:brightness(.96)} .ds-button-tonal:active{filter:brightness(.9)} .ds-button-tonal:focus-visible{outline:3px solid #4460BF;outline-offset:3px} .ds-button-tonal:disabled{opacity:.38;cursor:default}"
+    },
+    {
+      "name": "通知输入框",
+      "kind": "input",
+      "refersTo": "input-outlined",
+      "description": "有标签和辅助说明的四行输入框。 仅为设计面板的 1× 浏览器预览；Android 行为以原生实现为准。",
+      "html": "<label class=\"ds-field\">通知或消息<textarea rows=\"4\" placeholder=\"粘贴群通知、作业要求，或者对方发来的消息…\"></textarea><small>在本机识别任务与时间，确认后再加入日程。</small></label>",
+      "css": ".ds-field{display:block;color:#59677D;font:400 14px/20px sans-serif;max-width:420px}.ds-field textarea{display:block;width:100%;margin:4px 0;padding:12px;border:1px solid #63718A;border-radius:12px;background:#F8FAFF;color:#253348;font:400 16px/24px sans-serif}.ds-field textarea:hover{border-color:#253348}.ds-field textarea:focus-visible{outline:2px solid #4460BF;outline-offset:-2px}.ds-field small{font:400 13px/20px sans-serif}"
+    },
+    {
+      "name": "主导航",
+      "kind": "nav",
+      "refersTo": "navigation",
+      "description": "同一四入口在手机为底栏、宽屏为轨道；此预览仅展示底栏。 仅为设计面板的 1× 浏览器预览；Android 行为以原生实现为准。",
+      "html": "<nav class=\"ds-nav\" aria-label=\"主导航\"><button aria-current=\"page\"><span>今天</span></button><button aria-current=\"false\"><span>日程</span></button><button aria-current=\"false\"><span>收件箱</span></button><button aria-current=\"false\"><span>设置</span></button></nav>",
+      "css": ".ds-nav{display:flex;background:#E1E9FA;padding:8px;gap:8px}.ds-nav button{flex:1;border:0;background:transparent;color:#59677D;min-height:64px;font:400 13px/20px sans-serif;border-radius:16px;cursor:pointer}.ds-nav button[aria-current=\"page\"]{background:#D3E0FF;color:#263C70}.ds-nav button:hover{background:#E4EAFA}.ds-nav button:active{background:#D3E0FF}.ds-nav button:focus-visible{outline:3px solid #4460BF;outline-offset:3px}"
+    },
+    {
+      "name": "筛选芯片",
+      "kind": "chip",
+      "refersTo": "chip-selected",
+      "description": "允许换行的 Material 单选筛选。 仅为设计面板的 1× 浏览器预览；Android 行为以原生实现为准。",
+      "html": "<button class=\"ds-chip\" aria-pressed=\"true\">待完成</button>",
+      "css": ".ds-chip{min-height:48px;padding:8px 16px;background:#D3E0FF;color:#263C70;border:1px solid transparent;border-radius:8px;font:400 14px/20px sans-serif;cursor:pointer}.ds-chip:hover{filter:brightness(.96)}.ds-chip:active{filter:brightness(.9)}.ds-chip:focus-visible{outline:3px solid #4460BF;outline-offset:3px}"
+    },
+    {
+      "name": "独立容器",
+      "kind": "card",
+      "refersTo": "surface-card",
+      "description": "有需要时使用的 SurfaceCard；开放式分组不套用此背景。 仅为设计面板的 1× 浏览器预览；Android 行为以原生实现为准。",
+      "html": "<article class=\"ds-card\"><strong>同步状态</strong><p>下方保留上次成功同步的内容。</p></article>",
+      "css": ".ds-card{background:#F8FAFF;color:#253348;border-radius:16px;padding:14px;max-width:420px;font:400 14px/20px sans-serif}.ds-card strong{font:600 18px/26px sans-serif}.ds-card p{color:#59677D;margin:8px 0 0;font:400 13px/20px sans-serif}"
+    },
+    {
+      "name": "下一件事",
+      "kind": "custom",
+      "refersTo": "next-event",
+      "description": "重点时间、竖线与事项标题构成的可点击原生行。 仅为设计面板的 1× 浏览器预览；Android 行为以原生实现为准。",
+      "html": "<button class=\"ds-next\"><time>14:00</time><span><strong>线性代数</strong><small>东区教二楼 102 · 至 15:35</small><em>25 分钟后开始</em></span></button>",
+      "css": ".ds-next{display:flex;align-items:stretch;background:#EDF2FA;color:#253348;border:0;text-align:left;padding:8px 0 16px;max-width:620px;min-height:100px;cursor:pointer}.ds-next time{min-width:92px;padding-right:16px;color:#4460BF;font:700 32px/40px sans-serif;font-variant-numeric:tabular-nums}.ds-next>span{border-left:1px solid #C6D1E3;padding-left:20px}.ds-next strong{display:block;font:600 22px/28px sans-serif}.ds-next small{display:block;padding-top:6px;color:#59677D;font:400 13px/20px sans-serif}.ds-next em{display:inline-block;margin-top:12px;padding:6px 10px;border-radius:8px;background:#D3E0FF;color:#263C70;font:400 12px/16px sans-serif}.ds-next:hover{background:#E4EAFA}.ds-next:active{background:#E1E9FA}.ds-next:focus-visible{outline:3px solid #4460BF;outline-offset:3px}"
+    },
+    {
+      "name": "截止事项行",
+      "kind": "custom",
+      "refersTo": "deadline-row",
+      "description": "时间、来源和独立完成动作，浏览器勾选仅示意状态。 仅为设计面板的 1× 浏览器预览；Android 行为以原生实现为准。",
+      "html": "<div class=\"ds-deadline\"><time>16:00</time><span><strong>提交实验报告</strong><small>还剩 2 小时 · 大学物理实验</small></span><input type=\"checkbox\" aria-label=\"完成任务：提交实验报告\"></div>",
+      "css": ".ds-deadline{display:flex;align-items:center;gap:12px;min-height:80px;max-width:620px;border-bottom:.5px solid #C6D1E3;color:#253348;background:#EDF2FA}.ds-deadline time{width:64px;font:600 18px/26px sans-serif;font-variant-numeric:tabular-nums}.ds-deadline>span{flex:1;padding:14px 0}.ds-deadline strong{font:400 14px/20px sans-serif}.ds-deadline small{display:block;color:#59677D;font:400 12px/16px sans-serif}.ds-deadline input{width:24px;height:24px;margin:12px;accent-color:#4460BF;cursor:pointer}.ds-deadline input:hover{filter:brightness(.9)}.ds-deadline input:focus-visible{outline:3px solid #4460BF;outline-offset:3px}"
+    }
+  ],
+  "narrative": {
+    "northStar": "清晰时序",
+    "overview": "清晰时序以蓝调纸面、稳定的时间列和细分隔线组织信息。界面安静、直接，靠字号、对齐和少量色面建立层次；交互采用 Android 与 Material 3 的原生习惯。用户已明确选择以此替换此前的绿色 iOS 式分组卡片视觉。\n\n保留“蜗壳日程”名称、现有贝壳图标和中文界面。页面不依赖装饰插画或新增位图；内容与动作本身构成视觉。此文记录 0.7.0 的已实现系统，页面业务排序另见模块文档。聊天辅助的旧 View 浮层是尚未迁移的遗留例外。",
+    "keyCharacteristics": [
+      "蓝调背景和标题带，墨色正文与钴蓝动作。",
+      "开放分区、细线和对齐的时间信息。",
+      "系统无衬线字体、sp 字号与 dp 布局。",
+      "浅色和深色逐角色配对，保留 Material 控件与 Android 返回。"
+    ],
+    "rules": [
+      {
+        "name": "The Paired Roles Rule",
+        "body": "新增颜色角色时同时定义浅色与深色值；不可在页面内以固定白底替代语义容器色。",
+        "section": "colors"
+      }
+    ],
+    "dos": [
+      "Do 使用语义颜色角色，并同时检查浅色、深色及系统字体缩放。",
+      "Do 让标题、说明和状态各有明确层级；期限与日期不确定性写成文字。",
+      "Do 保持内容列上限、页面边距、原生控件和至少 48dp 的主要操作触控区。",
+      "Do 用开放分区组织常规内容，只有需要独立容器时才使用 SurfaceCard。",
+      "Do 将平台主题、Compose 主题和系统栏的对应颜色一起维护。"
+    ],
+    "donts": [
+      "Don't 恢复绿色 iOS 式卡片堆叠作为本次已替换的主视觉。",
+      "Don't 把蓝色当作逾期警报，或只用颜色表达完成、逾期与待确认。",
+      "Don't 为齐整版面虚构日期，或把学校的汇报日直接当作截止日。",
+      "Don't 将 QA 截图、设计草图或 sidecar 的浏览器预览当作 App 运行时资源。",
+      "Don't 用浮动动作覆盖可滚动内容中的任务操作。"
+    ]
+  }
+}

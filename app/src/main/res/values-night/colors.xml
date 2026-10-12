@@ -1,0 +1,15 @@
+<resources>
+    <!-- Native View roles mirror DarkUstcColors in the Compose design system. -->
+    <color name="app_background">#111824</color>
+    <color name="app_surface">#192338</color>
+    <color name="app_header">#1D2A46</color>
+    <color name="app_ink">#E4EAF6</color>
+    <color name="app_secondary">#B3BFD4</color>
+    <color name="app_accent">#AFC2FF</color>
+    <color name="app_on_accent">#122D75</color>
+    <color name="app_accent_container">#304779</color>
+    <color name="app_on_accent_container">#DBE5FF</color>
+    <color name="app_urgent">#FFB4A6</color>
+    <color name="app_control_highlight">#33AFC2FF</color>
+    <bool name="app_light_system_bars">false</bool>
+</resources>

@@ -236,6 +236,7 @@ public final class UiChecks {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP));
             tap(text("分析这段沟通"),"分享后的沟通入口",false);
             awaitNode(node->node.isEditable()&&message.equals(chars(node.getText())),"合成沟通文字已填入",false);
+            tap(text("展开分析工具"),"展开沟通辅助",true);
             tap(text("本地分析"),"本地分析按钮",true);
             String expected=ChatAnalyzer.analyze(message);
             awaitNode(text(expected),"完整本地分析结果",true);
@@ -362,10 +363,10 @@ public final class UiChecks {
 
         /** The text node of a Compose tab sits inside the node that carries the selected state. */
         boolean selectedHere(AccessibilityNodeInfo node) {
-            if (node.isSelected()) return true;
+            if (node.isSelected() || node.isChecked()) return true;
             AccessibilityNodeInfo parent = node.getParent();
             if (parent == null) return false;
-            try { return parent.isSelected(); } finally { parent.recycle(); }
+            try { return parent.isSelected() || parent.isChecked(); } finally { parent.recycle(); }
         }
 
         void awaitNode(NodeMatch match, String label, boolean scroll) throws Exception {

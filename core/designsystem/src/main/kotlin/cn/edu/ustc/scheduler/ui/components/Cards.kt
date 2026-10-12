@@ -15,6 +15,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,24 +63,16 @@ fun CardHeader(
     onAction: (() -> Unit)? = null,
 ) {
     val colors = UstcTheme.colors
-    Row(modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, style = UstcTheme.typography.footnote, fontWeight = FontWeight.SemiBold, color = colors.secondaryLabel, modifier = Modifier.weight(1f))
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, style = UstcTheme.typography.title2, color = colors.label, modifier = Modifier.weight(1f))
         if (action != null) {
-            Text(
-                "$action ›",
-                style = UstcTheme.typography.footnote,
-                color = if (onAction != null) colors.accent else colors.secondaryLabel,
-                modifier = if (onAction != null) {
-                    Modifier.clip(RoundedCornerShape(6.dp)).clickable(role = Role.Button, onClick = onAction).padding(horizontal = 4.dp, vertical = 2.dp)
-                } else {
-                    Modifier
-                },
-            )
+            if (onAction != null) TextButton(onClick = onAction, modifier = Modifier.heightIn(min = 48.dp)) { Text(action) }
+            else Text(action, style = UstcTheme.typography.footnote, color = colors.secondaryLabel)
         }
     }
 }
 
-/** Filled accent button, or a gray one when [primary] is false; at least 40dp tall. */
+/** Material filled or tonal action with a minimum 48dp touch target. */
 @Composable
 fun PillButton(
     text: String,
@@ -82,29 +80,15 @@ fun PillButton(
     modifier: Modifier = Modifier,
     primary: Boolean = true,
 ) {
-    val colors = UstcTheme.colors
-    val background = if (primary) colors.accent else colors.label.copy(alpha = if (colors.isDark) 0.16f else 0.06f)
-    Box(
-        modifier
-            .heightIn(min = 40.dp)
-            .clip(RoundedCornerShape(UstcDimens.buttonCorner))
-            .background(background)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 9.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text,
-            style = UstcTheme.typography.subheadline,
-            fontWeight = FontWeight.SemiBold,
-            color = if (primary) colors.onAccent else colors.label,
-            textAlign = TextAlign.Center,
-        )
+    if (primary) {
+        Button(onClick = onClick, modifier = modifier.heightIn(min = 48.dp)) { Text(text, textAlign = TextAlign.Center) }
+    } else {
+        FilledTonalButton(onClick = onClick, modifier = modifier.heightIn(min = 48.dp)) { Text(text, textAlign = TextAlign.Center) }
     }
 }
 
 /**
- * Round check box for a task. Unchecked, the ring takes [ringColor] so urgency shows on the
+ * Material checkbox for a task. Unchecked, it takes [ringColor] so urgency shows on the
  * control itself (red overdue, orange within a day); checked, it fills with the accent color.
  */
 @Composable
@@ -116,24 +100,12 @@ fun CheckCircle(
     ringColor: Color = UstcTheme.colors.tertiaryLabel,
 ) {
     val colors = UstcTheme.colors
-    Box(
-        modifier
-            .size(44.dp)
-            .clip(CircleShape)
-            .clickable(role = Role.Checkbox, onClick = onToggle)
-            // The description belongs to the clickable node; the drawn ring and "✓" are not read separately.
-            .clearAndSetSemantics { this.contentDescription = contentDescription },
-        contentAlignment = Alignment.Center,
-    ) {
-        val circle = Modifier.size(22.dp).clip(CircleShape)
-        if (checked) {
-            Box(circle.background(colors.accent), contentAlignment = Alignment.Center) {
-                Text("✓", style = UstcTheme.typography.footnote, fontWeight = FontWeight.Bold, color = colors.onAccent)
-            }
-        } else {
-            Box(circle.border(2.dp, ringColor, CircleShape))
-        }
-    }
+    Checkbox(
+        checked = checked,
+        onCheckedChange = { onToggle() },
+        modifier = modifier.size(48.dp).semantics { this.contentDescription = contentDescription },
+        colors = CheckboxDefaults.colors(checkedColor = colors.accent, uncheckedColor = ringColor, checkmarkColor = colors.onAccent),
+    )
 }
 
 @Preview(name = "Cards · light", showBackground = true, backgroundColor = 0xFFF2F2F7)

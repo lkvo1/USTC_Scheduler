@@ -4,11 +4,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
-/**
- * Semantic colors modeled on the iOS system palette; see docs/modules/ui-design.md. There is no
- * separate "done" green: completed items use the accent check and faded text, so the brand green
- * keeps a single meaning.
- */
+/** Semantic colors for the blue timeline identity, with paired light and dark roles. */
 @Immutable
 data class UstcColors(
     val background: Color,
@@ -22,36 +18,45 @@ data class UstcColors(
     val onAccent: Color,
     val urgent: Color,
     val warning: Color,
+    val header: Color,
+    val accentContainer: Color,
+    val onAccentContainer: Color,
     val isDark: Boolean,
 )
 
 val LightUstcColors = UstcColors(
-    background = Color(0xFFF2F2F7),
-    surface = Color(0xFFFFFFFF),
-    surfaceElevated = Color(0xFFFFFFFF),
-    label = Color(0xFF000000),
-    secondaryLabel = Color(0x993C3C43),
-    tertiaryLabel = Color(0x4D3C3C43),
-    separator = Color(0x4A3C3C43),
-    accent = Color(0xFF176B57),
+    background = Color(0xFFEDF2FA),
+    surface = Color(0xFFF8FAFF),
+    surfaceElevated = Color(0xFFE4EAFA),
+    label = Color(0xFF253348),
+    secondaryLabel = Color(0xFF59677D),
+    tertiaryLabel = Color(0xFF63718A),
+    separator = Color(0xFFC6D1E3),
+    accent = Color(0xFF4460BF),
     onAccent = Color(0xFFFFFFFF),
-    urgent = Color(0xFFFF3B30),
-    warning = Color(0xFFFF9500),
+    urgent = Color(0xFFA23724),
+    warning = Color(0xFF835313),
+    header = Color(0xFFE1E9FA),
+    accentContainer = Color(0xFFD3E0FF),
+    onAccentContainer = Color(0xFF263C70),
     isDark = false,
 )
 
 val DarkUstcColors = UstcColors(
-    background = Color(0xFF000000),
-    surface = Color(0xFF1C1C1E),
-    surfaceElevated = Color(0xFF2C2C2E),
-    label = Color(0xFFFFFFFF),
-    secondaryLabel = Color(0x99EBEBF5),
-    tertiaryLabel = Color(0x4DEBEBF5),
-    separator = Color(0x99545458),
-    accent = Color(0xFF3FB896),
-    onAccent = Color(0xFF000000),
-    urgent = Color(0xFFFF453A),
-    warning = Color(0xFFFF9F0A),
+    background = Color(0xFF111824),
+    surface = Color(0xFF192338),
+    surfaceElevated = Color(0xFF25324A),
+    label = Color(0xFFE4EAF6),
+    secondaryLabel = Color(0xFFB3BFD4),
+    tertiaryLabel = Color(0xFF9DAEC9),
+    separator = Color(0xFF42516A),
+    accent = Color(0xFFAFC2FF),
+    onAccent = Color(0xFF122D75),
+    urgent = Color(0xFFFFB4A6),
+    warning = Color(0xFFF2C078),
+    header = Color(0xFF1D2A46),
+    accentContainer = Color(0xFF304779),
+    onAccentContainer = Color(0xFFDBE5FF),
     isDark = true,
 )
 

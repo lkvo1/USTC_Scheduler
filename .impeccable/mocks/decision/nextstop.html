@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>蜗壳日程 · 下一站</title>
+<style>
+:root{color-scheme:light;--surface:#FFF4CA;--primary:#FACF47;--ink:#202B30;--secondary:#5F583E;--line:#E7E7DE;--reading:#FFFFFF}
+*{box-sizing:border-box}body{margin:0;background:#E6E6DE;color:var(--ink);font-family:Roboto,"Noto Sans SC","Microsoft YaHei",sans-serif;font-size:16px;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;cursor:pointer;border:0}button:focus-visible{outline:3px solid #202B30;outline-offset:3px}::selection{color:var(--ink);background:var(--primary)}
+.phone{width:390px;height:844px;margin:0 auto;display:flex;flex-direction:column;overflow:hidden;background:var(--surface)}
+.status{height:32px;flex-shrink:0;padding:8px 22px 0;display:flex;align-items:center;justify-content:space-between;font-size:12px;font-weight:600}
+.status-icons{display:flex;align-items:center;gap:5px}.status svg{width:15px;height:15px}.status .battery{width:21px}
+.appbar{padding:15px 22px 20px;display:flex;align-items:center;justify-content:space-between}.appbar h1{margin:0 0 6px;font-size:32px;line-height:39px;font-weight:700;letter-spacing:-.02em}.date{margin:0;font-size:14px;line-height:20px;color:var(--secondary)}
+.add{width:56px;height:56px;background:var(--primary);border-radius:16px;display:grid;place-items:center}.add svg{width:26px;height:26px}
+.next{background:var(--primary);padding:16px 22px 22px;position:relative}.next-time{margin:0;font-size:76px;line-height:84px;letter-spacing:-.035em;font-weight:600;font-variant-numeric:tabular-nums}.next h2{margin:8px 0 8px;font-size:25px;line-height:32px;font-weight:650}.place{margin:0;display:flex;align-items:center;gap:6px;font-size:15px;line-height:22px}.place svg{width:18px;height:18px}.course-open{position:absolute;right:18px;bottom:26px;width:48px;height:48px;display:grid;place-items:center;border-radius:50%;background:#202B30;color:#FFF4CA}.course-open svg{width:23px;height:23px}
+.reading{flex:1;min-height:0;background:var(--reading);padding:27px 22px 0}.section-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:21px}.section-head h2{margin:0;font-size:20px;line-height:28px;font-weight:650}.all{min-height:48px;margin:-10px -10px -10px 0;padding:0 10px;display:flex;align-items:center;gap:5px;background:transparent;font-size:14px;color:#514E37}.all svg{width:18px;height:18px}
+.timeline{margin:0;padding:0;list-style:none}.task{display:grid;grid-template-columns:57px 18px 1fr 40px;min-height:109px;column-gap:7px}.time{font-size:15px;line-height:25px;font-weight:600;font-variant-numeric:tabular-nums}.rail{position:relative;height:100%}.rail:before{content:"";position:absolute;left:8px;top:10px;bottom:-10px;width:1px;background:#CDD0C5}.rail:after{content:"";position:absolute;left:4px;top:8px;width:9px;height:9px;border:2px solid #202B30;background:#FFF;border-radius:50%}.task:last-child .rail:before{bottom:30px}.task-body h3{margin:0 0 7px;font-size:17px;line-height:25px;font-weight:600}.task-body p{margin:0;color:#5C605A;font-size:13px;line-height:20px}.task-body .due{margin-top:10px;color:#77600D;font-size:12px;font-weight:600}.check{width:48px;height:48px;display:grid;place-items:center;background:transparent;transform:translate(2px,-9px)}.check svg{width:24px;height:24px;color:#83877D}
+.day-end{margin:1px 0 0 89px;color:#666B62;font-size:13px;line-height:21px}.nav{height:83px;flex-shrink:0;display:grid;grid-template-columns:repeat(4,1fr);padding:8px 6px 4px;background:var(--surface)}.nav button{min-width:0;display:flex;flex-direction:column;align-items:center;gap:4px;background:transparent;font-size:12px;line-height:18px;color:#575644}.nav .icon{width:64px;height:32px;border-radius:18px;display:grid;place-items:center}.nav svg{height:24px;width:24px}.nav .selected{font-weight:700;color:var(--ink)}.nav .selected .icon{background:var(--primary)}.gesture{height:20px;background:var(--surface);flex-shrink:0;display:flex;justify-content:center;align-items:center}.gesture:after{content:"";height:4px;width:106px;border-radius:3px;background:#202B30}
+svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+</style>
+</head>
+<body>
+<main class="phone" aria-label="蜗壳日程下一站方向，示例数据">
+  <div class="status" aria-hidden="true"><span>13:42</span><div class="status-icons"><svg viewBox="0 0 24 24"><path d="M4 18v2M8 14v6M12 10v10M16 6v14M20 3v17"/></svg><svg viewBox="0 0 24 24"><path d="M3 8a15 15 0 0 1 18 0M6 12a10 10 0 0 1 12 0M9 16a5 5 0 0 1 6 0"/><circle cx="12" cy="20" r=".6"/></svg><svg class="battery" viewBox="0 0 27 16"><rect x="1" y="2" width="22" height="12" rx="2"/><path d="M26 6v4"/><path stroke-width="7" d="M6 8h12"/></svg></div></div>
+  <header class="appbar"><div><h1>今天</h1><p class="date">10月12日 周一 · 示例</p></div><button class="add" aria-label="添加任务"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button></header>
+  <section class="next" aria-label="下一项安排">
+    <p class="next-time">14:00</p>
+    <h2>线性代数</h2>
+    <p class="place"><svg viewBox="0 0 24 24"><path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>东区教二楼102</p>
+    <button class="course-open" aria-label="查看线性代数课程"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+  </section>
+  <section class="reading" aria-labelledby="deadlines">
+    <div class="section-head"><h2 id="deadlines">临近截止</h2><button class="all">全部日程<svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button></div>
+    <ol class="timeline">
+      <li class="task"><time class="time">16:00</time><span class="rail" aria-hidden="true"></span><div class="task-body"><h3>提交实验报告</h3><p>大学物理实验</p><p class="due">今天截止</p></div><button class="check" aria-label="完成提交实验报告"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/></svg></button></li>
+      <li class="task"><time class="time">20:00</time><span class="rail" aria-hidden="true"></span><div class="task-body"><h3>助教周汇报</h3><p>助教管理</p><p class="due">今天截止</p></div><button class="check" aria-label="完成助教周汇报"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/></svg></button></li>
+    </ol>
+    <p class="day-end">完成一项，就少惦记一件。</p>
+  </section>
+  <nav class="nav" aria-label="主导航">
+    <button class="selected" aria-current="page"><span class="icon"><svg viewBox="0 0 24 24"><path d="m3 11 9-8 9 8M5 10v10h14V10M9 20v-7h6v7"/></svg></span>今天</button>
+    <button><span class="icon"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 10h18M8 14h2M14 14h2M8 17h2"/></svg></span>日程</button>
+    <button><span class="icon"><svg viewBox="0 0 24 24"><path d="M5 4h14l3 10v6H2v-6L5 4Z"/><path d="M2 14h6l2 3h4l2-3h6"/></svg></span>收件箱</button>
+    <button><span class="icon"><svg viewBox="0 0 24 24"><path d="m9 3-.6 2.2-2 .9-2-.6-2 3.5 1.5 1.6v2.8L2.4 15l2 3.5 2-.6 2 .9L9 21h6l.6-2.2 2-.9 2 .6 2-3.5-1.5-1.6v-2.8L21.6 9l-2-3.5-2 .6-2-.9L15 3H9Z"/><circle cx="12" cy="12" r="3"/></svg></span>设置</button>
+  </nav>
+  <div class="gesture" aria-hidden="true"></div>
+</main>
+</body>
+</html>

@@ -5,8 +5,6 @@ import android.app.*;
 import android.content.*;
 import android.content.ClipboardManager;
 import android.content.pm.PackageManager;
-import android.content.res.ColorStateList;
-import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
@@ -20,10 +18,13 @@ import cn.edu.ustc.scheduler.feature.home.HomeActions;
 import cn.edu.ustc.scheduler.feature.home.HomeEmbed;
 import cn.edu.ustc.scheduler.feature.inbox.InboxActions;
 import cn.edu.ustc.scheduler.feature.inbox.InboxEmbed;
+import cn.edu.ustc.scheduler.feature.navigation.AdaptiveNavigation;
 import cn.edu.ustc.scheduler.feature.schedule.ScheduleEmbed;
 import cn.edu.ustc.scheduler.feature.settings.SettingsActions;
 import cn.edu.ustc.scheduler.feature.settings.SettingsEmbed;
 import androidx.core.view.WindowCompat;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import java.time.*;
 import java.time.format.DateTimeFormatter;
@@ -31,14 +32,12 @@ import java.util.*;
 import java.util.concurrent.*;
 
 /**
- * Hosts the four tabs (今天, 日程, 收件箱, 设置) as Compose pages under a View-built bottom bar, and
+ * Hosts four Compose tabs with a Material navigation bar or rail, and
  * owns the task dialogs, share intents, permission requests and the cloud chat analysis they call.
  */
 // ComponentActivity (still an Activity) so the Compose pages can be embedded.
 public class MainActivity extends androidx.activity.ComponentActivity {
-    // Dialog styling only; the pages take their colors from the design system.
-    private static final int INK=0xFF19372E, MUTED=0xFF718078, GREEN=0xFF176B57, LIGHT=0xFFE6EFE5, WHITE=Color.WHITE;
-    private LinearLayout root, nav;
+    private LinearLayout root;
     private TaskStore store;
     // tab: 0 今天, 1 日程, 2 收件箱, 3 设置. scheduleView/filter remember the 日程 page's 清单/月历 and filter.
     private int tab=0, scheduleView=0, filter=0;
@@ -164,34 +163,41 @@ public class MainActivity extends androidx.activity.ComponentActivity {
 
     private void render(){
         ChromePalette chrome=HomeEmbed.palette(this);
-        root=column();root.setBackgroundColor(chrome.background);root.setFitsSystemWindows(true);
+        boolean rail=getResources().getConfiguration().screenWidthDp>=600;
+        root=column();root.setOrientation(rail?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);
+        // Baseline probing would measure the rail's weighted Compose page with infinite height.
+        root.setBaselineAligned(false);
+        root.setBackgroundColor(role(R.color.app_header));
+        // This View shell owns all system/IME insets. Embedded pages and navigation receive none.
+        WindowCompat.setDecorFitsSystemWindows(getWindow(),false);
+        ViewCompat.setOnApplyWindowInsetsListener(root,(view,insets)->{
+            androidx.core.graphics.Insets safe=insets.getInsets(WindowInsetsCompat.Type.systemBars()|WindowInsetsCompat.Type.displayCutout());
+            androidx.core.graphics.Insets ime=insets.getInsets(WindowInsetsCompat.Type.ime());
+            view.setPadding(safe.left,safe.top,safe.right,Math.max(safe.bottom,ime.bottom));
+            return WindowInsetsCompat.CONSUMED;
+        });
         setContentView(root);
+        ViewCompat.requestApplyInsets(root);
         applySystemBars(chrome);
         View page;
         if(tab==0)page=HomeEmbed.create(this,store.all(),homeActions,settingsActions);
         else if(tab==1)page=ScheduleEmbed.create(this,store.all(),homeActions,scheduleView,filter,(view,f)->{scheduleView=view;filter=f;});
         else if(tab==2)page=InboxEmbed.create(this,chatDraft,analysis,cloudBusy,inboxActions);
         else page=SettingsEmbed.create(this,settingsActions);
-        root.addView(page,new LinearLayout.LayoutParams(-1,0,1));
-        View line=new View(this);line.setBackgroundColor(chrome.separator);root.addView(line,new LinearLayout.LayoutParams(-1,Math.max(1,dp(0.5f))));
-        nav=row();nav.setPadding(dp(10),dp(6),dp(10),dp(8));nav.setBackgroundColor(chrome.surface);
-        // The device UI checks find tabs by these descriptions; keep them when changing the bar.
-        String[] titles={"今天","日程","收件箱","设置"};
-        int[] icons={R.drawable.ic_tab_today,R.drawable.ic_tab_schedule,R.drawable.ic_tab_inbox,R.drawable.ic_tab_settings};
-        for(int n=0;n<4;n++){
-            final int index=n;LinearLayout item=column();item.setGravity(Gravity.CENTER);item.setPadding(0,dp(5),0,dp(5));
-            int color=tab==n?chrome.accent:chrome.secondaryLabel;
-            ImageView icon=new ImageView(this);icon.setImageResource(icons[n]);icon.setImageTintList(ColorStateList.valueOf(color));
-            item.addView(icon,new LinearLayout.LayoutParams(dp(24),dp(24)));
-            TextView caption=label(titles[n],11,color,tab==n);caption.setGravity(Gravity.CENTER);caption.setPadding(0,dp(2),0,0);item.addView(caption);
-            item.setContentDescription(titles[n]);item.setOnClickListener(v->{tab=index;render();});
-            nav.addView(item,new LinearLayout.LayoutParams(0,dp(56),1));
+        View navigation=AdaptiveNavigation.create(this,tab,rail,index->{
+            if(tab!=index){hideKeyboard();tab=index;render();}
+        });
+        if(rail){
+            root.addView(navigation,new LinearLayout.LayoutParams(dp(96),-1));
+            root.addView(page,new LinearLayout.LayoutParams(0,-1,1));
+        }else{
+            root.addView(page,new LinearLayout.LayoutParams(-1,0,1));
+            root.addView(navigation,new LinearLayout.LayoutParams(-1,-2));
         }
-        root.addView(nav);
     }
     private void applySystemBars(ChromePalette chrome){
-        getWindow().setStatusBarColor(chrome.background);
-        getWindow().setNavigationBarColor(chrome.surface);
+        getWindow().setStatusBarColor(role(R.color.app_header));
+        getWindow().setNavigationBarColor(role(R.color.app_header));
         WindowInsetsControllerCompat bars=WindowCompat.getInsetsController(getWindow(),root);
         bars.setAppearanceLightStatusBars(!chrome.dark);
         bars.setAppearanceLightNavigationBars(!chrome.dark);
@@ -211,22 +217,22 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     private void editTask(Task existing){
         Task t=existing==null?new Task():existing;
         LinearLayout content=dialogColumn();EditText title=input("要完成什么？",t.title,false);content.addView(title);
-        final long[] due={t.dueAt};TextView date=button(due[0]==0?"选择截止日期与时间":format(due[0]),false,null);gap(content,14);content.addView(date,new LinearLayout.LayoutParams(-1,dp(48)));
+        final long[] due={t.dueAt};TextView date=button(due[0]==0?"选择截止日期与时间":format(due[0]),false,null);gap(content,14);content.addView(date,new LinearLayout.LayoutParams(-1,-2));
         date.setOnClickListener(v->{Calendar cal=Calendar.getInstance();if(due[0]>0)cal.setTimeInMillis(due[0]);else cal.add(Calendar.DAY_OF_MONTH,1);
             new DatePickerDialog(this,(a,y,m,day)->new TimePickerDialog(this,(b,h,min)->{Calendar selected=Calendar.getInstance();selected.set(y,m,day,h,min,0);selected.set(Calendar.MILLISECOND,0);due[0]=selected.getTimeInMillis();date.setText(format(due[0]));},due[0]>0?cal.get(Calendar.HOUR_OF_DAY):18,due[0]>0?cal.get(Calendar.MINUTE):0,true).show(),cal.get(Calendar.YEAR),cal.get(Calendar.MONTH),cal.get(Calendar.DAY_OF_MONTH)).show();});
         TextView clear=link("暂不设置截止时间",v->{due[0]=0;date.setText("选择截止日期与时间");});content.addView(clear);gap(content,8);
-        content.addView(label("优先级",12,MUTED,false));Spinner priority=new Spinner(this);priority.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"高 · 优先处理","中 · 按时完成","低 · 从容安排"}));priority.setSelection(Math.max(0,Math.min(2,t.priority-1)));content.addView(priority);
+        content.addView(label("优先级",12,role(R.color.app_secondary),false));Spinner priority=new Spinner(this);priority.setMinimumHeight(dp(48));priority.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"高 · 优先处理","中 · 按时完成","低 · 从容安排"}));priority.setSelection(Math.max(0,Math.min(2,t.priority-1)));content.addView(priority);
         EditText notes=input("补充说明（可选）",t.notes,true);content.addView(notes);
-        AlertDialog dialog=new AlertDialog.Builder(this).setTitle(existing==null?"记录一件重要的事":"编辑日程").setView(content).setNegativeButton("取消",null).setPositiveButton("保存",null).create();
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle(existing==null?"记录一件重要的事":"编辑日程").setView(dialogScroll(content)).setNegativeButton("取消",null).setPositiveButton("保存",null).create();
         dialog.setOnShowListener(x->dialog.getButton(-1).setOnClickListener(v->{if(title.getText().toString().trim().isEmpty()){title.setError("请填写任务名称");return;}
             t.title=title.getText().toString().trim();t.notes=notes.getText().toString().trim();t.dueAt=due[0];t.priority=priority.getSelectedItemPosition()+1;if(t.source==null||t.source.isEmpty())t.source="手动记录";
             dialog.dismiss();saveWork(()->store.save(t),"日程已保存");}));dialog.show();
     }
 
     private void importDialog(String initial,String source){
-        LinearLayout c=dialogColumn();c.addView(label("粘贴群通知、作业要求或活动安排。先预览，再保存。",13,MUTED,false));gap(c,10);
+        LinearLayout c=dialogColumn();c.addView(label("粘贴群通知、作业要求或活动安排。先预览，再保存。",13,role(R.color.app_secondary),false));gap(c,10);
         EditText text=input("例如：明天下午3点前提交实验报告",initial,true);text.setMinLines(4);c.addView(text);
-        AlertDialog d=new AlertDialog.Builder(this).setTitle("从文字提取日程").setView(c).setNegativeButton("取消",null).setPositiveButton("提取并预览",null).create();
+        AlertDialog d=new AlertDialog.Builder(this).setTitle("从文字提取日程").setView(dialogScroll(c)).setNegativeButton("取消",null).setPositiveButton("提取并预览",null).create();
         d.setOnShowListener(x->d.getButton(-1).setOnClickListener(v->{String raw=text.getText().toString().trim();if(raw.isEmpty()){text.setError("先输入一段文字");return;}
             List<Task> found=RuleParser.extract(raw,source,System.currentTimeMillis());
             if(found.isEmpty()){text.setError("没有识别到任务，请补充提交、截止或活动安排等信息");return;}
@@ -255,11 +261,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         new AlertDialog.Builder(this).setTitle(evening?"晚间复盘时间":"早间计划时间").setSingleChoiceItems(hours,prefs().getInt(key,evening?21:8),(d,n)->{prefs().edit().putInt(key,n).apply();ReminderScheduler.scheduleDaily(this);d.dismiss();render();}).setNegativeButton("取消",null).show();
     }
     private void modelDialog(){
-        LinearLayout c=dialogColumn();c.addView(label("兼容 Chat Completions 的 HTTPS 接口。密钥只存放在此应用的私有存储中，不写入日志。",12,MUTED,false));
+        LinearLayout c=dialogColumn();c.addView(label("兼容 Chat Completions 的 HTTPS 接口。密钥只存放在此应用的私有存储中，不写入日志。",12,role(R.color.app_secondary),false));
         EditText endpoint=input("接口地址，例如 https://api.deepseek.com",prefs().getString("model_endpoint",""),false);endpoint.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);c.addView(endpoint);
         EditText name=input("模型名称（按服务商文档填写）",prefs().getString("model_name",""),false);c.addView(name);
         EditText key=input("API 密钥",prefs().getString("model_key",""),false);key.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);key.setTransformationMethod(PasswordTransformationMethod.getInstance());c.addView(key);
-        AlertDialog d=new AlertDialog.Builder(this).setTitle("模型服务配置").setView(c).setNegativeButton("取消",null).setNeutralButton("清除配置",(a,b)->{cancelCloud();prefs().edit().remove("model_endpoint").remove("model_name").remove("model_key").putBoolean("cloud_enabled",false).putBoolean("cloud_live_enabled",false).apply();render();}).setPositiveButton("保存",null).create();
+        AlertDialog d=new AlertDialog.Builder(this).setTitle("模型服务配置").setView(dialogScroll(c)).setNegativeButton("取消",null).setNeutralButton("清除配置",(a,b)->{cancelCloud();prefs().edit().remove("model_endpoint").remove("model_name").remove("model_key").putBoolean("cloud_enabled",false).putBoolean("cloud_live_enabled",false).apply();render();}).setPositiveButton("保存",null).create();
         d.setOnShowListener(x->d.getButton(-1).setOnClickListener(v->{String url=endpoint.getText().toString().trim();if(!url.startsWith("https://")||Uri.parse(url).getHost()==null){endpoint.setError("请填写有效的 HTTPS 地址");return;}if(name.getText().toString().trim().isEmpty()){name.setError("请填写模型名称");return;}
             cancelCloud();prefs().edit().putString("model_endpoint",url).putString("model_name",name.getText().toString().trim()).putString("model_key",key.getText().toString().trim()).apply();d.dismiss();render();toast("配置已保存；开启云分析后可主动使用");}));d.show();
     }
@@ -270,14 +276,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     private void hideKeyboard(){View v=getCurrentFocus();if(v!=null)((android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(v.getWindowToken(),0);}
     private String format(long time){return Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("M月d日 HH:mm",Locale.CHINA));}
     private int dp(float v){return Math.round(v*getResources().getDisplayMetrics().density);}
+    private int role(int colorResource){return getColor(colorResource);}
     private LinearLayout column(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);return l;}
-    private LinearLayout row(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.HORIZONTAL);l.setGravity(Gravity.CENTER_VERTICAL);return l;}
     private TextView label(String t,int size,int color,boolean bold){TextView v=new TextView(this);v.setText(t);v.setTextSize(size);v.setTextColor(color);v.setFontFeatureSettings("kern");v.setLineSpacing(dp(3),1);if(bold)v.setTypeface(Typeface.DEFAULT,Typeface.BOLD);return v;}
     private GradientDrawable shape(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
-    private LinearLayout dialogColumn(){LinearLayout c=column();c.setPadding(dp(22),dp(10),dp(22),dp(8));return c;}
-    private TextView button(String t,boolean primary,View.OnClickListener listener){TextView b=label(t,14,primary?WHITE:GREEN,true);b.setGravity(Gravity.CENTER);b.setPadding(dp(8),dp(8),dp(8),dp(8));b.setBackground(shape(primary?GREEN:LIGHT,13));b.setMinHeight(dp(44));b.setOnClickListener(listener);return b;}
-    private TextView link(String text,View.OnClickListener click){TextView v=label(text,13,GREEN,true);v.setPadding(0,dp(11),0,dp(11));v.setOnClickListener(click);return v;}
-    private EditText input(String hint,String value,boolean multi){EditText e=new EditText(this);e.setTextSize(15);e.setTextColor(INK);e.setHintTextColor(MUTED);e.setHint(hint);e.setText(value==null?"":value);e.setGravity(Gravity.TOP|Gravity.START);e.setInputType(android.text.InputType.TYPE_CLASS_TEXT|(multi?android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE:android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES));if(!multi)e.setSingleLine(true);return e;}
+    private LinearLayout dialogColumn(){LinearLayout c=column();c.setPadding(dp(24),dp(12),dp(24),dp(12));return c;}
+    private ScrollView dialogScroll(View content){ScrollView scroll=new ScrollView(this);scroll.setClipToPadding(false);scroll.addView(content);return scroll;}
+    private TextView button(String t,boolean primary,View.OnClickListener listener){TextView b=label(t,14,role(primary?R.color.app_on_accent:R.color.app_on_accent_container),true);b.setGravity(Gravity.CENTER);b.setPadding(dp(16),dp(12),dp(16),dp(12));b.setBackground(shape(role(primary?R.color.app_accent:R.color.app_accent_container),16));b.setMinHeight(dp(48));b.setOnClickListener(listener);return b;}
+    private TextView link(String text,View.OnClickListener click){TextView v=label(text,14,role(R.color.app_accent),true);v.setGravity(Gravity.CENTER_VERTICAL);v.setMinHeight(dp(48));v.setPadding(0,dp(12),0,dp(12));v.setOnClickListener(click);return v;}
+    private EditText input(String hint,String value,boolean multi){EditText e=new EditText(this);e.setTextSize(16);e.setTextColor(role(R.color.app_ink));e.setHintTextColor(role(R.color.app_secondary));e.setMinHeight(dp(48));e.setHint(hint);e.setText(value==null?"":value);e.setGravity(Gravity.TOP|Gravity.START);e.setInputType(android.text.InputType.TYPE_CLASS_TEXT|(multi?android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE:android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES));if(!multi)e.setSingleLine(true);return e;}
     private void gap(LinearLayout p,int height){View v=new View(this);p.addView(v,new LinearLayout.LayoutParams(1,dp(height)));}
     private void toast(String text){Toast.makeText(this,text,Toast.LENGTH_SHORT).show();}
 }

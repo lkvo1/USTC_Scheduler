@@ -1,0 +1,40 @@
+<resources>
+    <style name="AppThemeBase" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">@color/app_accent</item>
+        <item name="android:colorBackground">@color/app_background</item>
+        <item name="android:colorBackgroundFloating">@color/app_surface</item>
+        <item name="android:textColorPrimary">@color/app_ink</item>
+        <item name="android:textColorSecondary">@color/app_secondary</item>
+        <item name="android:textColorHint">@color/app_secondary</item>
+        <item name="android:colorControlNormal">@color/app_secondary</item>
+        <item name="android:colorControlActivated">@color/app_accent</item>
+        <item name="android:colorControlHighlight">@color/app_control_highlight</item>
+        <item name="android:colorButtonNormal">@color/app_accent_container</item>
+        <item name="android:colorError">@color/app_urgent</item>
+        <item name="android:windowLightStatusBar">@bool/app_light_system_bars</item>
+        <item name="android:statusBarColor">@color/app_header</item>
+        <item name="android:navigationBarColor">@color/app_header</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:windowBackground">@color/app_background</item>
+        <item name="android:alertDialogTheme">@style/AppDialogTheme</item>
+        <item name="android:datePickerDialogTheme">@style/AppDialogTheme</item>
+        <item name="android:timePickerDialogTheme">@style/AppDialogTheme</item>
+    </style>
+    <style name="AppDialogTheme" parent="android:style/Theme.Material.Dialog.Alert">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">@color/app_accent</item>
+        <item name="android:colorBackground">@color/app_surface</item>
+        <item name="android:colorBackgroundFloating">@color/app_surface</item>
+        <item name="android:textColorPrimary">@color/app_ink</item>
+        <item name="android:textColorSecondary">@color/app_secondary</item>
+        <item name="android:textColorHint">@color/app_secondary</item>
+        <item name="android:textColorAlertDialogListItem">@color/app_ink</item>
+        <item name="android:colorControlNormal">@color/app_secondary</item>
+        <item name="android:colorControlActivated">@color/app_accent</item>
+        <item name="android:colorControlHighlight">@color/app_control_highlight</item>
+        <item name="android:colorButtonNormal">@color/app_accent_container</item>
+        <item name="android:colorError">@color/app_urgent</item>
+        <item name="android:buttonBarButtonStyle">@style/AppDialogButton</item>
+    </style>
+</resources>

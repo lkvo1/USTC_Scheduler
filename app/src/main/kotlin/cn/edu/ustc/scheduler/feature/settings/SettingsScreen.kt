@@ -119,10 +119,21 @@ fun SettingsScreen(state: SettingsState, actions: SettingsActions, open: (Class<
     var cloudEnabled by remember { mutableStateOf(state.cloudEnabled) }
     var cloudLive by remember { mutableStateOf(state.cloudLive) }
 
-    TabPage(title = "设置", horizontalPadding = 0.dp) {
+    val sys = state.system
+    val listen = when {
+        !sys.notificationAccess -> off
+        !sys.listenerConnected -> "未连接" to colors.warning
+        else -> on
+    }
+    val accessibility = when {
+        !sys.accessibilityEnabled -> off
+        !sys.accessibilityConnected -> "未连接" to colors.warning
+        else -> on
+    }
+    TabPage(title = "设置", subtitle = "校园连接、通知收集与提醒", horizontalPadding = 0.dp) {
         GroupedSection(
             header = "账号",
-            footer = "登录后自动同步课表、教学周、第二课堂和 BB 作业。",
+            footer = "登录后自动同步课表、教学周、第二课堂和 BB 作业；助教安排可单独开启。",
             rows = listOf(
                 { NavigationRow("统一身份认证", onClick = { open(CampusAccountActivity::class.java) }, value = if (state.loggedIn) "已登录" else "未登录") },
                 { NavigationRow("助教管理", onClick = { open(TeachingAssistantActivity::class.java) }, value = "课程与工作安排") },
@@ -140,6 +151,7 @@ fun SettingsScreen(state: SettingsState, actions: SettingsActions, open: (Class<
                         subtitle = "只保存识别到的任务",
                     )
                 },
+                { StatusRow("读取通知", listen, onClick = { actions.openNotificationAccess() }) },
                 { NavigationRow("监听的应用", onClick = { open(ListenAppsActivity::class.java) }, value = state.listenApps) },
                 { NavigationRow("收集的群", onClick = { open(GroupAllowlistActivity::class.java) }, value = state.groups) },
                 { NavigationRow("任务识别方式", onClick = { open(TriageSettingsActivity::class.java) }, value = state.triage) },
@@ -148,10 +160,13 @@ fun SettingsScreen(state: SettingsState, actions: SettingsActions, open: (Class<
         GroupedSection(
             header = "提醒",
             footer = "截止前 15 分钟提醒；早上推送今日计划，晚上推送复盘和明日安排。",
-            rows = listOf(
-                { NavigationRow("早间计划", onClick = { actions.chooseHour(false) }, value = hour(state.morningHour)) },
-                { NavigationRow("晚间复盘", onClick = { actions.chooseHour(true) }, value = hour(state.eveningHour)) },
-            ),
+            rows = buildList<@Composable () -> Unit> {
+                add { NavigationRow("早间计划", onClick = { actions.chooseHour(false) }, value = hour(state.morningHour)) }
+                add { NavigationRow("晚间复盘", onClick = { actions.chooseHour(true) }, value = hour(state.eveningHour)) }
+                add { StatusRow("通知提醒", status(sys.notifications), onClick = { actions.fixNotifications() }) }
+                if (Build.VERSION.SDK_INT >= 31) add { StatusRow("准时提醒", status(sys.exactAlarms), onClick = { actions.openExactAlarm() }) }
+                add { StatusRow("系统日历", status(sys.calendar), onClick = { actions.fixCalendar() }) }
+            },
         )
         GroupedSection(
             header = "聊天辅助",
@@ -161,9 +176,10 @@ fun SettingsScreen(state: SettingsState, actions: SettingsActions, open: (Class<
                     ToggleRow(
                         "显示聊天辅助入口", checked = chatEnabled,
                         onCheckedChange = { chatEnabled = it; actions.setToggle("chat_enabled", it) },
-                        subtitle = if (state.system.accessibilityEnabled) null else "还需要在下方开启无障碍服务",
+                        subtitle = if (state.system.accessibilityEnabled) null else "需要开启下方的无障碍服务",
                     )
                 },
+                { StatusRow("无障碍服务", accessibility, onClick = { actions.openAccessibility() }) },
                 {
                     NavigationRow(
                         "云模型服务", onClick = { actions.configureModel() },
@@ -186,31 +202,14 @@ fun SettingsScreen(state: SettingsState, actions: SettingsActions, open: (Class<
                 },
             ),
         )
-        val sys = state.system
-        val listen = when {
-            !sys.notificationAccess -> off
-            !sys.listenerConnected -> "未连接" to colors.warning
-            else -> on
-        }
-        val accessibility = when {
-            !sys.accessibilityEnabled -> off
-            !sys.accessibilityConnected -> "未连接" to colors.warning
-            else -> on
-        }
         GroupedSection(
-            header = "权限与系统",
+            header = "后台与通知排查",
             footer = buildString {
                 append("收不到群消息时，检查 QQ“设置 → 消息通知”里的“系统消息通知”和“通知显示消息预览”，以及群免打扰；微信也要允许通知显示内容。")
                 if (state.huawei) append("本机还要在“设置 → 应用和服务 → 应用启动管理”里把蜗壳日程改为手动管理，并允许自启动、关联启动和后台活动。")
                 append("系统省电策略可能推迟提醒，可以在“后台运行与电池”里放宽。")
             },
             rows = buildList<@Composable () -> Unit> {
-                add { StatusRow("读取通知", listen, onClick = { actions.openNotificationAccess() }) }
-                add { StatusRow("系统日历", status(sys.calendar), onClick = { actions.fixCalendar() }) }
-                add { StatusRow("通知提醒", status(sys.notifications), onClick = { actions.fixNotifications() }) }
-                // Exact alarms became a special permission in Android 12.
-                if (Build.VERSION.SDK_INT >= 31) add { StatusRow("准时提醒", status(sys.exactAlarms), onClick = { actions.openExactAlarm() }) }
-                add { StatusRow("无障碍服务", accessibility, onClick = { actions.openAccessibility() }) }
                 add { NavigationRow("后台运行与电池", onClick = { actions.openAppDetails() }) }
                 add { NavigationRow("QQ 通知设置", onClick = { actions.openAppNotifications(QQ) }) }
                 add { NavigationRow("微信通知设置", onClick = { actions.openAppNotifications(WECHAT) }) }

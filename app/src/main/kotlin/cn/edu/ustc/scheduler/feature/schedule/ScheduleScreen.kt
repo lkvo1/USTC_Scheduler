@@ -11,8 +11,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -24,7 +25,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -41,14 +41,13 @@ import cn.edu.ustc.scheduler.feature.campus.CampusRepository
 import cn.edu.ustc.scheduler.feature.campus.CampusState
 import cn.edu.ustc.scheduler.feature.campus.CasLoginActivity
 import cn.edu.ustc.scheduler.feature.campus.DayScheduleActivity
-import cn.edu.ustc.scheduler.ui.components.CardHeader
 import cn.edu.ustc.scheduler.ui.components.CheckCircle
 import cn.edu.ustc.scheduler.ui.components.FilterChips
 import cn.edu.ustc.scheduler.ui.components.FloatingAddButton
 import cn.edu.ustc.scheduler.ui.components.PillButton
 import cn.edu.ustc.scheduler.ui.components.SegmentedControl
-import cn.edu.ustc.scheduler.ui.components.SurfaceCard
 import cn.edu.ustc.scheduler.ui.components.TabPage
+import cn.edu.ustc.scheduler.ui.components.TaskPage
 import cn.edu.ustc.scheduler.ui.theme.UstcTheme
 import kotlinx.coroutines.delay
 import java.time.LocalDate
@@ -127,8 +126,8 @@ fun ScheduleScreen(
 ) {
     var view by remember { mutableIntStateOf(initialView.coerceIn(0, 1)) }
     var filter by remember { mutableIntStateOf(initialFilter.coerceIn(0, TaskFilter.entries.lastIndex)) }
-    Box(Modifier.fillMaxSize()) {
-        TabPage(title = "日程", bottomPadding = 88.dp) {
+    TaskPage(onAdd = { actions.add() }) {
+        TabPage(title = "日程") {
             SegmentedControl(listOf("清单", "月历"), selected = view, onSelect = { view = it; listener.changed(view, filter) })
             if (view == 0) {
                 FilterChips(TaskFilter.entries.map { it.label }, selected = filter, onSelect = { filter = it; listener.changed(view, filter) })
@@ -149,18 +148,21 @@ fun ScheduleScreen(
                 )
             }
         }
-        FloatingAddButton(onClick = { actions.add() }, modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp))
     }
 }
 
 @Composable
 private fun GroupCard(group: TaskGroup, actions: TaskActions) {
     val colors = UstcTheme.colors
-    SurfaceCard {
-        CardHeader(group.title + " · " + group.items.size)
-        group.items.forEachIndexed { index, item ->
-            if (index > 0) Box(Modifier.padding(start = 44.dp).fillMaxWidth().height(0.5.dp).background(colors.separator))
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(group.title, style = UstcTheme.typography.headline,
+                color = if (group.title == "已逾期") colors.urgent else colors.label, modifier = Modifier.weight(1f))
+            Text("${group.items.size} 项", style = UstcTheme.typography.caption, color = colors.secondaryLabel)
+        }
+        group.items.forEach { item ->
             TaskRow(item, actions)
+            Box(Modifier.fillMaxWidth().height(0.5.dp).background(colors.separator))
         }
     }
 }
@@ -168,52 +170,44 @@ private fun GroupCard(group: TaskGroup, actions: TaskActions) {
 @Composable
 private fun TaskRow(item: TaskItem, actions: TaskActions) {
     val colors = UstcTheme.colors
-    val ring = when {
-        item.overdue || item.urgency == Urgency.URGENT -> colors.urgent
-        item.urgency == Urgency.WARNING -> colors.warning
-        else -> colors.tertiaryLabel
+    val urgency = when {
+        item.overdue -> colors.urgent
+        item.urgency == Urgency.URGENT -> colors.warning
+        else -> colors.secondaryLabel
     }
+    val time = item.label.substringAfterLast(' ').takeIf { it.matches(Regex("[0-9]{2}:[0-9]{2}")) }
+    val day = if (time != null) item.label.removeSuffix(" $time").removePrefix("已逾期 · ") else null
     Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            // The device UI checks open a task by this description.
+        Modifier.fillMaxWidth().heightIn(min = 88.dp)
+            // Keep this description: both accessibility and existing device checks use it.
             .semantics { contentDescription = "日程详情：" + item.title }
             .clickable(role = Role.Button) { actions.openTask(item.id) },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        CheckCircle(
-            checked = item.done,
-            onToggle = { actions.toggleTask(item.id, !item.done) },
-            contentDescription = (if (item.done) "恢复任务：" else "完成任务：") + item.title,
-            ringColor = ring,
-        )
-        Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
-            Text(
-                item.title, style = UstcTheme.typography.subheadline,
+        Column(Modifier.width(76.dp).padding(end = 12.dp)) {
+            Text(time ?: if (item.done) "完成" else "待定", style = UstcTheme.typography.headline.copy(fontFeatureSettings = "tnum"), color = urgency)
+            if (day != null) Text(day, style = UstcTheme.typography.caption, color = colors.secondaryLabel)
+        }
+        Column(Modifier.weight(1f).padding(vertical = 14.dp)) {
+            Text(item.title, style = UstcTheme.typography.subheadline,
                 color = if (item.done) colors.secondaryLabel else colors.label,
                 textDecoration = if (item.done) TextDecoration.LineThrough else null,
-                maxLines = 2, overflow = TextOverflow.Ellipsis,
-            )
-            Text(item.source, style = UstcTheme.typography.caption, color = colors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                maxLines = 3, overflow = TextOverflow.Ellipsis)
+            Text(item.source, style = UstcTheme.typography.caption, color = colors.secondaryLabel,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+            if (time == null || item.overdue) Text(item.label, style = UstcTheme.typography.caption,
+                color = urgency, modifier = Modifier.padding(top = 2.dp))
         }
-        Text(
-            item.label, style = UstcTheme.typography.caption,
-            // Same rule as the ring: red when overdue or due within two hours, orange within a day.
-            color = when {
-                item.overdue || item.urgency == Urgency.URGENT -> colors.urgent
-                item.urgency == Urgency.WARNING -> colors.warning
-                else -> colors.secondaryLabel
-            },
-            modifier = Modifier.padding(start = 8.dp, end = 4.dp),
-        )
+        CheckCircle(checked = item.done, onToggle = { actions.toggleTask(item.id, !item.done) },
+            contentDescription = (if (item.done) "恢复任务：" else "完成任务：") + item.title,
+            ringColor = if (item.overdue) colors.urgent else colors.accent)
     }
 }
 
 @Composable
 private fun EmptyList(filter: TaskFilter, actions: TaskActions) {
     val colors = UstcTheme.colors
-    SurfaceCard {
+    Column(Modifier.fillMaxWidth().padding(vertical = 24.dp)) {
         Text(
             if (filter == TaskFilter.DONE) "还没有完成的任务" else "这里还是空的",
             style = UstcTheme.typography.headline, color = colors.label,

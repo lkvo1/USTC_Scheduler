@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>蜗壳日程 · 校园导视方向</title>
+<style>
+:root{--surface:#E9F1ED;--primary:#154C43;--container:#D7EAD9;--ink:#1D2926;--muted:#52665E;--line:#B9CCC1;--on-primary:#F1F8F3;--on-primary-muted:#CCE1D5}
+*{box-sizing:border-box}body{margin:0;background:var(--surface);color:var(--ink);font-family:Roboto,"Noto Sans CJK SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}button{font:inherit;color:inherit;border:0;cursor:pointer}button:focus-visible{outline:3px solid var(--primary);outline-offset:4px}::selection{background:var(--primary);color:var(--on-primary)}
+.screen{position:relative;width:390px;height:844px;overflow:hidden;display:flex;flex-direction:column;background:var(--surface)}svg{display:block;width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}.status{height:32px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 26px;font-size:13px;font-weight:600}.status-icons{display:flex;align-items:center;gap:7px}.status-icons svg{width:17px;height:16px;stroke-width:1.6}.status-icons .battery{width:22px}
+.topbar{display:flex;align-items:center;justify-content:space-between;padding:17px 24px 23px}.topbar h1{font-size:34px;line-height:40px;font-weight:650;letter-spacing:-.02em;margin:0 0 6px}.date{font-size:13px;line-height:20px;color:var(--muted);margin:0}.icon-button{width:48px;height:48px;display:grid;place-items:center;background:transparent;border-radius:24px;color:var(--primary)}
+main{padding:0 24px;flex:1;min-height:0}.next{display:block;width:100%;text-align:left;background:var(--primary);color:var(--on-primary);padding:23px 24px 24px;border-radius:16px;position:relative}.time-heading{display:flex;align-items:baseline;gap:16px}.time-heading time{font-size:62px;line-height:70px;letter-spacing:-.035em;font-weight:500;font-variant-numeric:tabular-nums}.next-label{font-size:14px;line-height:20px;color:var(--on-primary-muted)}.next h2{margin:21px 0 8px;font-size:26px;line-height:34px;font-weight:550;letter-spacing:-.015em}.place{display:flex;gap:7px;align-items:center;font-size:14px;line-height:22px;color:var(--on-primary-muted)}.place svg{width:18px;height:18px}.next-arrow{position:absolute;right:24px;bottom:25px;width:26px;height:26px}
+.section-heading{display:flex;justify-content:space-between;align-items:center;margin-top:25px;margin-bottom:3px}.section-heading h2{font-size:19px;line-height:28px;letter-spacing:-.01em;font-weight:650;margin:0}.text-button{min-height:48px;padding:0 0 0 12px;background:transparent;display:flex;align-items:center;gap:4px;color:var(--primary);font-size:13px;font-weight:600}.text-button svg{width:18px;height:18px}
+.agenda{list-style:none;padding:0;margin:0}.agenda li{min-height:104px;display:grid;grid-template-columns:68px 1fr 48px;column-gap:12px;align-items:center;border-bottom:1px solid var(--line)}.when{align-self:center}.when time{font-size:22px;font-weight:550;line-height:29px;letter-spacing:-.02em;font-variant-numeric:tabular-nums}.when span{display:block;margin-top:3px;font-size:12px;line-height:18px;color:var(--muted)}.event{background:transparent;text-align:left;padding:12px 0;min-height:64px}.event strong{display:block;font-size:17px;line-height:26px;font-weight:550;letter-spacing:-.015em}.event span{display:block;font-size:13px;line-height:20px;color:var(--muted);margin-top:4px}.complete{display:grid;place-items:center;width:48px;height:48px;background:transparent;border-radius:24px;color:var(--primary)}.complete svg{width:25px;height:25px;stroke-width:1.6}.finish-line{font-size:13px;line-height:22px;color:var(--muted);margin:20px 0 0;display:flex;gap:8px;align-items:center}.finish-line svg{width:17px;height:17px}
+.fab{position:absolute;right:24px;bottom:123px;width:56px;height:56px;background:var(--container);color:var(--primary);border-radius:16px;display:grid;place-items:center;box-shadow:0 3px 8px #154C4320}.fab svg{width:26px;height:26px}.navigation{height:80px;flex:none;display:flex;background:var(--container);padding:7px 10px 5px;gap:8px}.nav-item{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:4px;background:transparent;border-radius:16px;color:var(--muted);font-size:12px;line-height:18px;font-weight:500}.nav-icon{height:32px;width:64px;display:grid;place-items:center;border-radius:16px}.nav-item.active{color:var(--primary);font-weight:700}.active .nav-icon{background:var(--primary);color:var(--on-primary)}.nav-icon svg{width:23px;height:23px}.gesture{height:24px;flex:none;background:var(--container);display:flex;justify-content:center;align-items:center}.gesture:after{content:"";display:block;width:112px;height:4px;border-radius:2px;background:var(--ink)}
+</style>
+</head>
+<body>
+<div class="screen">
+  <div class="status" aria-hidden="true"><span>13:42</span><div class="status-icons"><svg viewBox="0 0 20 18"><path d="M3 14v1m4-5v5m4-9v9m4-13v13"/></svg><svg viewBox="0 0 20 18"><path d="M2 6a12 12 0 0 1 16 0M5 9a8 8 0 0 1 10 0m-7 3a3 3 0 0 1 4 0"/><circle cx="10" cy="15" r=".6" fill="currentColor"/></svg><svg class="battery" viewBox="0 0 25 16"><rect x="1" y="3" width="20" height="10" rx="2"/><path d="M24 6v4"/><path d="M4 6h13v4H4z" fill="currentColor" stroke="none"/></svg></div></div>
+  <header class="topbar"><div><h1>今天</h1><p class="date">10月13日 周二 · 示例内容</p></div><button class="icon-button" aria-label="打开日历"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M8 3v4m8-4v4M4 10h16m-11 4h2m3 0h2m-7 3h2"/></svg></button></header>
+  <main>
+    <button class="next" aria-label="下一项：14:00 线性代数，东区教二楼102，查看课程">
+      <div class="time-heading"><time datetime="14:00">14:00</time><span class="next-label">下一项</span></div>
+      <h2>线性代数</h2>
+      <div class="place"><svg viewBox="0 0 24 24"><path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 0 1 14 0Z"/><circle cx="12" cy="10" r="2"/></svg><span>东区教二楼102</span></div>
+      <svg class="next-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+    </button>
+    <div class="section-heading"><h2>今日截止</h2><button class="text-button">查看全天<svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button></div>
+    <ol class="agenda">
+      <li><div class="when"><time datetime="16:00">16:00</time><span>截止</span></div><button class="event"><strong>提交实验报告</strong><span>大学物理实验</span></button><button class="complete" aria-label="完成提交实验报告"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/></svg></button></li>
+      <li><div class="when"><time datetime="20:00">20:00</time><span>截止</span></div><button class="event"><strong>助教周汇报</strong><span>助教管理 · 线性代数</span></button><button class="complete" aria-label="完成助教周汇报"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/></svg></button></li>
+    </ol>
+    <p class="finish-line"><svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9Zm-9 12a3 3 0 0 0 6 0"/></svg>到点前，蜗壳会提醒你</p>
+  </main>
+  <button class="fab" aria-label="添加日程"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+  <nav class="navigation" aria-label="主要页面">
+    <button class="nav-item active" aria-current="page"><span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M4 10 12 3l8 7v10H4Z"/><path d="M9 20v-7h6v7"/></svg></span><span>今天</span></button>
+    <button class="nav-item"><span class="nav-icon"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M8 3v4m8-4v4M4 10h16m-11 4h2m3 0h2m-7 3h2"/></svg></span><span>日程</span></button>
+    <button class="nav-item"><span class="nav-icon"><svg viewBox="0 0 24 24"><path d="m3 14 3-9h12l3 9v6H3Z"/><path d="M3 14h5l2 3h4l2-3h5"/></svg></span><span>收件箱</span></button>
+    <button class="nav-item"><span class="nav-icon"><svg viewBox="0 0 24 24"><path d="m9 3-1 3-3 1v4l-2 1 2 2v3l3 1 1 3h6l1-3 3-1v-3l2-2-2-1V7l-3-1-1-3Z"/><circle cx="12" cy="12" r="3"/></svg></span><span>设置</span></button>
+  </nav>
+  <div class="gesture" aria-hidden="true"></div>
+</div>
+</body>
+</html>

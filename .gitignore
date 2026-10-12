@@ -16,3 +16,8 @@ artifacts/*.log
 artifacts/*.json
 .kotlin/
 artifacts/
+
+# Local design decisions and captured review evidence
+.impeccable/questions/
+.impeccable/review/
+.impeccable/mocks/decision/*.png*

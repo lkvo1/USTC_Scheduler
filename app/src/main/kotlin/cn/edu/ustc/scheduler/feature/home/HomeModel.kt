@@ -62,6 +62,12 @@ data class HomeState(
     val dateLine: String,
     val headline: String,
     val next: String?,
+    /** Today's next timed campus event, separate from the deadline list. Ongoing wins. */
+    val nextEvent: TimelineEntry?,
+    /** A bounded selection that keeps upcoming deadlines visible even with an overdue backlog. */
+    val deadlines: List<TodoItem>,
+    val deadlineTotal: Int,
+    val overdueTotal: Int,
     val courseCount: Int,
     val dueCount: Int,
     val confirmCount: Int,
@@ -89,6 +95,7 @@ object HomeModel {
     const val MAX_CONFIRMS = 3
     const val MAX_TODOS = 5
     const val MAX_TOMORROW = 5
+    const val MAX_DEADLINES = 3
     private const val EVENING_HOUR = 18
     // RuleParser adds this note when a text names a day but no time and 23:59 is assumed.
     private const val TENTATIVE_NOTE = "原文未给具体时刻"
@@ -120,6 +127,14 @@ object HomeModel {
         val startOfToday = today.atStartOfDay(zone).toInstant().toEpochMilli()
         val overdueEarlier = pending.count { it.dueAt in 1L until startOfToday }
         val laterTodos = pending.filter { it.dueAt > 0 && dueOf(it).toLocalDate() != today }
+        val dated = pending.filter { it.dueAt > 0 }
+        val upcoming = dated.filter { it.dueAt > nowMillis }.sortedWith(compareBy({ it.dueAt }, { it.id }))
+        val overdue = dated.filter { it.dueAt <= nowMillis }.sortedWith(compareByDescending<Task> { it.dueAt }.thenBy { it.id })
+        // Reserve two rows for imminent work; one overdue row remains visible and the total links
+        // to the complete list. If fewer upcoming tasks exist, fill the remaining rows with overdue.
+        val upcomingSelection = upcoming.take(if (overdue.isEmpty()) MAX_DEADLINES else MAX_DEADLINES - 1)
+        val deadlineSelection = overdue.take(MAX_DEADLINES - upcomingSelection.size) + upcomingSelection
+        val campusAgenda = timed.filter { it.kind != EntryKind.DEADLINE }.sortedBy { it.start }
 
         val courseCount = timed.count { it.kind == EntryKind.COURSE }
         val examCount = timed.count { it.kind == EntryKind.EXAM }
@@ -136,6 +151,11 @@ object HomeModel {
             dateLine = today.format(DATE_LINE) + (week?.let { " · 第${it}周" } ?: ""),
             headline = headline(courseCount, examCount, activityCount, dueCount, overdueEarlier),
             next = nextLine(timeline),
+            nextEvent = campusAgenda.firstOrNull { it.status == EntryStatus.ONGOING }
+                ?: campusAgenda.firstOrNull { it.status == EntryStatus.UPCOMING },
+            deadlines = deadlineSelection.map { todoItem(it, dueOf(it), now) },
+            deadlineTotal = dated.size,
+            overdueTotal = overdue.size,
             courseCount = courseCount + examCount,
             dueCount = dueCount,
             confirmCount = undated.size,

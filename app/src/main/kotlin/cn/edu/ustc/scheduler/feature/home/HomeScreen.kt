@@ -21,9 +21,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -33,12 +35,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -62,16 +65,14 @@ import cn.edu.ustc.scheduler.feature.settings.SystemActions
 import cn.edu.ustc.scheduler.feature.settings.SystemStatus
 import cn.edu.ustc.scheduler.feature.settings.fix
 import cn.edu.ustc.scheduler.feature.settings.missingSetup
-import cn.edu.ustc.scheduler.ui.components.CardHeader
 import cn.edu.ustc.scheduler.ui.components.CheckCircle
 import cn.edu.ustc.scheduler.ui.components.FloatingAddButton
 import cn.edu.ustc.scheduler.ui.components.PillButton
-import cn.edu.ustc.scheduler.ui.components.SurfaceCard
 import cn.edu.ustc.scheduler.ui.components.TabPage
+import cn.edu.ustc.scheduler.ui.components.TaskPage
 import cn.edu.ustc.scheduler.ui.theme.DarkUstcColors
 import cn.edu.ustc.scheduler.ui.theme.LightUstcColors
 import cn.edu.ustc.scheduler.ui.theme.UstcColors
-import cn.edu.ustc.scheduler.ui.theme.UstcDimens
 import cn.edu.ustc.scheduler.ui.theme.UstcTheme
 import kotlinx.coroutines.delay
 import java.time.Duration
@@ -158,7 +159,8 @@ object HomeEmbed {
 private val TIME = DateTimeFormatter.ofPattern("HH:mm")
 private val WEEKDAY_TIME = DateTimeFormatter.ofPattern("EEE HH:mm", Locale.CHINA)
 private val MONTH_DAY = DateTimeFormatter.ofPattern("M月d日", Locale.CHINA)
-private val TIME_COLUMN = 44.dp
+private val COLUMN_DATE = DateTimeFormatter.ofPattern("M/d", Locale.CHINA)
+private val TIME_COLUMN = 64.dp
 private val RAIL_COLUMN = 20.dp
 
 @Composable
@@ -172,72 +174,131 @@ fun HomeScreen(
     missingSetup: List<SetupStep> = emptyList(),
     onFixSetup: (SetupStep) -> Unit = {},
 ) {
-    Box(modifier.fillMaxSize()) {
-        // Bottom room so the add button never hides the last card.
-        TabPage(title = "今天", subtitle = state.dateLine, bottomPadding = 88.dp) {
-            if (missingSetup.isNotEmpty()) SetupCard(missingSetup, onFixSetup)
-            SummaryCard(state)
-            if (state.confirms.isNotEmpty()) ConfirmCard(state, actions)
+    val compact = LocalConfiguration.current.screenHeightDp < 700
+    TaskPage(onAdd = { actions.add() }, modifier = modifier) {
+        TabPage(title = "今天", subtitle = state.dateLine, compactHeader = compact) {
+            NextEventSection(state, now, onOpenDay, onLogin)
+            DeadlineSection(state, now, actions)
             TimelineCard(state, now, actions, onOpenDay, onLogin)
-            TodoCard(state, actions)
             TomorrowCard(state, actions, onOpenDay)
+            if (state.confirms.isNotEmpty()) ConfirmCard(state, actions)
+            if (missingSetup.isNotEmpty()) SetupCard(missingSetup, onFixSetup)
         }
-        FloatingAddButton(onClick = { actions.add() }, modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp))
     }
 }
 
-/** Only the permissions still missing; the card disappears once everything needed is on. */
+/** Permissions stay available below the immediate agenda rather than occupying the first view. */
 @Composable
 private fun SetupCard(steps: List<SetupStep>, onFix: (SetupStep) -> Unit) {
     val colors = UstcTheme.colors
-    SurfaceCard(Modifier.border(1.dp, colors.warning.copy(alpha = 0.5f), RoundedCornerShape(UstcDimens.cardCorner))) {
-        Text("还差 ${steps.size} 步，蜗壳就能自己工作", style = UstcTheme.typography.headline, color = colors.label)
-        steps.forEachIndexed { index, step ->
-            if (index > 0) Hairline()
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { onFix(step) }.padding(vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
+    var expanded by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth()) {
+        Hairline()
+        SectionHeading("完善设置 · ${steps.size} 项", if (expanded) "收起" else "展开") { expanded = !expanded }
+        if (!expanded) Text("开启所需权限，让通知和提醒正常工作。", style = UstcTheme.typography.footnote, color = colors.secondaryLabel)
+        if (expanded) steps.forEach { step ->
+            Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
                     Text(step.title, style = UstcTheme.typography.subheadline, color = colors.label)
                     Text(step.detail, style = UstcTheme.typography.caption, color = colors.secondaryLabel)
                 }
-                Text("去开启 ›", style = UstcTheme.typography.footnote, fontWeight = FontWeight.SemiBold, color = colors.warning)
+                TextButton(onClick = { onFix(step) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("去开启") }
             }
         }
     }
 }
 
 @Composable
-private fun SummaryCard(state: HomeState) {
-    val colors = UstcTheme.colors
-    SurfaceCard {
-        Text(state.headline, style = UstcTheme.typography.headline, color = colors.label)
-        if (state.next != null) {
-            Text(state.next, style = UstcTheme.typography.subheadline, color = colors.secondaryLabel, modifier = Modifier.padding(top = 2.dp))
-        }
-        Box(Modifier.padding(vertical = 10.dp).fillMaxWidth().height(0.5.dp).background(colors.separator))
-        Row(Modifier.fillMaxWidth()) {
-            Stat("课程", state.courseCount, colors.label, Modifier.weight(1f))
-            Stat("截止", state.dueCount, if (state.dueCount > 0) colors.warning else colors.label, Modifier.weight(1f))
-            Stat("待确认", state.confirmCount, colors.label, Modifier.weight(1f))
+private fun SectionHeading(title: String, action: String? = null, dense: Boolean = false, onAction: () -> Unit = {}) {
+    Row(Modifier.fillMaxWidth().heightIn(min = if (dense && action == null) 32.dp else 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, style = UstcTheme.typography.headline, color = UstcTheme.colors.label, modifier = Modifier.weight(1f))
+        if (action != null) TextButton(onClick = onAction, modifier = Modifier.heightIn(min = 48.dp)) {
+            Text(action, style = UstcTheme.typography.footnote)
         }
     }
 }
 
 @Composable
-private fun Stat(label: String, value: Int, color: Color, modifier: Modifier) {
-    Column(modifier.semantics(mergeDescendants = true) {}) {
-        Text(value.toString(), style = UstcTheme.typography.title2, color = color)
-        Text(label, style = UstcTheme.typography.caption, color = UstcTheme.colors.secondaryLabel)
+private fun NextEventSection(state: HomeState, now: LocalDateTime, onOpenDay: (LocalDate) -> Unit, onLogin: () -> Unit) {
+    val colors = UstcTheme.colors
+    val entry = state.nextEvent
+    val compact = LocalConfiguration.current.screenHeightDp < 700
+    val compactType = compact && LocalDensity.current.fontScale >= 1.2f
+    Column(Modifier.fillMaxWidth()) {
+        SectionHeading(if (entry?.status == EntryStatus.ONGOING) "正在进行" else "接下来", dense = compact)
+        if (entry != null) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 100.dp).height(IntrinsicSize.Min)
+                    .clickable(role = Role.Button) { onOpenDay(state.today) }.padding(top = if (compact) 4.dp else 8.dp, bottom = if (compact) 4.dp else 16.dp),
+            ) {
+                Text(entry.start.format(TIME), style = UstcTheme.typography.largeTitle.copy(fontFeatureSettings = "tnum"),
+                    color = colors.accent, modifier = Modifier.widthIn(min = 92.dp).padding(end = 16.dp))
+                Box(Modifier.width(1.dp).fillMaxHeight().background(colors.separator))
+                Column(Modifier.weight(1f).padding(start = 20.dp)) {
+                    Text(entry.title, style = UstcTheme.typography.title2, color = colors.label, maxLines = if (compactType) 2 else 3, overflow = TextOverflow.Ellipsis)
+                    Text(listOf(entry.detail, "至 ${entry.end.format(TIME)}").filter { it.isNotBlank() }.joinToString(" · "),
+                        style = UstcTheme.typography.footnote, color = colors.secondaryLabel, maxLines = if (compactType) 1 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+                    val minutes = Duration.between(now, entry.start).toMinutes().coerceAtLeast(1)
+                    val hint = if (entry.status == EntryStatus.ONGOING) "进行中 · ${entry.end.format(TIME)} 结束"
+                        else if (minutes < 60) "${minutes} 分钟后开始" else "${minutes / 60} 小时${if (minutes % 60 > 0) " ${minutes % 60} 分钟" else ""}后开始"
+                    Text(hint, style = UstcTheme.typography.caption, color = colors.onAccentContainer,
+                        modifier = Modifier.padding(top = if (compact) 6.dp else 12.dp).background(colors.accentContainer, RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 6.dp))
+                }
+            }
+        } else {
+            val hadEvents = state.timeline.any { it.kind != EntryKind.DEADLINE }
+            Text(if (hadEvents) "今天的课程与活动已结束" else if (state.loggedIn) "今天没有定时课程或活动" else "课程安排还未同步",
+                style = UstcTheme.typography.title2, color = colors.label, modifier = Modifier.padding(top = 4.dp))
+            Text(if (hadEvents) "接着看看截止事项，或为明天留一点准备时间。" else "有明确时间的待办会显示在下方。",
+                style = UstcTheme.typography.footnote, color = colors.secondaryLabel, modifier = Modifier.padding(top = 8.dp, bottom = 8.dp))
+            if (!state.loggedIn) TextButton(onClick = onLogin, modifier = Modifier.heightIn(min = 48.dp)) { Text("登录统一身份认证") }
+        }
+    }
+}
+
+@Composable
+private fun DeadlineSection(state: HomeState, now: LocalDateTime, actions: HomeActions) {
+    val colors = UstcTheme.colors
+    val hasNear = state.deadlines.any { !it.overdue && it.due.isBefore(state.today.plusDays(7).atStartOfDay()) }
+    Column(Modifier.fillMaxWidth()) {
+        SectionHeading(if (hasNear) "临近截止" else "截止事项", "查看任务", onAction = actions::openAllTasks)
+        if (state.deadlines.isEmpty()) {
+            Text(if (state.noTasks) "记录一件要做的事，从一条通知开始。" else "暂时没有带截止时间的待办。",
+                style = UstcTheme.typography.subheadline, color = colors.secondaryLabel, modifier = Modifier.padding(vertical = 12.dp))
+            if (state.noTasks) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = { actions.paste() }, modifier = Modifier.heightIn(min = 48.dp)) { Text("粘贴通知") }
+                TextButton(onClick = { actions.demo() }, modifier = Modifier.heightIn(min = 48.dp)) { Text("体验示例") }
+            }
+        }
+        state.deadlines.forEach { item ->
+            Row(Modifier.fillMaxWidth().heightIn(min = 80.dp).clickable(role = Role.Button) { actions.openTask(item.taskId) },
+                verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.width(76.dp).padding(end = 12.dp)) {
+                    Text(item.due.format(TIME), style = UstcTheme.typography.headline.copy(fontFeatureSettings = "tnum"),
+                        color = if (item.overdue) colors.urgent else colors.label)
+                    if (item.due.toLocalDate() != state.today) Text(item.due.format(COLUMN_DATE), style = UstcTheme.typography.caption, color = colors.secondaryLabel)
+                }
+                Column(Modifier.weight(1f).padding(vertical = 14.dp)) {
+                    Text(item.title, style = UstcTheme.typography.subheadline, color = colors.label, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(if (item.overdue) "已逾期 · ${item.source}" else if (item.due.toLocalDate() == state.today) "${countdown(item.due, now)} · ${item.source}"
+                        else "${dueLabel(item, state.today)} · ${item.source}", style = UstcTheme.typography.caption,
+                        color = if (item.overdue) colors.urgent else colors.secondaryLabel, modifier = Modifier.padding(top = 4.dp))
+                }
+                CheckCircle(false, { actions.toggleTask(item.taskId, true) }, "完成任务：${item.title}", ringColor = if (item.overdue) colors.urgent else colors.accent)
+            }
+            Hairline()
+        }
+        if (state.deadlineTotal > state.deadlines.size) Text(
+            "共 ${state.deadlineTotal} 项有期限的待办" + if (state.overdueTotal > 0) "，其中 ${state.overdueTotal} 项已逾期" else "",
+            style = UstcTheme.typography.caption, color = colors.secondaryLabel, modifier = Modifier.padding(top = 10.dp))
     }
 }
 
 @Composable
 private fun ConfirmCard(state: HomeState, actions: HomeActions) {
     val colors = UstcTheme.colors
-    SurfaceCard(Modifier.border(1.dp, colors.separator, RoundedCornerShape(UstcDimens.cardCorner))) {
-        CardHeader("待确认", action = if (state.confirmCount > state.confirms.size) "共 ${state.confirmCount} 项" else null)
+    Column(Modifier.fillMaxWidth()) {
+        SectionHeading("日期待确认 · ${state.confirmCount}", if (state.confirmCount > state.confirms.size) "查看全部" else null, onAction = actions::openAllTasks)
         state.confirms.forEachIndexed { index, item ->
             if (index > 0) Hairline(Modifier.padding(vertical = 8.dp))
             Text(item.source, style = UstcTheme.typography.caption, color = colors.secondaryLabel)
@@ -263,8 +324,8 @@ private fun TimelineCard(
     onLogin: () -> Unit,
 ) {
     val colors = UstcTheme.colors
-    SurfaceCard {
-        CardHeader("时间线", action = "查看全天", onAction = { onOpenDay(state.today) })
+    Column(Modifier.fillMaxWidth()) {
+        SectionHeading("今天的安排", "查看全天") { onOpenDay(state.today) }
         state.spans.forEach { span ->
             Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("跨天", style = UstcTheme.typography.caption, color = colors.secondaryLabel, modifier = Modifier.width(TIME_COLUMN))
@@ -276,13 +337,13 @@ private fun TimelineCard(
         }
         if (state.timeline.isEmpty()) {
             Text(
-                if (state.loggedIn) "今天没有课程、活动和截止。" else "登录统一身份认证后，这里会显示今天的课程和第二课堂活动。",
+                if (state.spans.isNotEmpty()) "今天没有其他定时安排。" else if (state.loggedIn) "今天没有课程、活动和截止。" else "登录统一身份认证后，这里会显示今天的课程和第二课堂活动。",
                 style = UstcTheme.typography.subheadline, color = colors.secondaryLabel,
             )
             if (!state.loggedIn) {
                 Text(
-                    "登录统一身份认证 ›", style = UstcTheme.typography.subheadline, color = colors.accent,
-                    modifier = Modifier.clickable(role = Role.Button, onClick = onLogin).padding(vertical = 8.dp),
+                    "登录统一身份认证", style = UstcTheme.typography.subheadline, color = colors.accent,
+                    modifier = Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onLogin).padding(vertical = 14.dp),
                 )
             }
         } else {
@@ -319,8 +380,7 @@ private fun TimelineRow(entry: TimelineEntry, now: LocalDateTime, first: Boolean
             .heightIn(min = 48.dp)
             .height(IntrinsicSize.Min)
             .clip(RoundedCornerShape(8.dp))
-            .clickable(role = Role.Button, onClick = onClick)
-            .alpha(if (faded) 0.45f else 1f),
+            .clickable(role = Role.Button, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -332,7 +392,7 @@ private fun TimelineRow(entry: TimelineEntry, now: LocalDateTime, first: Boolean
             Text(
                 entry.title, style = UstcTheme.typography.subheadline,
                 fontWeight = if (entry.status == EntryStatus.ONGOING) FontWeight.SemiBold else FontWeight.Normal,
-                color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                color = if (faded) colors.secondaryLabel else colors.label, maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
             if (subtitle.isNotBlank()) {
                 Text(subtitle, style = UstcTheme.typography.caption, color = colors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -362,7 +422,7 @@ private fun Trailing(entry: TimelineEntry, now: LocalDateTime) {
 private fun Rail(first: Boolean, last: Boolean, content: @Composable () -> Unit) {
     val colors = UstcTheme.colors
     Box(Modifier.width(RAIL_COLUMN).fillMaxHeight(), contentAlignment = Alignment.Center) {
-        Column(Modifier.fillMaxHeight().width(2.dp)) {
+        Column(Modifier.fillMaxHeight().width(1.dp)) {
             Box(Modifier.weight(1f).fillMaxWidth().background(if (first) Color.Transparent else colors.separator))
             Box(Modifier.weight(1f).fillMaxWidth().background(if (last) Color.Transparent else colors.separator))
         }
@@ -374,7 +434,7 @@ private fun Rail(first: Boolean, last: Boolean, content: @Composable () -> Unit)
 @Composable
 private fun Node(entry: TimelineEntry) {
     val colors = UstcTheme.colors
-    Box(Modifier.clip(CircleShape).background(colors.surface).padding(3.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.clip(CircleShape).background(colors.background).padding(3.dp), contentAlignment = Alignment.Center) {
         when (entry.kind) {
             EntryKind.COURSE -> Box(Modifier.size(12.dp).clip(CircleShape).background(colors.accent))
             EntryKind.EXAM -> Box(Modifier.size(12.dp).clip(CircleShape).background(colors.urgent))
@@ -395,55 +455,11 @@ private fun NowLine(now: LocalDateTime, first: Boolean, last: Boolean) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            now.format(TIME), style = UstcTheme.typography.caption, fontWeight = FontWeight.SemiBold, color = colors.urgent,
+            now.format(TIME), style = UstcTheme.typography.caption, fontWeight = FontWeight.SemiBold, color = colors.accent,
             textAlign = TextAlign.End, modifier = Modifier.width(TIME_COLUMN).padding(end = 6.dp),
         )
-        Rail(first, last) { Box(Modifier.size(8.dp).clip(CircleShape).background(colors.urgent)) }
-        Box(Modifier.weight(1f).height(1.5.dp).background(colors.urgent))
-    }
-}
-
-@Composable
-private fun TodoCard(state: HomeState, actions: HomeActions) {
-    val colors = UstcTheme.colors
-    SurfaceCard {
-        CardHeader(
-            "待办",
-            action = if (state.todoTotal > state.todos.size) "全部 ${state.todoTotal} 项" else null,
-            onAction = { actions.openAllTasks() },
-        )
-        if (state.todos.isEmpty()) {
-            Text(
-                if (state.noTasks) "还没有待办。粘贴一条群通知，或者先看看示例。" else "今天以外没有待完成的任务。",
-                style = UstcTheme.typography.subheadline, color = colors.secondaryLabel,
-            )
-            if (state.noTasks) {
-                PillButton("体验示例", onClick = { actions.demo() }, modifier = Modifier.padding(top = 10.dp), primary = false)
-            }
-        } else {
-            state.todos.forEach { item ->
-                Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { actions.openTask(item.taskId) },
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    CheckCircle(
-                        checked = false,
-                        onToggle = { actions.toggleTask(item.taskId, true) },
-                        contentDescription = "完成任务：" + item.title,
-                        ringColor = if (item.overdue) colors.urgent else urgencyColor(colors, item.urgency, colors.tertiaryLabel),
-                    )
-                    Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
-                        Text(item.title, style = UstcTheme.typography.subheadline, color = colors.label, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(item.source, style = UstcTheme.typography.caption, color = colors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    Text(
-                        dueLabel(item, state.today), style = UstcTheme.typography.caption,
-                        color = if (item.overdue) colors.urgent else colors.secondaryLabel,
-                        modifier = Modifier.padding(start = 8.dp, end = 4.dp),
-                    )
-                }
-            }
-        }
+        Rail(first, last) { Box(Modifier.size(8.dp).clip(CircleShape).background(colors.accent)) }
+        Box(Modifier.weight(1f).height(1.5.dp).background(colors.accent))
     }
 }
 
@@ -451,13 +467,13 @@ private fun TodoCard(state: HomeState, actions: HomeActions) {
 private fun TomorrowCard(state: HomeState, actions: HomeActions, onOpenDay: (LocalDate) -> Unit) {
     val colors = UstcTheme.colors
     val tomorrow = state.today.plusDays(1)
-    SurfaceCard {
+    Column(Modifier.fillMaxWidth()) {
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { onOpenDay(tomorrow) }.padding(vertical = 4.dp),
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button) { onOpenDay(tomorrow) }.padding(vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(state.tomorrowLine, style = UstcTheme.typography.subheadline, color = colors.label, modifier = Modifier.weight(1f))
-            Text("›", style = UstcTheme.typography.headline, color = colors.tertiaryLabel)
+            Text("查看明天", style = UstcTheme.typography.footnote, color = colors.accent, modifier = Modifier.padding(start = 12.dp))
         }
         if (state.tomorrowExpanded && state.tomorrow.isNotEmpty()) {
             Column(Modifier.padding(top = 4.dp)) {
@@ -473,16 +489,9 @@ private fun TomorrowCard(state: HomeState, actions: HomeActions, onOpenDay: (Loc
                 }
             }
         }
-        Hairline(Modifier.padding(vertical = 8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-            Text(
-                "早间计划 ›", style = UstcTheme.typography.footnote, color = colors.accent,
-                modifier = Modifier.clickable(role = Role.Button) { actions.showPlan(false) }.padding(vertical = 4.dp),
-            )
-            Text(
-                "晚间复盘 ›", style = UstcTheme.typography.footnote, color = colors.accent,
-                modifier = Modifier.clickable(role = Role.Button) { actions.showPlan(true) }.padding(vertical = 4.dp),
-            )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = { actions.showPlan(false) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("早间计划") }
+            TextButton(onClick = { actions.showPlan(true) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("晚间复盘") }
         }
     }
 }
