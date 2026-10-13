@@ -49,6 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import cn.edu.ustc.scheduler.TaskStore
 import cn.edu.ustc.scheduler.campus.CAMPUS_ZONE
+import cn.edu.ustc.scheduler.Task
 import cn.edu.ustc.scheduler.campus.CampusEvent
 import cn.edu.ustc.scheduler.campus.DayLayout
 import cn.edu.ustc.scheduler.campus.DayLoad
@@ -66,7 +67,7 @@ import java.util.Locale
 
 /** One day as a 24-hour timeline: classes, second-classroom activities and task deadlines. */
 class DayScheduleActivity : ComponentActivity() {
-    private var tasks: List<CampusEvent> = emptyList()
+    private var tasks: List<Task> = emptyList()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -79,10 +80,12 @@ class DayScheduleActivity : ComponentActivity() {
             UstcTheme {
                 val state by CampusRepository.state.collectAsState()
                 var date by remember { mutableStateOf(start) }
+                val campus = state.snapshot?.events.orEmpty()
+                val taskEvents = remember(campus) { CampusRepository.taskEvents(tasks, campus) }
                 DayScheduleScreen(
                     date = date,
                     semester = state.snapshot?.semester,
-                    events = eventsFor(date, state.snapshot?.events.orEmpty(), tasks),
+                    events = eventsFor(date, campus, taskEvents),
                     now = LocalDateTime.now(CAMPUS_ZONE),
                     onBack = ::finish,
                     onShift = { days -> date = date.plusDays(days.toLong()) },
@@ -92,10 +95,10 @@ class DayScheduleActivity : ComponentActivity() {
         }
     }
 
-    private fun loadTasks(): List<CampusEvent> {
+    private fun loadTasks(): List<Task> {
         val store = TaskStore(this)
         return try {
-            CampusRepository.taskEvents(store.all())
+            store.all()
         } finally {
             store.close()
         }

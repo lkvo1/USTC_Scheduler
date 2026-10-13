@@ -5,6 +5,7 @@ import cn.edu.ustc.scheduler.campus.CAMPUS_ZONE
 import cn.edu.ustc.scheduler.campus.CampusEvent
 import cn.edu.ustc.scheduler.campus.EventKind
 import cn.edu.ustc.scheduler.campus.SemesterInfo
+import cn.edu.ustc.scheduler.feature.campus.ExamTasks
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -144,5 +145,27 @@ class HomeModelTest {
         assertEquals(listOf("志愿活动报名"), state.spans.map { it.title })
         assertTrue(state.timeline.isEmpty())
         assertEquals("今天没有课程和截止", state.headline)
+    }
+
+    @Test fun examIsListedOnceAndAPastOneIsNotOverdue() {
+        val exam = CampusEvent("exam:MATH1001.02:数学分析:期中考试", EventKind.EXAM, "数学分析（期中考试）", at(14, 30), at(16, 30), "5104")
+        val tomorrowExam = CampusEvent("exam:CS1001.01:算法基础:期末考试", EventKind.EXAM, "算法基础（期末考试）",
+            day.plusDays(1).atTime(8, 30), day.plusDays(1).atTime(10, 30), "3C201")
+        val now = millis(at(9, 0))
+        val tasks = listOf(
+            ExamTasks.task(exam, now),
+            ExamTasks.task(tomorrowExam, now),
+            // Last week's exam whose task the next sync has not completed yet.
+            ExamTasks.task(exam.copy(id = "exam:old", start = day.minusDays(7).atTime(8, 30), end = day.minusDays(7).atTime(10, 30)), now)
+                .apply { completed = false },
+        )
+        val state = build(tasks, listOf(exam, tomorrowExam), at(19, 0))
+        assertEquals(listOf(EntryKind.EXAM), state.timeline.map { it.kind })
+        assertEquals("1 场考试", state.headline)
+        assertEquals(listOf(EntryKind.EXAM), state.tomorrow.map { it.kind })
+        assertEquals(listOf("考试：算法基础（期末考试）"), state.todos.map { it.title })
+        // Without the campus snapshot (signed out) the exam still shows, as its task.
+        val signedOut = build(tasks, emptyList(), at(10, 0))
+        assertEquals(listOf("考试：数学分析（期中考试）"), signedOut.timeline.map { it.title })
     }
 }

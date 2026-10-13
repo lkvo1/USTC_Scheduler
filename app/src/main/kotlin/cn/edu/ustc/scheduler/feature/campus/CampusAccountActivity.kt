@@ -92,7 +92,7 @@ fun CampusAccountScreen(
                 val snapshot = state.snapshot
                 GroupedSection(
                     header = "数据同步",
-                    footer = "打开日程页时，如果距上次同步超过 12 小时会自动同步一次。BB 作业会变成待办任务（带提醒），在 BB 上已提交的自动标为完成。BB 作业以 BB 为准：删掉后只要 BB 上还有，下次同步会加回来，不想再提醒就标为完成；BB 上已经没有的作业（比如往年课程的）在完整同步后自动移除。",
+                    footer = "打开日程页时，如果距上次同步超过 12 小时会自动同步一次。教务系统里已经排好时间的考试会出现在日历上，也会变成待办任务，开考前提醒；考试时间或考场变了，下次同步会更新。BB 作业会变成待办任务（带提醒），在 BB 上已提交的自动标为完成。BB 作业以 BB 为准：删掉后只要 BB 上还有，下次同步会加回来，不想再提醒就标为完成；BB 上已经没有的作业（比如往年课程的）在完整同步后自动移除。",
                     rows = buildList {
                         add {
                             ValueRow(
@@ -153,6 +153,7 @@ private fun accountStatus(state: CampusState): String = when {
 
 private fun sourceName(id: String): String = when (id) {
     CampusSnapshot.SOURCE_TIMETABLE -> "教务课表"
+    CampusSnapshot.SOURCE_EXAM -> "考试安排"
     CampusSnapshot.SOURCE_TEACH_WEEK -> "教学周"
     CampusSnapshot.SOURCE_SECOND_CLASS -> "第二课堂"
     CampusSnapshot.SOURCE_BB -> "BB 作业"

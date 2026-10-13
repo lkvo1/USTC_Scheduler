@@ -16,10 +16,21 @@ class EamsClient(
     private val cas: CasClient,
     private val base: String = DEFAULT_BASE,
 ) {
+    private var loggedIn = false
+
     fun login() {
         val ticket = cas.ticket("$base/ucas-sso/login")
         val result = http.get("$base/ucas-sso/login?ticket=" + CampusHttp.encode(ticket))
         if (!URL(result.url).path.endsWith("home")) throw CampusException("教务系统登录失败（HTTP ${result.code}）")
+        loggedIn = true
+    }
+
+    /** The student's exam arrangements; reuses the timetable's session when there is one. */
+    fun exams(): List<Exam> {
+        if (!loggedIn) login()
+        val page = http.get("$base/for-std/exam-arrange")
+        if (page.code != 200) throw CampusException("打开考试安排页失败（HTTP ${page.code}）")
+        return ExamParser.parse(page.body) ?: throw CampusException("考试安排页里没有考试表")
     }
 
     fun currentWeek(): Int? {

@@ -51,7 +51,7 @@ pyustc 是 Python 写的，不能直接放进 APK。可选方案：
 
 | 数据 | 可能的来源 | 状态 |
 | --- | --- | --- |
-| 考试安排 | 教务系统学生端的考试页面 | pyustc 没有实现，需要抓包确认接口 |
+| 考试安排 | 教务系统学生端的考试页面 | pyustc 没有实现。2026-10-13 补充：Life@USTC 和 DailyNic 都读 `/for-std/exam-arrange` 页面里的 `#exams` 表，已按此接入，见 [校园账号与数据源](../modules/ustc-sources.md) |
 | BB 作业、公告 | BB 平台（Blackboard Learn） | pyustc 没有实现。Blackboard 官方 REST API 需要学校注册应用密钥，学生端大概率只能在 CAS 登录后解析网页，需要实测 |
 | 研究生课表、科研课题 | 研究生系统、导师或课题组的群消息 | 没有统一接口，先靠群消息和手动录入 |
 | 邮件通知 | 科大邮箱（是否开放 IMAP 需确认） | 可作为后续扩展 |

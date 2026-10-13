@@ -10,6 +10,7 @@ import cn.edu.ustc.scheduler.campus.Intensity
 import cn.edu.ustc.scheduler.campus.SemesterInfo
 import cn.edu.ustc.scheduler.campus.Urgency
 import cn.edu.ustc.scheduler.campus.isSpan
+import cn.edu.ustc.scheduler.feature.campus.ExamTasks
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -111,13 +112,16 @@ object HomeModel {
         val todayCampus = campus.filter { DayLayout.occursOn(it, today) }
         val spans = todayCampus.filter { it.isSpan() }.map { campusEntry(it, now) }
         val timed = todayCampus.filterNot { it.isSpan() }.map { campusEntry(it, now) }
-        val todayDeadlines = tasks.filter { it.dueAt > 0 && dueOf(it).toLocalDate() == today }.map { deadlineEntry(it, dueOf(it), now) }
+        // An exam already on the timeline as an exam is not repeated as its task's deadline.
+        fun deadlineShown(task: Task): Boolean = !ExamTasks.covered(task, dueOf(task), campus)
+        val todayDeadlines = tasks.filter { it.dueAt > 0 && dueOf(it).toLocalDate() == today && deadlineShown(it) }.map { deadlineEntry(it, dueOf(it), now) }
         val timeline = (timed + todayDeadlines).sortedWith(compareBy<TimelineEntry>({ it.start }, { it.kind != EntryKind.DEADLINE }, { it.title }))
         val nowIndex = timeline.indexOfFirst { it.start.isAfter(now) }.let { if (it < 0) timeline.size else it }
 
-        val pending = DailyPlanner.sorted(tasks, nowMillis)
-        val undated = pending.filter { it.dueAt <= 0 }.sortedByDescending { it.createdAt }
         val startOfToday = today.atStartOfDay(zone).toInstant().toEpochMilli()
+        // A past exam is not overdue work; the next sync marks its task done.
+        val pending = DailyPlanner.sorted(tasks, nowMillis).filterNot { it.source == ExamTasks.SOURCE && it.dueAt in 1L until startOfToday }
+        val undated = pending.filter { it.dueAt <= 0 }.sortedByDescending { it.createdAt }
         val overdueEarlier = pending.count { it.dueAt in 1L until startOfToday }
         val laterTodos = pending.filter { it.dueAt > 0 && dueOf(it).toLocalDate() != today }
 
@@ -127,7 +131,7 @@ object HomeModel {
         val dueCount = todayDeadlines.count { it.status != EntryStatus.DONE }
 
         val tomorrowCampus = campus.filter { DayLayout.occursOn(it, tomorrowDate) && !it.isSpan() }.map { campusEntry(it, now) }
-        val tomorrowDeadlines = pending.filter { it.dueAt > 0 && dueOf(it).toLocalDate() == tomorrowDate }.map { deadlineEntry(it, dueOf(it), now) }
+        val tomorrowDeadlines = pending.filter { it.dueAt > 0 && dueOf(it).toLocalDate() == tomorrowDate && deadlineShown(it) }.map { deadlineEntry(it, dueOf(it), now) }
         val tomorrow = (tomorrowCampus + tomorrowDeadlines).sortedBy { it.start }
 
         val week = semester?.weekOf(today)

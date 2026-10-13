@@ -21,6 +21,8 @@ class FakeCampusServer(
     var bbFails: Boolean = false,
     var bbRestFails: Boolean = false,
     var bbColumnsFail: Boolean = false,
+    var examFails: Boolean = false,
+    var timetableFails: Boolean = false,
 ) : AutoCloseable {
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
     val base: String get() = "http://127.0.0.1:${server.address.port}"
@@ -79,7 +81,13 @@ class FakeCampusServer(
             }
             path == "/home" -> send(x, 200, "<html>home</html>")
             path == "/home/get-current-teach-week" -> requireSession(x, cookies) { send(x, 200, """{"weekIndex":$currentWeek}""") }
-            path == "/for-std/course-table" -> requireSession(x, cookies) { redirect(x, "/for-std/course-table/info/424242") }
+            path == "/for-std/course-table" -> requireSession(x, cookies) {
+                if (timetableFails) send(x, 503, "busy") else redirect(x, "/for-std/course-table/info/424242")
+            }
+            path == "/for-std/exam-arrange" -> requireSession(x, cookies) {
+                if (examFails) send(x, 503, "busy") else redirect(x, "/for-std/exam-arrange/info/424242")
+            }
+            path == "/for-std/exam-arrange/info/424242" -> requireSession(x, cookies) { send(x, 200, EXAM_PAGE) }
             path == "/for-std/course-table/info/424242" -> requireSession(x, cookies) {
                 send(
                     x, 200,
@@ -288,5 +296,18 @@ class FakeCampusServer(
 
     private fun parse(raw: String?): Map<String, String> = raw.orEmpty().split('&').filter { it.isNotEmpty() }.associate {
         URLDecoder.decode(it.substringBefore('='), "UTF-8") to URLDecoder.decode(it.substringAfter('=', ""), "UTF-8")
+    }
+
+    companion object {
+        /** Shaped like the #exams table Life@USTC and DailyNic read; the rows are made up. */
+        const val EXAM_PAGE = """<html><body><div id="table-content">
+            <table id="exams" class="table">
+              <thead><tr><th>课堂号</th><th>考试类型</th><th>课程名</th><th>考试时间</th><th>考场</th><th>教学楼</th><th>校区</th><th>说明</th></tr></thead>
+              <tbody>
+                <tr><td>CS1001.01</td><td>期末考试</td><td>算法基础</td><td>2026-11-12 08:30~10:30</td><td>3C201</td><td>第三教学楼</td><td>东区</td><td></td></tr>
+                <tr><td>MATH1001.02</td><td>期中考试</td><td>数学分析</td><td><span>2026-10-20</span> <span>14:30~16:30</span></td><td>5104</td><td>第五教学楼</td><td>东区</td><td>请携带学生证&amp;计算器</td></tr>
+                <tr><td>PHYS1001.01</td><td>期末考试</td><td>大学物理</td><td>时间未安排</td><td></td><td></td><td></td><td></td></tr>
+              </tbody>
+            </table></div></body></html>"""
     }
 }

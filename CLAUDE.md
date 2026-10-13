@@ -53,7 +53,7 @@ python3 -m unittest discover -s tests/device -p 'test_*.py' -v   # 真机脚本�
 | --- | --- | --- |
 | `:app` | Android 应用，Java + Kotlin | Activity、Service、Receiver、Compose 页面 |
 | `:core:rules` | 纯 Java `java-library` | `Task`、`RuleParser`（中文截止日期规则）、`DailyPlanner`、`ChatAnalyzer`、`LiveCloudThrottle` |
-| `:core:campus` | 纯 Kotlin/JVM | `CasClient`、`EamsClient`、`YoungClient`（第二课堂）、`BbClient`、`CampusSync`、自写 `CookieJar` |
+| `:core:campus` | 纯 Kotlin/JVM | `CasClient`、`EamsClient`（课表、考试安排 `ExamParser`）、`YoungClient`（第二课堂）、`BbClient`、`CampusSync`、自写 `CookieJar` |
 | `:core:triage` | 纯 Kotlin/JVM，`api` 依赖 `:core:rules` | `TriageEngine` 与 `KeywordJudge` / `LlmJudge`（OpenAI 兼容、Anthropic、Gemini）/ `JevJudge` |
 | `:core:designsystem` | Android 库，Compose | iOS 风格主题和组件（`LargeTitleScaffold`、`GroupedSection`、`ToggleRow`…） |
 | `:core:update` | 纯 Kotlin/JVM | 应用内更新：签名清单 `update.json`（ECDSA P-256）、强制规则 `UpdatePolicy`、`UpdateClient` 拉取和下载校验 |
@@ -76,14 +76,14 @@ python3 -m unittest discover -s tests/device -p 'test_*.py' -v   # 真机脚本�
 
 通知导入：`MessageListener`（NotificationListenerService）→ 按 `ListenApps` 过滤包名 → `GroupAllowlistStore` 记录会话并检查白名单 → `TriageService.judge`（关键词 / AI / Jev，云模式失败可退回关键词）→ `TaskStore.importParsedNotification` → `CalendarBridge` 写“蜗壳日程”本地日历 + `ReminderScheduler` 排提前 15 分钟的提醒。
 
-校园数据：`CampusRepository`（单线程 `object`，暴露 `StateFlow<CampusState>`）→ `CampusSync` 依次跑 CAS、教务、第二课堂、BB，单个源失败保留上次结果 → 快照以 JSON 文件缓存（`SnapshotCodec`）。BB 作业只取当前学期的课（REST 接口：学期、选课、成绩列；没设截止时间的从作业说明里识别，REST 不可用时退回日程表），经 `TaskStore.upsertExternal` 变成普通任务，键为 `bb:<成绩列 id>`（等于日程表的 itemSourceId）；完整同步后用快照里的 `bbKnown` 移除 BB 上已经没有的作业。教务同步得到的第 1 教学周周一会传给 `RuleParser.Options`，用于换算“第 8 周周三”。
+校园数据：`CampusRepository`（单线程 `object`，暴露 `StateFlow<CampusState>`）→ `CampusSync` 依次跑 CAS、教务课表、考试安排、第二课堂、BB，单个源失败保留上次结果 → 快照以 JSON 文件缓存（`SnapshotCodec`）。BB 作业只取当前学期的课（REST 接口：学期、选课、成绩列；没设截止时间的从作业说明里识别，REST 不可用时退回日程表），经 `TaskStore.upsertExternal` 变成普通任务，键为 `bb:<成绩列 id>`（等于日程表的 itemSourceId）；完整同步后用快照里的 `bbKnown` 移除 BB 上已经没有的作业。教务同步得到的第 1 教学周周一会传给 `RuleParser.Options`，用于换算“第 8 周周三”。
 
 ### TaskStore 的约束
 
 SQLite（schema 3）是唯一的真相来源，日历和提醒失败不影响本地保存。改它时注意：
 
 - 锁顺序固定为“实例 `synchronized` → 全局 `WRITE_LOCK`”。`ReminderScheduler.scheduleCurrent` / `cancelCurrent` 只能在持有 `WRITE_LOCK` 时调用（有 `Thread.holdsLock` 检查）。恢复提醒只传任务 ID，在锁内重读当前任务（`rescheduleReminder`、`withCurrentTask`）。
-- 导入入口语义不同：`importText`（用户主动，不查忽略表）、`importNotification` / `importParsedNotification`（自动导入，遵守 `ignored_imports`）、`upsertExternal`（外部数据源，按键更新；BB 传 `honorDeletions=false`，以 BB 为准，用户删掉的作业只要 BB 上还有就会加回来，助教管理仍遵守删除）。自动导入按来源、标题、原文、截止时间算 SHA-256 指纹，`import_key` 唯一约束防并发重复。
+- 导入入口语义不同：`importText`（用户主动，不查忽略表）、`importNotification` / `importParsedNotification`（自动导入，遵守 `ignored_imports`）、`upsertExternal`（外部数据源，按键更新；BB 传 `honorDeletions=false`，以 BB 为准，用户删掉的作业只要 BB 上还有就会加回来，助教管理和考试安排仍遵守删除；考试的键是 `exam:<课堂号>:<课程名>:<考试类型>`，规则在 `ExamTasks`）。自动导入按来源、标题、原文、截止时间算 SHA-256 指纹，`import_key` 唯一约束防并发重复。
 - `delete(id)` 会把自动导入任务的指纹记进 `ignored_imports`，同一通知不会再导入；`delete(id, false)` 只给测试清理和 `removeExternal` 用；`removeExternal` 在 BB 完整同步后移除 BB 上已经没有的作业（规则在 `BbCleanup`），不记入忽略表，作业重新出现时会再导入。
 - 每次变更发包内广播 `TaskStore.ACTION_CHANGED`。`dueAt=0` 表示截止时间待确认，不写日历、不排提醒。
 

@@ -32,9 +32,10 @@ class CampusSync(
         val events = ArrayList<CampusEvent>()
         var semester = previous?.semester
 
+        val eams = EamsClient(http, cas, endpoints.eams)
         try {
             val knownStart = previous?.semester?.let { s -> s.firstMonday?.let { mapOf(s.id to it) } } ?: emptyMap()
-            val timetable = EamsClient(http, cas, endpoints.eams).timetable(today, knownStart)
+            val timetable = eams.timetable(today, knownStart)
             semester = timetable.semester
             val firstMonday = timetable.semester.firstMonday
             val courses = if (firstMonday != null) EamsParser.expand(timetable.activities, firstMonday) else emptyList()
@@ -51,8 +52,27 @@ class CampusSync(
         } catch (e: NeedLoginException) {
             throw e
         } catch (e: Exception) {
-            events += previous?.events.orEmpty().filter { it.kind == EventKind.COURSE || it.kind == EventKind.EXAM }
+            // Exams from the exam page are kept (or not) by their own source below.
+            events += previous?.events.orEmpty().filter {
+                (it.kind == EventKind.COURSE || it.kind == EventKind.EXAM) && !it.id.startsWith(Exam.KEY_PREFIX)
+            }
             sources += SourceStatus(CampusSnapshot.SOURCE_TIMETABLE, false, describe(e))
+        }
+
+        try {
+            val exams = eams.exams()
+            val dated = exams.mapNotNull { it.event() }
+            events += dated
+            val undated = exams.size - dated.size
+            sources += SourceStatus(
+                CampusSnapshot.SOURCE_EXAM, true,
+                "${dated.size} 场考试" + (if (undated > 0) "，$undated 场时间未定" else ""), dated.size,
+            )
+        } catch (e: NeedLoginException) {
+            throw e
+        } catch (e: Exception) {
+            events += previous?.events.orEmpty().filter { it.kind == EventKind.EXAM && it.id.startsWith(Exam.KEY_PREFIX) }
+            sources += SourceStatus(CampusSnapshot.SOURCE_EXAM, false, describe(e))
         }
 
         try {

@@ -83,13 +83,13 @@ object CampusCalendarEmbed {
     fun create(activity: ComponentActivity, tasks: List<Task>): View = ComposeView(activity).apply {
         CampusRepository.load(activity)
         CampusRepository.refresh(activity, force = false)
-        val taskEvents = CampusRepository.taskEvents(tasks)
         setContent {
             UstcTheme {
                 val state by CampusRepository.state.collectAsState()
+                val campus = state.snapshot?.events.orEmpty()
                 CampusCalendarCard(
                     state = state,
-                    taskEvents = taskEvents,
+                    taskEvents = remember(campus) { CampusRepository.taskEvents(tasks, campus) },
                     onOpenDay = { date -> activity.startActivity(DayScheduleActivity.intent(activity, date)) },
                     onLogin = { activity.startActivity(Intent(activity, CasLoginActivity::class.java)) },
                     onRefresh = { CampusRepository.refresh(activity, force = true) },

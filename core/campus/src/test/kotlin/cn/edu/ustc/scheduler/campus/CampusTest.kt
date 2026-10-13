@@ -301,10 +301,11 @@ class CampusSyncTest {
         assertEquals(6, snapshot.semester!!.weekOf(today))
         val courses = snapshot.events.filter { it.kind == EventKind.COURSE }
         assertEquals(16 + 8, courses.size)
-        assertEquals(1, snapshot.events.count { it.kind == EventKind.EXAM })
+        // One exam from the timetable, two dated ones from the exam page.
+        assertEquals(3, snapshot.events.count { it.kind == EventKind.EXAM })
         assertEquals(2, snapshot.events.count { it.kind == EventKind.SECOND_CLASS })
         assertTrue(snapshot.sources.all { it.ok })
-        // Only one print-data request when week lists are present.
+        // Only one print-data request when week lists are present, and one EAMS login for both pages.
         assertEquals(1, server.requests.count { it.contains("print-data") })
     } }
 

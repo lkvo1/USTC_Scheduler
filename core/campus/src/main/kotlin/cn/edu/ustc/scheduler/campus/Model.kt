@@ -81,6 +81,7 @@ data class CampusSnapshot(
 
     companion object {
         const val SOURCE_TIMETABLE = "eams_timetable"
+        const val SOURCE_EXAM = "eams_exam"
         const val SOURCE_TEACH_WEEK = "eams_week"
         const val SOURCE_SECOND_CLASS = "young"
         const val SOURCE_BB = "bb"

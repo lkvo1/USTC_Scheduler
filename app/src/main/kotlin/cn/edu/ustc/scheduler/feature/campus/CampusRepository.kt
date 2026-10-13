@@ -16,6 +16,7 @@ import cn.edu.ustc.scheduler.campus.CampusSnapshots
 import cn.edu.ustc.scheduler.campus.CampusSync
 import cn.edu.ustc.scheduler.campus.CasClient
 import cn.edu.ustc.scheduler.campus.EventKind
+import cn.edu.ustc.scheduler.campus.Exam
 import cn.edu.ustc.scheduler.campus.NeedLoginException
 import cn.edu.ustc.scheduler.campus.SnapshotCodec
 import cn.edu.ustc.scheduler.campus.SourceStatus
@@ -148,6 +149,7 @@ object CampusRepository {
                 // Logout or a new login invalidates in-flight results before they can enter storage.
                 if (generation != accountGeneration) return
                 if (bbEnabled(app)) applyBb(app, snapshot)
+                applyExams(app, snapshot)
                 val merged = CampusSnapshots.mergeCampus(mutableState.value.snapshot, snapshot)
                 writeCache(app, merged)
                 // A parallel source may have discovered expired credentials; only login clears that flag.
@@ -355,9 +357,31 @@ object CampusRepository {
         }
     }
 
-    /** Dated tasks become deadline blocks ending at their due time; undated tasks are left out. */
-    fun taskEvents(tasks: List<Task>): List<CampusEvent> = tasks.filter { it.dueAt > 0 }.map { task ->
+    /**
+     * Exams from a successful read of the exam page become tasks (see [ExamTasks]). Ones already
+     * over are not added; one imported earlier is completed. A deleted exam task stays deleted.
+     * Open exam tasks the page no longer lists (cancelled, or replaced under a new key) are removed.
+     */
+    private fun applyExams(app: Context, snapshot: CampusSnapshot) {
+        if (snapshot.sources.none { it.id == CampusSnapshot.SOURCE_EXAM && it.ok }) return
+        val exams = snapshot.events.filter(ExamTasks::isExamEvent)
+        val now = System.currentTimeMillis()
+        val nowLocal = LocalDateTime.ofInstant(Instant.ofEpochMilli(now), CAMPUS_ZONE)
+        TaskStore(app).use { store ->
+            val relevant = exams.filter { it.end.isAfter(nowLocal) || store.getExternal(it.id) != null }
+            if (relevant.isNotEmpty()) store.upsertExternal(relevant.map { ExamTasks.task(it, now) }, relevant.map { it.id })
+            val current = exams.map { it.id }.toSet()
+            store.removeExternal(Exam.KEY_PREFIX) { key, completed, _ -> ExamTasks.removable(key, completed, current) }
+        }
+    }
+
+    /**
+     * Dated tasks become deadline blocks ending at their due time; undated tasks are left out, and
+     * so are exam tasks whose exam is already among [campus].
+     */
+    fun taskEvents(tasks: List<Task>, campus: List<CampusEvent> = emptyList()): List<CampusEvent> = tasks.filter { it.dueAt > 0 }.mapNotNull { task ->
         val due = LocalDateTime.ofInstant(Instant.ofEpochMilli(task.dueAt), CAMPUS_ZONE)
+        if (ExamTasks.covered(task, due, campus)) return@mapNotNull null
         CampusEvent(
             id = "task:" + task.id,
             kind = EventKind.DEADLINE,

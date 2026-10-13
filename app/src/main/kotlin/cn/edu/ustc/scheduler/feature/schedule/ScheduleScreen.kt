@@ -141,7 +141,7 @@ fun ScheduleScreen(
             } else {
                 CampusCalendarCard(
                     state = campus,
-                    taskEvents = remember(tasks) { CampusRepository.taskEvents(tasks) },
+                    taskEvents = remember(tasks, campus.snapshot) { CampusRepository.taskEvents(tasks, campus.snapshot?.events.orEmpty()) },
                     onOpenDay = onOpenDay,
                     onLogin = onLogin,
                     onRefresh = onRefresh,

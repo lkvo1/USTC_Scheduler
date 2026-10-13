@@ -21,7 +21,9 @@ docs/
 ├── third party techniques/      第三方技术调研
 │   ├── jev-decision-model.md    Jev 判断模型和 Jev Chat Jarvis，接入设计
 │   ├── pyustc-ustc-services.md  pyustc 与统一身份认证、教务系统接口
-│   └── bb-assignments.md        BB 平台作业截止时间的获取方法
+│   ├── bb-assignments.md        BB 平台作业截止时间的获取方法
+│   ├── muted-group-messages.md  免打扰的 QQ/微信群怎么拿到消息：端上方案、官方机器人、第三方框架
+│   └── mail-schedule.md         从科大邮箱收取日程，和 mail-calendar-bridge 的对照与融合方案
 ├── testing/
 │   ├── acceptance.md            每项需求验证到了哪一步
 │   └── device-checks.md         单元测试、真机检查脚本的用法和故障恢复
@@ -32,7 +34,7 @@ docs/
 
 - 想了解项目：仓库根目录的 [README](../README.md)，然后看 [plan.md](../plan.md)。
 - 要改代码：[当前架构](architecture/current-architecture.md) 和 [Kotlin 迁移方案](architecture/kotlin-migration.md)。
-- 要做新功能：先看对应的 [模块文档](modules/README.md)，再看 [目标架构](architecture/target-architecture.md) 和两篇调研。
+- 要做新功能：先看对应的 [模块文档](modules/README.md)，再看 [目标架构](architecture/target-architecture.md) 和 `third party techniques/` 里的调研。
 - 要测试或验收：[测试手册](testing/device-checks.md) 和 [验收状态](testing/acceptance.md)。
 - 想知道某个版本发生了什么：[开发日志](log/README.md)。
 

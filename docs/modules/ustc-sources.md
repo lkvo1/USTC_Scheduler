@@ -6,15 +6,18 @@
 
 技术细节见 [pyustc 调研](../third%20party%20techniques/pyustc-ustc-services.md)。
 
-## 现在（0.5.0）
+## 现在（0.7.3）
 
-代码在 `:core:campus`（纯 Kotlin，`CampusHttp`、`CookieJar`、`CasClient`、`EamsClient`、`YoungClient`、`BbClient`、`CampusSync`），应用侧是 `feature/campus/`。
+代码在 `:core:campus`（纯 Kotlin，`CampusHttp`、`CookieJar`、`CasClient`、`EamsClient`、`ExamParser`、`YoungClient`、`BbClient`、`CampusSync`），应用侧是 `feature/campus/`。
 
 - 登录：`CasLoginActivity` 在 WebView 里打开 `id.ustc.edu.cn`，只读 `SOURCEID_TGC`，用 Keystore 加密保存（`CredentialVault`）。
 - 教务：经访问网关（`analytics.ustc.edu.cn/.isg/gateway`）拿票据，读学期、当前教学周和课表（`weeksArray`/`weeksStr`），展开成每次上课。
 - 第二课堂：AES-CBC 加密参数，读已参与的活动。
 - BB（0.5.0，2026-10-13 改为按学期读 REST 接口）：校外先过网络信息中心的认证网关，再走登录页里的统一身份认证链接拿会话；用 REST 接口找出当前学期（学期起止日期前 7 天到后 14 天）选的课，读每门课的成绩列：BB 上设了截止时间的直接用；没设的读作业说明，用发布时间作参照从正文识别截止时间（如“本次DDL为10月19号7：49”）；都没有的、两周内发布的作为“待确认”导入。只保留前 7 天到后 60 天截止的。REST 接口用不了时退回旧办法，读日程表 `selectedCalendarEvents`。对没写日期的和 7 天前到 30 天后截止的作业打开提交页看标题判断是否已交（每次同步最多 15 页）。作业交给 `TaskStore.upsertExternal`，按 `bb:<itemSourceId>` 去重变成普通待办，有提醒、写系统日历；BB 显示已提交的标为完成；以 BB 为准，用户删掉的作业只要 BB 上还有，下次同步会加回来（0.7.3 起；以前删掉的也会回来），不想再提醒就标为完成，同步不会把它改回未完成；截止时间变了就更新原任务。0.7.2 起，完整同步（每门本学期课程都读成功）后，BB 上已经看不到的作业从待办里移除：只移除没完成的、截止在同步范围内或没日期的；“校园账号”页列出最近一次同步到的 BB 作业和截止时间的来源。账号页有“同步 BB 作业”开关，默认打开。
+- 考试（2026-10-13，未发版）：`EamsClient.exams` 复用课表那次教务登录，读考试安排页，`ExamParser` 解析 `#exams` 表。排好时间的考试成为 `EXAM` 事件（id 为 `exam:<课堂号>:<课程名>:<考试类型>`），出现在首页时间线、月历和 24 小时视图；时间未定的只计数，显示在账号页的“考试安排”一行。应用侧 `CampusRepository.applyExams` 把还没结束的考试变成待办任务（`ExamTasks`，来源“教务 · 考试”，截止时间是开考时间，所以提醒在开考前 15 分钟），已结束的标为完成，页面上已经没有的未完成考试任务移除；用户删掉的考试任务不会再加回来。首页、月历和 24 小时视图里，同一场考试只显示考试本身，不再重复显示它的任务。考试页读取失败时保留上次的考试，课表失败时不影响考试。[系统日历](calendar.md) 里设计的“前一天 20:00、开考前 1 小时”两次提醒还没做。
 - 同步：打开“今天”或“日程”页时，距上次同步超过 12 小时自动同步；账号页可以手动同步。每个数据源独立，一个失败时保留它上次的数据。
+
+考试安排页的结构只来自别的项目的代码，真实页面没有对照过，本地测试用的是按同样结构合成的页面。
 
 真机（MatePad Pro，校园网）上：教务 11 门次课程 116 次上课、第二课堂 125 项、BB 5 项作业（2 项显示已提交、1 项未提交、2 项超出检查窗口）。BB 的校外网关只在电脑上不登录看到过流程，单元测试里模拟过，真机校外环境没有测。
 
@@ -64,7 +67,7 @@ sealed interface SyncResult {
 | --- | --- | --- |
 | 教学周 | `GET jw.ustc.edu.cn/home/get-current-teach-week` → `weekIndex` | 0.3.0 已接入 |
 | 课表 | `GET /for-std/course-table` 取学生 ID 和学期，再 `GET /for-std/course-table/semester/{学期ID}/print-data/{学生ID}?weekIndex=` | 0.3.0 已接入 |
-| 考试 | 教务学生端考试页面 | 要抓包调研 |
+| 考试 | `GET /for-std/exam-arrange`（跳到 `/for-std/exam-arrange/info/{学生ID}`），解析页面里 `#exams` 表的 8 列：课堂号、考试类型、课程名、时间、考场、教学楼、校区、说明。页面结构参考 Life@USTC 和 DailyNic 的代码 | 2026-10-13 接入（0.7.3 之后，未发版），真实账号未验证 |
 | BB 作业和公告 | REST 接口（学期、选课、成绩列、作业正文），退路是日程表 `selectedCalendarEvents`；提交页标题判断是否已交，见 [BB 调研](../third%20party%20techniques/bb-assignments.md) | 0.5.0 作业已接入，2026-10-13 改为只读当前学期、补上没设截止时间的作业；公告没做 |
 | 第二课堂 | `young.ustc.edu.cn` | 0.3.0 已接入（已参与的活动） |
 
