@@ -1,5 +1,16 @@
 [
   {
+    "versionCode": 16,
+    "versionName": "0.7.3",
+    "date": "2026-10-13",
+    "major": false,
+    "security": false,
+    "notes": [
+      "BB 作业以 BB 为准：在蜗壳里删掉的 BB 作业，只要 BB 上还有，下次同步就会加回来，之前误删的也会回来",
+      "不想再提醒某项 BB 作业，可以把它标为完成"
+    ]
+  },
+  {
     "versionCode": 15,
     "versionName": "0.7.2",
     "date": "2026-10-13",
