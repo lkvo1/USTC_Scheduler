@@ -92,7 +92,7 @@ fun CampusAccountScreen(
                 val snapshot = state.snapshot
                 GroupedSection(
                     header = "数据同步",
-                    footer = "打开日程页时，如果距上次同步超过 12 小时会自动同步一次。BB 作业会变成待办任务（带提醒），在 BB 上已提交的自动标为完成；删掉的 BB 任务不会再加回来；BB 上已经没有的作业（比如往年课程的）在完整同步后自动移除。",
+                    footer = "打开日程页时，如果距上次同步超过 12 小时会自动同步一次。BB 作业会变成待办任务（带提醒），在 BB 上已提交的自动标为完成。BB 作业以 BB 为准：删掉后只要 BB 上还有，下次同步会加回来，不想再提醒就标为完成；BB 上已经没有的作业（比如往年课程的）在完整同步后自动移除。",
                     rows = buildList {
                         add {
                             ValueRow(
@@ -124,7 +124,7 @@ fun CampusAccountScreen(
                 item(key = "bb") {
                     GroupedSection(
                         header = "最近一次同步的 BB 作业",
-                        footer = "只含本学期的课程，和任务列表无关：删掉的任务这里照样显示。" +
+                        footer = "只含本学期的课程。" +
                             "“BB 设置”是老师在 BB 上设的截止时间，“说明识别”是从作业说明里读出来的，“未写时间”可以在待办里自己设置。",
                         rows = buildList {
                             assignments.sortedWith(compareBy({ it.due == null }, { it.due })).forEach { a -> add { BbAssignmentRow(a) } }

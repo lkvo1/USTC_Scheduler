@@ -213,7 +213,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         new AlertDialog.Builder(this).setTitle(t.title).setMessage(text).setPositiveButton("编辑",(d,w)->editTask(t)).setNeutralButton("删除",(d,w)->confirmDelete(t)).setNegativeButton("关闭",null).show();
     }
     private void confirmDelete(Task t){
-        new AlertDialog.Builder(this).setTitle("删除这项日程？").setMessage("同时移除蜗壳创建的日历事件和提醒。").setNegativeButton("保留",null).setPositiveButton("删除",(x,y)->saveWork(()->store.delete(t.id),"已删除")).show();
+        AlertDialog.Builder b=new AlertDialog.Builder(this).setTitle("删除这项日程？").setNegativeButton("保留",null).setPositiveButton("删除",(x,y)->saveWork(()->store.delete(t.id),"已删除"));
+        // BB is the authority for its tasks: a deleted one returns on the next sync, so offer completing it instead.
+        boolean bb="BB".equals(t.source)||(t.source!=null&&t.source.startsWith("BB · "));
+        if(bb&&!t.completed)b.setMessage("这是 BB 上的作业，删除后下次同步还会加回来。不想再提醒可以标为完成。").setNeutralButton("标为完成",(x,y)->saveWork(()->store.setCompleted(t.id,true),"已标为完成"));
+        else b.setMessage("同时移除蜗壳创建的日历事件和提醒。");
+        b.show();
     }
 
     private void editTask(Task existing){

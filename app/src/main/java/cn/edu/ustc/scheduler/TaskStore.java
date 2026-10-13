@@ -197,7 +197,8 @@ public final class TaskStore extends SQLiteOpenHelper {
     /**
      * Upserts tasks from an external source (BB assignments) keyed by a stable id ({@code keys})
      * instead of a content fingerprint, so a changed due date updates the task rather than adding
-     * a second one. A task the user deleted is remembered in ignored_imports and not re-added. When
+     * a second one. A task the user deleted is remembered in ignored_imports and not re-added (see
+     * the overload with honorDeletions for sources that should win over a deletion). When
      * the source says an item is finished the task is marked completed; a task the user completed
      * by hand stays completed.
      */
@@ -212,6 +213,16 @@ public final class TaskStore extends SQLiteOpenHelper {
      */
     public synchronized ExternalSync upsertExternal(List<Task> tasks, List<String> keys,
                                                     boolean preserveMissingDeadline) {
+        return upsertExternal(tasks, keys, preserveMissingDeadline, true);
+    }
+
+    /**
+     * With {@code honorDeletions} false the source is the authority: a task the user deleted comes
+     * back while the source still lists it, and its ignored_imports entry is dropped. Marking the
+     * task completed is then the way to stop reminders, since a sync never reopens it.
+     */
+    public synchronized ExternalSync upsertExternal(List<Task> tasks, List<String> keys,
+                                                    boolean preserveMissingDeadline, boolean honorDeletions) {
         ExternalSync result = new ExternalSync();
         synchronized (WRITE_LOCK) {
             SQLiteDatabase db = getWritableDatabase();
@@ -219,8 +230,12 @@ public final class TaskStore extends SQLiteOpenHelper {
                 Task incoming = tasks.get(i);
                 String key = keys.get(i);
                 if (incoming == null || key == null || key.isEmpty()) continue;
-                try (Cursor ignored = db.query("ignored_imports", new String[]{"import_key"}, "import_key=?", new String[]{key}, null, null, null)) {
-                    if (ignored.moveToFirst()) { result.skipped++; continue; }
+                if (honorDeletions) {
+                    try (Cursor ignored = db.query("ignored_imports", new String[]{"import_key"}, "import_key=?", new String[]{key}, null, null, null)) {
+                        if (ignored.moveToFirst()) { result.skipped++; continue; }
+                    }
+                } else {
+                    db.delete("ignored_imports", "import_key=?", new String[]{key});
                 }
                 String existingId = null;
                 try (Cursor cursor = db.query("tasks", new String[]{"id"}, "import_key=?", new String[]{key}, null, null, null)) {

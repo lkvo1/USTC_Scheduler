@@ -83,7 +83,7 @@ python3 -m unittest discover -s tests/device -p 'test_*.py' -v   # 真机脚本�
 SQLite（schema 3）是唯一的真相来源，日历和提醒失败不影响本地保存。改它时注意：
 
 - 锁顺序固定为“实例 `synchronized` → 全局 `WRITE_LOCK`”。`ReminderScheduler.scheduleCurrent` / `cancelCurrent` 只能在持有 `WRITE_LOCK` 时调用（有 `Thread.holdsLock` 检查）。恢复提醒只传任务 ID，在锁内重读当前任务（`rescheduleReminder`、`withCurrentTask`）。
-- 导入入口语义不同：`importText`（用户主动，不查忽略表）、`importNotification` / `importParsedNotification`（自动导入，遵守 `ignored_imports`）、`upsertExternal`（外部数据源，按键更新）。自动导入按来源、标题、原文、截止时间算 SHA-256 指纹，`import_key` 唯一约束防并发重复。
+- 导入入口语义不同：`importText`（用户主动，不查忽略表）、`importNotification` / `importParsedNotification`（自动导入，遵守 `ignored_imports`）、`upsertExternal`（外部数据源，按键更新；BB 传 `honorDeletions=false`，以 BB 为准，用户删掉的作业只要 BB 上还有就会加回来，助教管理仍遵守删除）。自动导入按来源、标题、原文、截止时间算 SHA-256 指纹，`import_key` 唯一约束防并发重复。
 - `delete(id)` 会把自动导入任务的指纹记进 `ignored_imports`，同一通知不会再导入；`delete(id, false)` 只给测试清理和 `removeExternal` 用；`removeExternal` 在 BB 完整同步后移除 BB 上已经没有的作业（规则在 `BbCleanup`），不记入忽略表，作业重新出现时会再导入。
 - 每次变更发包内广播 `TaskStore.ACTION_CHANGED`。`dueAt=0` 表示截止时间待确认，不写日历、不排提醒。
 
