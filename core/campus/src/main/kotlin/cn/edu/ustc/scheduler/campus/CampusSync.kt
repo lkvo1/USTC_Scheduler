@@ -71,8 +71,9 @@ class CampusSync(
         var bb = previous?.bb.orEmpty()
         if (includeBb) {
             try {
-                bb = syncBb(http, cas, now)
-                val open = bb.count { it.submitted != true && it.due.isAfter(LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(now), CAMPUS_ZONE)) }
+                bb = syncBb(http, cas, now, semester?.firstMonday)
+                val nowLocal = LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(now), CAMPUS_ZONE)
+                val open = bb.count { it.submitted != true && (it.due == null || it.due.isAfter(nowLocal)) }
                 sources += SourceStatus(CampusSnapshot.SOURCE_BB, true, "${bb.size} 项作业，$open 项未截止且未确认提交", bb.size)
             } catch (e: NeedLoginException) {
                 throw e
@@ -102,18 +103,20 @@ class CampusSync(
     }
 
     /**
-     * Assignments due from 7 days ago to 60 days ahead. Submission status is checked only for
-     * items due between 7 days ago and 30 days ahead (so a just-missed deadline that was in fact
-     * submitted gets marked done), at most [MAX_STATUS_CHECKS] pages per sync.
+     * The current term's assignments due from 7 days ago to 60 days ahead, plus recently posted
+     * undated ones (see [BbClient.currentAssignments]). Submission status is checked for undated
+     * items and for those due between 7 days ago and 30 days ahead (so a just-missed deadline
+     * that was in fact submitted gets marked done), at most [MAX_STATUS_CHECKS] pages per sync.
      */
-    private fun syncBb(http: CampusHttp, cas: CasClient, now: Long): List<BbAssignment> {
+    private fun syncBb(http: CampusHttp, cas: CasClient, now: Long, firstTeachingMonday: LocalDate?): List<BbAssignment> {
         val client = BbClient(http, cas, endpoints.bb)
         client.login()
         val zonedNow = java.time.Instant.ofEpochMilli(now).atZone(CAMPUS_ZONE)
         val nowLocal = zonedNow.toLocalDateTime()
         var checks = 0
-        return client.assignments(zonedNow.minusDays(7), zonedNow.plusDays(60)) { item ->
-            val near = item.due.isAfter(nowLocal.minusDays(7)) && item.due.isBefore(nowLocal.plusDays(30))
+        return client.currentAssignments(zonedNow, firstTeachingMonday) { item ->
+            val due = item.due
+            val near = due == null || (due.isAfter(nowLocal.minusDays(7)) && due.isBefore(nowLocal.plusDays(30)))
             near && checks++ < MAX_STATUS_CHECKS
         }
     }
@@ -152,7 +155,8 @@ object SnapshotCodec {
             snapshot.bb.forEach { a ->
                 put(
                     JSONObject().put("id", a.id).put("type", a.sourceType).put("title", a.title).put("course", a.course)
-                        .put("due", a.due.toString()).put("submitted", a.submitted ?: JSONObject.NULL),
+                        .put("due", a.due?.toString() ?: JSONObject.NULL).put("dueSource", a.dueSource.name)
+                        .put("submitted", a.submitted ?: JSONObject.NULL),
                 )
             }
         })
@@ -187,7 +191,9 @@ object SnapshotCodec {
                     val a = array.getJSONObject(index)
                     BbAssignment(
                         a.getString("id"), a.optString("type"), a.optString("title"), a.optString("course"),
-                        LocalDateTime.parse(a.getString("due")), if (a.isNull("submitted")) null else a.optBoolean("submitted"),
+                        if (a.isNull("due")) null else LocalDateTime.parse(a.getString("due")),
+                        if (a.isNull("submitted")) null else a.optBoolean("submitted"),
+                        runCatching { BbDueSource.valueOf(a.optString("dueSource")) }.getOrDefault(BbDueSource.BB),
                     )
                 }
             },

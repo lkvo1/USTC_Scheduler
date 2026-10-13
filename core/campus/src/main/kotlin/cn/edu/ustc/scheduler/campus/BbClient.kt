@@ -1,28 +1,50 @@
 package cn.edu.ustc.scheduler.campus
 
+import cn.edu.ustc.scheduler.RuleParser
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URL
 import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.ZoneId
 import java.time.ZonedDateTime
 
-/** One assignment from the BB calendar. [submitted] is null when the status page was not checked or unclear. */
+/** Where an assignment's deadline came from. */
+enum class BbDueSource {
+    /** The due date set in BB (gradebook column or calendar). */
+    BB,
+    /** Written in the assignment's instructions, e.g. “本次DDL为10月19号7：49”. */
+    TEXT,
+    /** Neither: the task waits for the user to set a time. */
+    NONE,
+}
+
+/**
+ * One BB assignment. [id] is the gradebook column id, which is also the calendar's
+ * itemSourceId, so tasks keep the key `bb:<id>` whichever way the item was found. [due] is null
+ * when neither BB nor the instructions give a deadline. [submitted] is null when unchecked or unclear.
+ */
 data class BbAssignment(
     val id: String,
     val sourceType: String,
     val title: String,
     val course: String,
-    val due: LocalDateTime,
+    val due: LocalDateTime?,
     val submitted: Boolean?,
+    val dueSource: BbDueSource = BbDueSource.BB,
 )
+
+/** A course of a current term. [id] is Learn's key (`_36136_1`), [courseId] the 课堂号 with term (`011040.01.2026FA`). */
+data class BbCourse(val id: String, val courseId: String, val name: String)
 
 /**
  * www.bb.ustc.edu.cn (Blackboard Learn 3300, Original experience), following
  * docs/third party techniques/bb-assignments.md:
  * 1. off campus, pass the network center's gate with a CAS ticket for its own service URL;
  * 2. follow the CAS link on /webapps/login/ (passport → id.ustc.edu.cn → customLogin) to get a session;
- * 3. read due items from /webapps/calendar/calendarData/selectedCalendarEvents;
+ * 3. list the current term's courses and their gradebook columns through the public REST API,
+ *    falling back to the calendar feed when that API is unusable;
  * 4. read submission status from the item's launch page title.
  */
 class BbClient(
@@ -58,13 +80,126 @@ class BbClient(
         http.get("$base/nginx_auth/login.php?next=$next&ticket=" + CampusHttp.encode(ticket))
     }
 
-    /** Assignments due between [from] and [until], each with its submission status when [checkStatus] says so. */
-    fun assignments(from: ZonedDateTime, until: ZonedDateTime, checkStatus: (BbAssignment) -> Boolean = { false }): List<BbAssignment> {
+    /**
+     * Assignments of the current term's courses due from [PAST_DAYS] days before [now] to
+     * [FUTURE_DAYS] after it, plus undated ones posted within [UNDATED_DAYS] days. Courses of
+     * other terms are left out entirely. A column without a BB due date takes the deadline written
+     * in its instructions, resolved against the posting date (so “10月19号” lands in the right
+     * year; [firstTeachingMonday] also resolves “第8周周三”). When the REST API cannot be used the
+     * calendar feed is read instead, keeping only courses whose 课堂号 ends in a current term code.
+     */
+    fun currentAssignments(
+        now: ZonedDateTime,
+        firstTeachingMonday: LocalDate? = null,
+        checkStatus: (BbAssignment) -> Boolean = { false },
+    ): List<BbAssignment> {
+        val nowLocal = now.withZoneSameInstant(CAMPUS_ZONE).toLocalDateTime()
+        val items = restAssignments(nowLocal, firstTeachingMonday)
+            ?: return assignments(now.minusDays(PAST_DAYS), now.plusDays(FUTURE_DAYS), checkStatus, currentTermCodes(nowLocal.toLocalDate()))
+        return items.map { item -> if (checkStatus(item)) item.copy(submitted = submitted(item)) else item }
+    }
+
+    /** Null when the REST API is unusable (so the caller falls back to the calendar). */
+    private fun restAssignments(now: LocalDateTime, firstMonday: LocalDate?): List<BbAssignment>? {
+        val terms = json("/learn/api/public/v1/terms?limit=200")?.let { parseCurrentTerms(it, now.toLocalDate()) } ?: return null
+        if (terms.isEmpty()) return emptyList()
+        val courses = currentCourses(terms) ?: return null
+        return courses.flatMap { course -> runCatching { courseAssignments(course, now, firstMonday) }.getOrDefault(emptyList()) }
+    }
+
+    /**
+     * Enrolled courses in [terms], newest first. Course ids grow with creation time, so the walk
+     * stops after [MAX_OLD_COURSES] courses in a row from other terms instead of reading every
+     * course the student ever took.
+     */
+    fun currentCourses(terms: Set<String>): List<BbCourse>? {
+        val ids = ArrayList<String>()
+        var next: String? = "/learn/api/public/v1/users/me/courses?limit=100"
+        var pages = 0
+        while (next != null && pages++ < 10) {
+            val page = json(next) ?: return null
+            val results = page.optJSONArray("results") ?: JSONArray()
+            for (i in 0 until results.length()) {
+                val m = results.optJSONObject(i) ?: continue
+                if (m.optJSONObject("availability")?.optString("available") == "No") continue
+                m.optStringOrNull("courseId")?.let(ids::add)
+            }
+            next = page.optJSONObject("paging")?.optStringOrNull("nextPage")
+        }
+        val courses = ArrayList<BbCourse>()
+        var misses = 0
+        for (id in ids.distinct().sortedByDescending(::numericId)) {
+            val c = json("/learn/api/public/v1/courses/$id?fields=id,courseId,name,termId,availability")
+            if (c != null && c.optStringOrNull("termId") in terms) {
+                misses = 0
+                if (c.optJSONObject("availability")?.optString("available") != "No") {
+                    courses += BbCourse(id, c.optStringOrNull("courseId").orEmpty(), c.optStringOrNull("name").orEmpty())
+                }
+            } else if (++misses >= MAX_OLD_COURSES) {
+                break
+            }
+        }
+        return courses
+    }
+
+    /**
+     * One course's assignments inside the window. Content hidden from students is skipped even
+     * when its column has a date: a course copied from last year carries last year's assignments,
+     * dates shifted into this year, until the teacher releases them.
+     */
+    private fun courseAssignments(course: BbCourse, now: LocalDateTime, firstMonday: LocalDate?): List<BbAssignment> {
+        val columns = json("/learn/api/public/v2/courses/${course.id}/gradebook/columns?limit=200")?.let(::parseColumns) ?: return emptyList()
+        val from = now.minusDays(PAST_DAYS)
+        val until = now.plusDays(FUTURE_DAYS)
+        fun inWindow(due: LocalDateTime) = !due.isBefore(from) && !due.isAfter(until)
+        return columns.mapNotNull { column ->
+            fun assignment(due: LocalDateTime?, source: BbDueSource) =
+                BbAssignment(column.id, GRADABLE_ITEM, column.name, course.name, due, null, source)
+            val set = column.due?.let { LocalDateTime.ofInstant(it, CAMPUS_ZONE) }
+            if (set != null && !inWindow(set)) return@mapNotNull null
+            val content = json("/learn/api/public/v1/courses/${course.id}/contents/${column.contentId}")
+            if (content?.optJSONObject("availability")?.optString("available") == "No") return@mapNotNull null
+            // A dated item stays when its content cannot be read; it was listed to the student.
+            if (set != null) return@mapNotNull assignment(set, BbDueSource.BB)
+            content ?: return@mapNotNull null
+            val posted = content.optStringOrNull("created")
+                ?.let { runCatching { LocalDateTime.ofInstant(Instant.parse(it), CAMPUS_ZONE) }.getOrNull() }
+                ?: return@mapNotNull null
+            val written = deadlineFromText(column.name, content.optString("body"), posted, firstMonday)
+            when {
+                written != null -> if (inWindow(written)) assignment(written, BbDueSource.TEXT) else null
+                posted.isAfter(now.minusDays(UNDATED_DAYS)) -> assignment(null, BbDueSource.NONE)
+                else -> null
+            }
+        }
+    }
+
+    /** A 200 JSON object from the REST API, or null for any other answer. */
+    private fun json(path: String): JSONObject? {
+        val r = runCatching { http.get(base + path, mapOf("Accept" to "application/json")) }.getOrNull() ?: return null
+        if (r.code != 200) return null
+        return runCatching { JSONObject(r.body) }.getOrNull()
+    }
+
+    /**
+     * Assignments due between [from] and [until] from the calendar feed, each with its submission
+     * status when [checkStatus] says so. With [termCodes], items whose course (`calendarId`, a
+     * 课堂号 like `011040.01.2026FA`) carries another term's code are dropped.
+     */
+    fun assignments(
+        from: ZonedDateTime,
+        until: ZonedDateTime,
+        checkStatus: (BbAssignment) -> Boolean = { false },
+        termCodes: Set<String>? = null,
+    ): List<BbAssignment> {
         val start = from.toInstant().toEpochMilli()
         val end = until.toInstant().toEpochMilli()
         val r = http.get("$base/webapps/calendar/calendarData/selectedCalendarEvents?start=$start&end=$end&course_id=&mode=personal")
         if (r.code != 200) throw CampusException("读取 BB 日程表失败（HTTP ${r.code}）")
-        val items = parseCalendar(r.body)
+        val items = parseCalendar(r.body) { item ->
+            val code = item.optStringOrNull("calendarId")?.let { TERM_CODE.find(it)?.groupValues?.get(1) }
+            termCodes == null || code == null || code in termCodes
+        }
         return items.map { item -> if (checkStatus(item)) item.copy(submitted = submitted(item)) else item }
     }
 
@@ -75,8 +210,18 @@ class BbClient(
         return parseStatus(r.body)
     }
 
+    /** A gradebook column tied to an assignment. [due] is null when the teacher set none in BB. */
+    data class Column(val id: String, val name: String, val contentId: String, val due: Instant?)
+
     companion object {
         const val DEFAULT_BASE = "https://www.bb.ustc.edu.cn"
+        private const val GRADABLE_ITEM = "blackboard.platform.gradebook2.GradableItem"
+
+        /** Window around now for dated assignments, and how long an undated one stays interesting. */
+        const val PAST_DAYS = 7L
+        const val FUTURE_DAYS = 60L
+        const val UNDATED_DAYS = 14L
+        private const val MAX_OLD_COURSES = 8
 
         /** The unified-identity link on BB's login page (passport or id.ustc.edu.cn with a service). */
         fun ssoLink(html: String): String? = Regex("""href="([^"]+)"""").findAll(html)
@@ -84,17 +229,101 @@ class BbClient(
             .firstOrNull { (it.contains("passport") || it.contains("cas/login")) && it.contains("service=") }
 
         /**
-         * Items from the calendar feed. Due time comes from `endDate` (UTC); BB puts start and end at
-         * the due moment for gradable items. Items without an id or a time are skipped.
+         * Ids of the terms that are current on [today]: from a week before a term starts (teachers
+         * post early) to two weeks after it ends (late deadlines). Null when no term has dates, so
+         * the term filter cannot be trusted.
          */
-        fun parseCalendar(json: String): List<BbAssignment> {
+        fun parseCurrentTerms(json: JSONObject, today: LocalDate): Set<String>? {
+            val results = json.optJSONArray("results") ?: return null
+            var dated = 0
+            val current = HashSet<String>()
+            for (i in 0 until results.length()) {
+                val term = results.optJSONObject(i) ?: continue
+                val id = term.optStringOrNull("id") ?: continue
+                val duration = term.optJSONObject("availability")?.optJSONObject("duration") ?: continue
+                if (duration.optString("type") != "DateRange") continue
+                val start = duration.optStringOrNull("start")?.let(::campusDate) ?: continue
+                val end = duration.optStringOrNull("end")?.let(::campusDate) ?: continue
+                dated++
+                if (!today.isBefore(start.minusDays(7)) && !today.isAfter(end.plusDays(14))) current += id
+            }
+            return if (dated == 0) null else current
+        }
+
+        /** Columns tied to content (assignments); totals and manual columns have no contentId. */
+        fun parseColumns(json: JSONObject): List<Column> {
+            val results = json.optJSONArray("results") ?: return emptyList()
+            return (0 until results.length()).mapNotNull { results.optJSONObject(it) }.mapNotNull { c ->
+                val id = c.optStringOrNull("id") ?: return@mapNotNull null
+                val contentId = c.optStringOrNull("contentId") ?: return@mapNotNull null
+                val due = c.optJSONObject("grading")?.optStringOrNull("due")?.let { runCatching { Instant.parse(it) }.getOrNull() }
+                Column(id, c.optStringOrNull("name") ?: "BB 作业", contentId, due)
+            }
+        }
+
+        /**
+         * The deadline written in an assignment's [title] and instructions [html], read as if on
+         * the day it was [posted]. When several dates appear, ones next to a deadline word win, and
+         * the latest of those is taken. Null when the text has no usable date.
+         */
+        fun deadlineFromText(title: String, html: String, posted: LocalDateTime, firstTeachingMonday: LocalDate? = null): LocalDateTime? {
+            val text = listOf(title, HtmlText.plain(html)).filter { it.isNotBlank() }.joinToString("\n")
+            // RuleParser works in the device's zone; give it the posting time as wall clock in that zone.
+            val zone = ZoneId.systemDefault()
+            val options = RuleParser.Options().apply {
+                requireDate = true
+                skipActionGate = true
+                this.firstTeachingMonday = firstTeachingMonday
+            }
+            val dated = RuleParser.extract(text, "BB", posted.atZone(zone).toInstant().toEpochMilli(), options).filter { it.dueAt > 0 }
+            if (dated.isEmpty()) return null
+            val preferred = dated.filter { DEADLINE_WORD.containsMatchIn(it.originalText.orEmpty()) }.ifEmpty { dated }
+            return preferred.map { task ->
+                val due = Instant.ofEpochMilli(task.dueAt).atZone(zone).toLocalDateTime()
+                // RuleParser puts a month-day in the posting year. A deadline cannot precede the
+                // assignment, so “1月5日” posted in December means next January (unless a year is written).
+                if (due.isBefore(posted.minusDays(1)) && !EXPLICIT_YEAR.containsMatchIn(task.originalText.orEmpty())) due.plusYears(1) else due
+            }.max()
+        }
+
+        private val DEADLINE_WORD = Regex("截止|截至|ddl|deadline|due|之前|以前|前提交|前交|提交|上交|迟交", RegexOption.IGNORE_CASE)
+        private val EXPLICIT_YEAR = Regex("""(?:19|20)\d{2}\s*[年/.\-]""")
+
+        private fun campusDate(text: String): LocalDate? = runCatching { Instant.parse(text).atZone(CAMPUS_ZONE).toLocalDate() }.getOrNull()
+
+        private fun numericId(id: String): Long = Regex("""_(\d+)_""").find(id)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+
+        private val TERM_CODE = Regex("""\.(\d{4}(?:FA|SP|SU))$""")
+
+        /**
+         * The term codes a USTC 课堂号 can end with on [today] (FA 秋季, SP 春季, SU 夏季), with the
+         * same slack as [parseCurrentTerms]: fall runs into January, spring and summer overlap in
+         * July, summer and fall in August. Used only when the term list itself is unavailable.
+         */
+        fun currentTermCodes(today: LocalDate): Set<String> {
+            val y = today.year
+            return when (today.monthValue) {
+                1 -> setOf("${y - 1}FA")
+                2 -> setOf("${y - 1}FA", "${y}SP")
+                in 3..6 -> setOf("${y}SP")
+                7 -> setOf("${y}SP", "${y}SU")
+                8 -> setOf("${y}SU", "${y}FA")
+                else -> setOf("${y}FA")
+            }
+        }
+
+        /**
+         * Items from the calendar feed that pass [keep]. Due time comes from `endDate` (UTC); BB puts
+         * start and end at the due moment for gradable items. Items without an id or a time are skipped.
+         */
+        fun parseCalendar(json: String, keep: (JSONObject) -> Boolean = { true }): List<BbAssignment> {
             val array = runCatching { JSONArray(json) }.getOrElse { throw CampusException("BB 日程表返回的不是 JSON 数组") }
-            return (0 until array.length()).mapNotNull { array.optJSONObject(it) }.mapNotNull { item ->
+            return (0 until array.length()).mapNotNull { array.optJSONObject(it) }.filter(keep).mapNotNull { item ->
                 val id = item.optStringOrNull("itemSourceId") ?: item.optStringOrNull("id") ?: return@mapNotNull null
                 val due = dueOf(item) ?: return@mapNotNull null
                 BbAssignment(
                     id = id,
-                    sourceType = item.optStringOrNull("itemSourceType") ?: "blackboard.platform.gradebook2.GradableItem",
+                    sourceType = item.optStringOrNull("itemSourceType") ?: GRADABLE_ITEM,
                     title = item.optStringOrNull("title") ?: "BB 作业",
                     course = item.optStringOrNull("calendarName") ?: "",
                     due = due,

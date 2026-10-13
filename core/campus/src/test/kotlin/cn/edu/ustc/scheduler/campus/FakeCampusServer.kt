@@ -19,6 +19,7 @@ class FakeCampusServer(
     var gatewayForEams: Boolean = false,
     var bbGate: Boolean = false,
     var bbFails: Boolean = false,
+    var bbRestFails: Boolean = false,
 ) : AutoCloseable {
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
     val base: String get() = "http://127.0.0.1:${server.address.port}"
@@ -114,18 +115,22 @@ class FakeCampusServer(
             path == "/webapps/portal/execute/tabs/tabAction" -> send(x, 200, "<html><title>欢迎，合成学生</title></html>")
             path == "/webapps/calendar/calendarData/selectedCalendarEvents" -> {
                 if (!cookies.contains("s_session_id=bb-session")) return redirect(x, "/webapps/login/")
-                fun item(id: String, title: String, course: String, endUtc: String) = JSONObject().put("id", "ev$id").put("itemSourceId", id)
+                fun item(id: String, title: String, course: String, endUtc: String, code: String) = JSONObject().put("id", "ev$id").put("itemSourceId", id)
+                    .put("calendarId", code)
                     .put("itemSourceType", "blackboard.platform.gradebook2.GradableItem").put("eventType", "作业").put("title", title)
                     .put("calendarName", course).put("start", "x").put("end", "x").put("endDate", endUtc).put("startDate", endUtc)
                 send(x, 200, JSONArray()
-                    .put(item("_1_1", "Homework 1", "算法基础", "2026-10-10T10:00:00.000Z"))
-                    .put(item("_2_1", "Lab 2", "计算机网络", "2026-10-12T15:59:00.000Z"))
-                    .put(item("_3_1", "Final project", "计算机网络", "2026-11-20T15:59:00.000Z")).toString())
+                    .put(item("_1_1", "Homework 1", "算法基础", "2026-10-10T10:00:00.000Z", "CS1001.01.2026FA"))
+                    .put(item("_2_1", "Lab 2", "计算机网络", "2026-10-12T15:59:00.000Z", "CS2001.01.2026FA"))
+                    // A course from another term with a date inside the window.
+                    .put(item("_91_1", "上学期课程的作业", "线性代数", "2026-10-15T15:59:00.000Z", "MATH1001.01.2025FA"))
+                    .put(item("_3_1", "Final project", "计算机网络", "2026-11-20T15:59:00.000Z", "CS2001.01.2026FA")).toString())
             }
             path.startsWith("/webapps/calendar/launch/attempt/_blackboard.platform.gradebook2.GradableItem-") -> {
                 val id = path.substringAfterLast('-')
                 redirect(x, "/webapps/assignment/uploadAssignment?course_id=c&content_id=$id&mode=view")
             }
+            path.startsWith("/learn/api/public/") -> bbRest(x, path, cookies)
             path == "/webapps/assignment/uploadAssignment" -> {
                 val heading = if (query["content_id"] == "_1_1") "复查提交历史记录: Homework 1" else "上载作业: Lab 2"
                 send(x, 200, """<html><title>$heading</title><h1 id="pageTitleText"><span>$heading</span></h1></html>""")
@@ -188,6 +193,73 @@ class FakeCampusServer(
             }
         }
         return JSONObject().put("studentTableVm", JSONObject().put("name", "合成学生").put("activities", activities)).toString()
+    }
+
+    /**
+     * BB's public REST API as a student sees it, shaped like the real answers read on 2026-10-13
+     * (synthetic courses and texts): two dated terms, an enrolled course from last term, two from
+     * this term and one the student cannot open. Column ids match the calendar's itemSourceIds.
+     */
+    private fun bbRest(x: HttpExchange, path: String, cookies: String) {
+        if (!cookies.contains("s_session_id=bb-session")) return send(x, 401, """{"status":401}""")
+        if (bbRestFails) return send(x, 404, "{}")
+        fun results(vararg items: JSONObject) = JSONObject().put("results", JSONArray(items.toList()))
+        fun term(id: String, name: String, start: String, end: String) = JSONObject().put("id", id).put("name", name)
+            .put("availability", JSONObject().put("available", "Yes").put("duration", JSONObject().put("type", "DateRange").put("start", start).put("end", end)))
+        fun membership(courseId: String, available: Boolean = true) =
+            JSONObject().put("courseId", courseId).put("courseRoleId", "Student").put("availability", JSONObject().put("available", if (available) "Yes" else "No"))
+        fun column(id: String, name: String, contentId: String?, due: String?) = JSONObject().put("id", id).put("name", name).apply {
+            if (contentId != null) put("contentId", contentId)
+            put("grading", JSONObject().put("type", if (contentId == null) "Calculated" else "Attempts").apply { if (due != null) put("due", due) })
+        }
+        fun content(id: String, title: String, body: String, created: String, available: Boolean = true) = JSONObject().put("id", id)
+            .put("title", title).put("body", body).put("created", created)
+            .put("availability", JSONObject().put("available", if (available) "Yes" else "No"))
+        val courses = mapOf(
+            "_200_1" to JSONObject().put("id", "_200_1").put("courseId", "MATH1001.01.2026SP").put("name", "线性代数").put("termId", "_37_1"),
+            "_310_1" to JSONObject().put("id", "_310_1").put("courseId", "CS1001.01.2026FA").put("name", "算法基础").put("termId", "_39_1"),
+            "_320_1" to JSONObject().put("id", "_320_1").put("courseId", "CS2001.01.2026FA").put("name", "计算机网络").put("termId", "_39_1"),
+        )
+        val columns = mapOf(
+            "_200_1" to results(column("_90_1", "上学期的作业", "_c90_1", "2026-10-11T15:59:00.000Z")),
+            "_310_1" to results(
+                column("_9_1", "总计", null, null),
+                column("_1_1", "Homework 1", "_c11_1", "2026-10-10T10:00:00.000Z"),
+                column("_4_1", "HW5", "_c14_1", null),
+                column("_5_1", "HW4", "_c15_1", null),
+                column("_6_1", "HW6", "_c16_1", null),
+                column("_7_1", "隐藏的作业", "_c17_1", null),
+            ),
+            "_320_1" to results(
+                column("_2_1", "Lab 2", "_c21_1", "2026-10-12T15:59:00.000Z"),
+                column("_3_1", "Final project", "_c23_1", "2026-11-20T15:59:00.000Z"),
+                column("_8_1", "Lab 0", "_c28_1", "2026-09-01T15:59:00.000Z"),
+                // Copied from last year with dates shifted, not yet released to students.
+                column("_92_1", "复制来的去年作业", "_c92_1", "2026-10-15T15:59:00.000Z"),
+            ),
+        )
+        val contents = mapOf(
+            "_c14_1" to content("_c14_1", "HW5", "<p>Ch3</p> \n<p>10 11 27</p> \n<p>Ch4</p> \n<p>6&nbsp; 8&nbsp; 11</p> \n<p>本次DDL为10月19号7：49，迟交将扣除一定比例的分数</p>", "2026-10-07T06:47:42.000Z"),
+            "_c15_1" to content("_c15_1", "HW4", "<p>Ch2</p> \n<p>16, 24</p>", "2026-09-20T13:56:13.000Z"),
+            "_c16_1" to content("_c16_1", "HW6", "<p>Ch5</p> \n<p>1, 2, 3</p>", "2026-10-08T02:00:00.000Z"),
+            "_c17_1" to content("_c17_1", "隐藏的作业", "<p>10月30日前提交</p>", "2026-10-08T02:00:00.000Z", available = false),
+            "_c21_1" to content("_c21_1", "Lab 2", "<p>提交实验报告</p>", "2026-09-28T02:00:00.000Z"),
+            "_c92_1" to content("_c92_1", "复制来的去年作业", "<p>第三章习题</p>", "2026-08-20T02:00:00.000Z", available = false),
+        )
+        val parts = path.removePrefix("/learn/api/public/").split('/')
+        val body: JSONObject? = when {
+            parts == listOf("v1", "terms") -> results(
+                term("_37_1", "2026春季学期", "2026-02-28T16:00:00.000Z", "2026-07-03T15:59:59.000Z"),
+                term("_39_1", "2026秋季学期", "2026-08-29T16:00:00.000Z", "2027-01-15T15:59:59.000Z"),
+                JSONObject().put("id", "_1_1").put("name", "长期").put("availability", JSONObject().put("available", "Yes").put("duration", JSONObject().put("type", "Continuous"))),
+            )
+            parts == listOf("v1", "users", "me", "courses") -> results(membership("_200_1"), membership("_310_1"), membership("_320_1"), membership("_330_1", available = false))
+            parts.size == 3 && parts[0] == "v1" && parts[1] == "courses" -> courses[parts[2]]
+            parts.size == 5 && parts[0] == "v2" && parts[3] == "gradebook" && parts[4] == "columns" -> columns[parts[2]]
+            parts.size == 5 && parts[0] == "v1" && parts[3] == "contents" -> contents[parts[4]]
+            else -> null
+        }
+        if (body == null) send(x, 404, """{"status":404}""") else send(x, 200, body.toString())
     }
 
     private fun requireSession(x: HttpExchange, cookies: String, block: () -> Unit) {

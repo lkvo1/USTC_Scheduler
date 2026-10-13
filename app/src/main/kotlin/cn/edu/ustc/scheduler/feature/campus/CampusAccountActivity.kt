@@ -111,7 +111,7 @@ fun CampusAccountScreen(
                             if (state.tamError != null) add { ValueRow("助教管理", state.tamError, warn = true) }
                             else if (tamStatus != null) add { SourceRow(tamStatus) }
                         }
-                        add { ToggleRow("同步 BB 作业", bbEnabled, onBbChange, subtitle = "从 www.bb.ustc.edu.cn 的日程表读取作业截止时间") }
+                        add { ToggleRow("同步 BB 作业", bbEnabled, onBbChange, subtitle = "读取本学期课程的作业；BB 上没设截止时间的，从作业说明里识别") }
                         add { ActionRow(if (state.syncing || state.tamSyncing) "继续同步可用数据源" else "立即同步", onClick = onSync) }
                     },
                 )

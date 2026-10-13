@@ -319,22 +319,91 @@ class CampusSyncTest {
     @Test fun bbAssignmentsWithStatus() { FakeCampusServer().use { server ->
         val snapshot = sync(server)
         val bb = snapshot.bb.associateBy { it.id }
-        assertEquals(3, bb.size)
+        assertEquals(setOf("_1_1", "_2_1", "_3_1", "_4_1", "_6_1"), bb.keys)
         assertEquals(LocalDateTime.of(2026, 10, 10, 18, 0), bb.getValue("_1_1").due)
+        assertEquals(BbDueSource.BB, bb.getValue("_1_1").dueSource)
         assertEquals("算法基础", bb.getValue("_1_1").course)
         assertEquals(true, bb.getValue("_1_1").submitted)
         assertEquals(false, bb.getValue("_2_1").submitted)
         assertNull(bb.getValue("_3_1").submitted)
+        // No due date in BB: the deadline comes from the instructions, in the posting year.
+        assertEquals(LocalDateTime.of(2026, 10, 19, 7, 49), bb.getValue("_4_1").due)
+        assertEquals(BbDueSource.TEXT, bb.getValue("_4_1").dueSource)
+        // No date anywhere but posted this week: kept undated, status still checked.
+        assertNull(bb.getValue("_6_1").due)
+        assertEquals(BbDueSource.NONE, bb.getValue("_6_1").dueSource)
+        assertEquals(false, bb.getValue("_6_1").submitted)
         val source = snapshot.sources.single { it.id == CampusSnapshot.SOURCE_BB }
-        assertTrue(source.message, source.ok && source.message.startsWith("3 项作业"))
-        assertEquals(2, server.requests.count { it.contains("/launch/attempt/") })
+        assertTrue(source.message, source.ok && source.message.startsWith("5 项作业"))
+        assertEquals(4, server.requests.count { it.contains("/launch/attempt/") })
         assertEquals(snapshot, SnapshotCodec.decode(SnapshotCodec.encode(snapshot)))
     } }
 
+    @Test fun bbLeavesOutOtherTermsAndOldOrHiddenItems() { FakeCampusServer().use { server ->
+        val ids = sync(server).bb.map { it.id }.toSet()
+        // _90_1 belongs to last term's course, _92_1 was copied from last year and is still hidden,
+        // _5_1 is undated and three weeks old,
+        // _7_1 is hidden from students, _8_1 was due before the window.
+        assertTrue(ids.none { it in setOf("_90_1", "_92_1", "_5_1", "_7_1", "_8_1") })
+        assertFalse(server.requests.any { it.contains("/courses/_200_1/gradebook") })
+        assertFalse(server.requests.any { it.contains("/courses/_330_1") })
+        // The calendar is only the fallback.
+        assertFalse(server.requests.any { it.contains("selectedCalendarEvents") })
+    } }
+
+    @Test fun bbFallsBackToCalendarWithoutRestApi() { FakeCampusServer(bbRestFails = true).use { server ->
+        // _91_1 comes from a 2025FA course: dropped by its 课堂号 even without the term list.
+        val bb = sync(server).bb.associateBy { it.id }
+        assertEquals(setOf("_1_1", "_2_1", "_3_1"), bb.keys)
+        assertEquals(true, bb.getValue("_1_1").submitted)
+        assertEquals(2, server.requests.count { it.contains("/launch/attempt/") })
+    } }
+
     @Test fun bbThroughOffCampusGate() { FakeCampusServer(bbGate = true).use { server ->
-        assertEquals(3, sync(server).bb.size)
+        assertEquals(5, sync(server).bb.size)
         assertTrue(server.requests.any { it.startsWith("GET /nginx_auth/login.php") && it.contains("ticket=ST-") })
     } }
+
+    @Test fun bbCurrentTermsIncludeEdges() {
+        val json = JSONObject("""{"results":[
+            {"id":"_37_1","availability":{"duration":{"type":"DateRange","start":"2026-02-28T16:00:00.000Z","end":"2026-07-03T15:59:59.000Z"}}},
+            {"id":"_39_1","availability":{"duration":{"type":"DateRange","start":"2026-08-29T16:00:00.000Z","end":"2027-01-15T15:59:59.000Z"}}},
+            {"id":"_1_1","availability":{"duration":{"type":"Continuous"}}}]}""")
+        assertEquals(setOf("_39_1"), BbClient.parseCurrentTerms(json, LocalDate.of(2026, 10, 13)))
+        // Two weeks of grace after the spring term, a week before the fall term starts.
+        assertEquals(setOf("_37_1"), BbClient.parseCurrentTerms(json, LocalDate.of(2026, 7, 15)))
+        assertEquals(setOf("_39_1"), BbClient.parseCurrentTerms(json, LocalDate.of(2026, 8, 25)))
+        assertEquals(emptySet<String>(), BbClient.parseCurrentTerms(json, LocalDate.of(2026, 8, 1)))
+        assertNull(BbClient.parseCurrentTerms(JSONObject("""{"results":[{"id":"_1_1"}]}"""), LocalDate.of(2026, 10, 13)))
+        // The fallback's term codes: fall runs into January, terms overlap in February, July and August.
+        assertEquals(setOf("2026FA"), BbClient.currentTermCodes(LocalDate.of(2026, 10, 13)))
+        assertEquals(setOf("2026FA"), BbClient.currentTermCodes(LocalDate.of(2027, 1, 10)))
+        assertEquals(setOf("2026FA", "2027SP"), BbClient.currentTermCodes(LocalDate.of(2027, 2, 25)))
+        assertEquals(setOf("2027SP", "2027SU"), BbClient.currentTermCodes(LocalDate.of(2027, 7, 10)))
+    }
+
+    @Test fun bbDeadlineFromInstructions() {
+        val posted = LocalDateTime.of(2026, 10, 11, 14, 47)
+        assertEquals(
+            LocalDateTime.of(2026, 10, 19, 7, 49),
+            BbClient.deadlineFromText("HW5", "<p>Ch3</p><p>10 11 27</p><p>本次DDL为10月19号7：49，迟交将扣除一定比例的分数</p>", posted),
+        )
+        // A date with no clock means the end of that day; a December post due in January is next year.
+        assertEquals(
+            LocalDateTime.of(2027, 1, 5, 23, 59),
+            BbClient.deadlineFromText("期末报告", "<p>1月5日前提交到 BB</p>", LocalDateTime.of(2026, 12, 20, 9, 0)),
+        )
+        // A date next to a deadline word wins over other dates in the text.
+        assertEquals(
+            LocalDateTime.of(2026, 10, 22, 23, 59),
+            BbClient.deadlineFromText("实验二", "<p>10月15日上课讲解实验要求。</p><p>10月22日前提交实验报告。</p>", posted),
+        )
+        assertEquals(
+            LocalDateTime.of(2026, 10, 21, 23, 59),
+            BbClient.deadlineFromText("作业", "<p>第8周周三前提交</p>", posted, firstTeachingMonday = LocalDate.of(2026, 8, 31)),
+        )
+        assertNull(BbClient.deadlineFromText("HW4", "<p>Ch2</p><p>16, 24</p>", posted))
+    }
 
     @Test fun bbFailureKeepsPreviousAssignments() { FakeCampusServer().use { server ->
         val first = sync(server)

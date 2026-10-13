@@ -7,6 +7,7 @@ import android.webkit.WebSettings
 import cn.edu.ustc.scheduler.Task
 import cn.edu.ustc.scheduler.TaskStore
 import cn.edu.ustc.scheduler.campus.BbAssignment
+import cn.edu.ustc.scheduler.campus.BbDueSource
 import cn.edu.ustc.scheduler.campus.CAMPUS_ZONE
 import cn.edu.ustc.scheduler.campus.CampusEvent
 import cn.edu.ustc.scheduler.campus.CampusHttp
@@ -304,14 +305,16 @@ object CampusRepository {
     }
 
     /**
-     * BB assignments become ordinary tasks keyed `bb:<itemSourceId>`, so they get reminders, the
-     * system calendar and the home page like any other task. See TaskStore.upsertExternal.
+     * BB assignments become ordinary tasks keyed `bb:<gradebook column id>`, so they get reminders,
+     * the system calendar and the home page like any other task. An assignment without any
+     * deadline arrives as 待确认 (dueAt 0); a time the user sets on it survives later syncs.
+     * See TaskStore.upsertExternal.
      */
     private fun applyBb(app: Context, snapshot: CampusSnapshot) {
         if (snapshot.bb.isEmpty()) return
         val now = System.currentTimeMillis()
         val tasks = snapshot.bb.map { a -> bbTask(a, now) }
-        TaskStore(app).use { it.upsertExternal(tasks, snapshot.bb.map { a -> "bb:" + a.id }) }
+        TaskStore(app).use { it.upsertExternal(tasks, snapshot.bb.map { a -> "bb:" + a.id }, true) }
     }
 
     @JvmStatic
@@ -320,14 +323,18 @@ object CampusRepository {
         source = if (a.course.isBlank()) "BB" else "BB · " + a.course
         originalText = "BB 作业 · " + listOf(a.course, a.title).filter { it.isNotBlank() }.joinToString(" · ")
         notes = listOfNotNull(
-            "来自 BB 日程表",
+            when (a.dueSource) {
+                BbDueSource.BB -> "来自 BB，截止时间是老师在 BB 上设置的"
+                BbDueSource.TEXT -> "BB 上没有设置截止时间，这个时间是从作业说明里识别的，请核对原文"
+                BbDueSource.NONE -> "BB 上没有写截止时间，可以自己设置提醒时间，之后同步会保留"
+            },
             when (a.submitted) {
                 true -> "BB 显示已提交"
                 false -> "BB 显示未提交"
                 null -> null
             },
         ).joinToString("；")
-        dueAt = a.due.atZone(CAMPUS_ZONE).toInstant().toEpochMilli()
+        dueAt = a.due?.atZone(CAMPUS_ZONE)?.toInstant()?.toEpochMilli() ?: 0L
         createdAt = now
         if (a.submitted == true) {
             completed = true

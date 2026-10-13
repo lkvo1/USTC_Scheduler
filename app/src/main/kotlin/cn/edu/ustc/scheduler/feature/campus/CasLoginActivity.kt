@@ -2,113 +2,134 @@ package cn.edu.ustc.scheduler.feature.campus
 
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
+import android.graphics.Typeface
 import android.os.Bundle
+import android.view.Gravity
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.webkit.CookieManager
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.material3.Text
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import cn.edu.ustc.scheduler.BuildConfig
 import cn.edu.ustc.scheduler.campus.CampusHttp
 import cn.edu.ustc.scheduler.campus.CasClient
-import cn.edu.ustc.scheduler.ui.theme.UstcTheme
+import cn.edu.ustc.scheduler.feature.home.HomeEmbed
 import java.util.concurrent.Executors
+import kotlin.math.roundToInt
 
 /**
  * Sign-in through the official id.ustc.edu.cn page in a WebView. The user types the password
  * (and any captcha) into the university's page; the app only reads the resulting SOURCEID_TGC
  * cookie, checks it, stores it encrypted and then clears the WebView's cookies.
+ *
+ * Plain Views on purpose, not Compose: hosted in a Compose AndroidView, every character typed
+ * into the page's fields landed before the previous one ("PB" became "BP") with every input
+ * method, while the same page worked in the phone's browser. An ordinary view hierarchy gives
+ * the WebView the same input path as a browser.
  */
 class CasLoginActivity : ComponentActivity() {
     private val worker = Executors.newSingleThreadExecutor()
-    private var status by mutableStateOf("请在统一身份认证页面登录。密码只在学校页面里输入，蜗壳不会读取或保存。")
     private var checking = false
     private var webView: WebView? = null
+    private lateinit var status: TextView
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
-        if (cn.edu.ustc.scheduler.BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true)
-        setContent {
-            UstcTheme {
-                val colors = UstcTheme.colors
-                Column(Modifier.fillMaxSize().background(colors.background).statusBarsPadding().navigationBarsPadding()) {
-                    Box(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 8.dp)) {
-                        Text(
-                            "‹ 取消",
-                            style = UstcTheme.typography.body,
-                            color = colors.accent,
-                            modifier = Modifier.align(Alignment.CenterStart).clickable(role = Role.Button) { finish() }.padding(8.dp),
-                        )
-                        Text("统一身份认证", style = UstcTheme.typography.headline, color = colors.label, modifier = Modifier.align(Alignment.Center))
-                    }
-                    Text(
-                        status,
-                        style = UstcTheme.typography.footnote,
-                        color = colors.secondaryLabel,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                    )
-                    AndroidView(
-                        modifier = Modifier.fillMaxWidth().weight(1f),
-                        factory = { context ->
-                            WebView(context).apply {
-                                settings.javaScriptEnabled = true
-                                settings.domStorageEnabled = true
-                                // Tablet WebViews omit "Mobile" from the user agent and the CAS page then serves a
-                                // desktop layout wider than the screen; ask for the phone layout instead.
-                                if (!settings.userAgentString.contains("Mobile")) {
-                                    settings.userAgentString = settings.userAgentString.replace("Safari/", "Mobile Safari/")
-                                }
-                                settings.builtInZoomControls = true
-                                settings.displayZoomControls = false
-                                webViewClient = object : WebViewClient() {
-                                    override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                                        // Stay on the university's sites; anything else is not part of signing in.
-                                        val host = request.url.host.orEmpty()
-                                        return !(host == "ustc.edu.cn" || host.endsWith(".ustc.edu.cn"))
-                                    }
+        if (BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true)
+        val palette = HomeEmbed.palette(this)
+        fun dp(value: Int) = (value * resources.displayMetrics.density).roundToInt()
 
-                                    override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) = checkCookie()
-                                    override fun onPageFinished(view: WebView, url: String?) = checkCookie()
-                                }
-                                webView = this
-                                // Start from a clean jar so an old cookie cannot be mistaken for a fresh
-                                // login. Clearing is asynchronous, so the page loads only once it is done.
-                                CookieManager.getInstance().removeAllCookies { loadUrl(CasClient.LOGIN_URL) }
-                            }
-                        },
-                    )
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(palette.background)
+        }
+        val header = FrameLayout(this)
+        header.addView(
+            TextView(this).apply {
+                text = "‹ 取消"
+                textSize = 17f
+                setTextColor(palette.accent)
+                setPadding(dp(16), dp(12), dp(16), dp(12))
+                setOnClickListener { finish() }
+            },
+            FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.START or Gravity.CENTER_VERTICAL),
+        )
+        header.addView(
+            TextView(this).apply {
+                text = "统一身份认证"
+                textSize = 17f
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(palette.label)
+            },
+            FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER),
+        )
+        root.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, dp(48)))
+        status = TextView(this).apply {
+            text = "请在统一身份认证页面登录。密码只在学校页面里输入，蜗壳不会读取或保存。"
+            textSize = 13f
+            setTextColor(palette.secondaryLabel)
+            setPadding(dp(16), dp(6), dp(16), dp(6))
+        }
+        root.addView(status)
+
+        val web = WebView(this).apply {
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            // Tablet WebViews omit "Mobile" from the user agent and the CAS page then serves a
+            // desktop layout wider than the screen; ask for the phone layout instead.
+            if (!settings.userAgentString.contains("Mobile")) {
+                settings.userAgentString = settings.userAgentString.replace("Safari/", "Mobile Safari/")
+            }
+            settings.builtInZoomControls = true
+            settings.displayZoomControls = false
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                    // Stay on the university's sites; anything else is not part of signing in.
+                    val host = request.url.host.orEmpty()
+                    return !(host == "ustc.edu.cn" || host.endsWith(".ustc.edu.cn"))
                 }
+
+                override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) = checkCookie()
+                override fun onPageFinished(view: WebView, url: String?) = checkCookie()
             }
         }
+        webView = web
+        root.addView(web, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        setContentView(root)
+
+        // Edge to edge (enforced from Android 15): pad for the system bars, and for the keyboard so
+        // the page shrinks above it instead of being covered.
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowCompat.getInsetsController(window, root).apply {
+            isAppearanceLightStatusBars = !palette.dark
+            isAppearanceLightNavigationBars = !palette.dark
+        }
+        ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            view.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
+            WindowInsetsCompat.CONSUMED
+        }
+
+        // Start from a clean jar so an old cookie cannot be mistaken for a fresh login. Clearing
+        // is asynchronous, so the page loads only once it is done.
+        CookieManager.getInstance().removeAllCookies { web.loadUrl(CasClient.LOGIN_URL) }
     }
 
     private fun checkCookie() {
         if (checking) return
         val tgc = readTgc() ?: return
         checking = true
-        status = "已登录，正在验证…"
+        status.text = "已登录，正在验证…"
         val userAgent = webView?.settings?.userAgentString ?: CampusHttp.DEFAULT_USER_AGENT
         worker.execute {
             val valid = runCatching { CasClient(CampusHttp(userAgent), tgc).isValid() }.getOrDefault(false)
@@ -121,7 +142,7 @@ class CasLoginActivity : ComponentActivity() {
                     finish()
                 } else {
                     checking = false
-                    status = "登录状态验证失败，请重试；如果反复失败，请检查网络。"
+                    status.text = "登录状态验证失败，请重试；如果反复失败，请检查网络。"
                 }
             }
         }

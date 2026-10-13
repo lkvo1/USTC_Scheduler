@@ -70,12 +70,13 @@ python3 -m unittest discover -s tests/device -p 'test_*.py' -v   # 真机脚本�
 - 四个页签都是整页 Compose：今天 `feature/home`、日程 `feature/schedule`、收件箱 `feature/inbox`、设置 `feature/settings`。每个包里有纯逻辑（`HomeModel`、`ScheduleModel`、`SystemStatus.missingSetup`，都有 JVM 单元测试）、无状态的 `*Screen` 和给 Java 的 `*Embed` 入口。页面骨架用 `:core:designsystem` 的 `TabPage`。`MainActivity` 只画底部标签栏（颜色取 `HomeEmbed.palette`），并实现 `HomeActions` / `TaskActions` / `InboxActions` / `SettingsActions`：任务、粘贴、模型配置等对话框仍是 View，云模型分析的请求和取消也在 Java 里。每次任务变化整页重建，所以要跨重建保留的页面状态（日程的清单/月历和筛选、收件箱的草稿）存在 `MainActivity` 字段里，输入框的按键不触发重建。
 - `UiChecks` 靠无障碍文字定位：页签描述“今天”“日程”、加号“添加任务”、任务行“日程详情：…”、勾选圈“完成任务：…”“恢复任务：…”、按钮“本地分析”“复制分析内容”。改界面时保留这些文字。页面要用普通竖向滚动（报告成 ScrollView）而不是 LazyColumn，测试才能滚动查找。选中的分段/筛选在无障碍里不可点击，测试用 `select()`。
 - 其他 Compose 页面（群白名单、监听的应用、任务识别方式、校园账号、24 小时视图）是独立 Activity。界面方向和已定的设计决策见 `docs/modules/ui-design.md`。
+- 例外：统一身份认证登录页 `CasLoginActivity` 故意用普通 View 承载 WebView。放在 Compose 的 `AndroidView` 里时，学校页面输入框里每个字都插到最前面（“PB”变“BP”），系统浏览器里同一页面正常；不要改回 Compose。
 
 ### 数据流
 
 通知导入：`MessageListener`（NotificationListenerService）→ 按 `ListenApps` 过滤包名 → `GroupAllowlistStore` 记录会话并检查白名单 → `TriageService.judge`（关键词 / AI / Jev，云模式失败可退回关键词）→ `TaskStore.importParsedNotification` → `CalendarBridge` 写“蜗壳日程”本地日历 + `ReminderScheduler` 排提前 15 分钟的提醒。
 
-校园数据：`CampusRepository`（单线程 `object`，暴露 `StateFlow<CampusState>`）→ `CampusSync` 依次跑 CAS、教务、第二课堂、BB，单个源失败保留上次结果 → 快照以 JSON 文件缓存（`SnapshotCodec`）。BB 作业经 `TaskStore.upsertExternal` 变成普通任务，键为 `bb:<itemSourceId>`。教务同步得到的第 1 教学周周一会传给 `RuleParser.Options`，用于换算“第 8 周周三”。
+校园数据：`CampusRepository`（单线程 `object`，暴露 `StateFlow<CampusState>`）→ `CampusSync` 依次跑 CAS、教务、第二课堂、BB，单个源失败保留上次结果 → 快照以 JSON 文件缓存（`SnapshotCodec`）。BB 作业只取当前学期的课（REST 接口：学期、选课、成绩列；没设截止时间的从作业说明里识别，REST 不可用时退回日程表），经 `TaskStore.upsertExternal` 变成普通任务，键为 `bb:<成绩列 id>`（等于日程表的 itemSourceId）。教务同步得到的第 1 教学周周一会传给 `RuleParser.Options`，用于换算“第 8 周周三”。
 
 ### TaskStore 的约束
 

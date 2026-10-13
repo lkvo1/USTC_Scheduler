@@ -26,8 +26,8 @@ object TamNoticeParser {
             val id = record.optStringOrNull("id") ?: continue
             val publishedText = record.optStringOrNull(timestampField) ?: continue
             val published = publicationTime(publishedText) ?: continue
-            val title = plain(record.optStringOrNull("title").orEmpty())
-            val body = plain(record.optStringOrNull("content").orEmpty())
+            val title = HtmlText.plain(record.optStringOrNull("title").orEmpty())
+            val body = HtmlText.plain(record.optStringOrNull("content").orEmpty())
             val text = listOf(title, body).filter { it.isNotBlank() }.distinct().joinToString("\n")
             if (text.isBlank()) continue
             val timestamp = published.atZone(parserZone).toInstant().toEpochMilli()
@@ -75,30 +75,4 @@ object TamNoticeParser {
 
     private fun digest(text: String): String = MessageDigest.getInstance("SHA-256")
         .digest(text.toByteArray(Charsets.UTF_8)).take(12).joinToString("") { "%02x".format(it) }
-
-    /** Strip markup without fetching linked resources; leave the decoded notice text readable. */
-    private fun plain(html: String): String {
-        val stripped = html.replace(Regex("(?is)<!--.*?-->|<(script|style)\\b[^>]*>.*?</\\1\\s*>"), "")
-            .replace(Regex("(?i)<br\\b[^>]*>|</(?:p|div|li|tr|h[1-6])\\s*>"), "\n")
-            .replace(Regex("<[^>]*>"), "")
-        return Regex("&(#(?:x|X)[0-9a-fA-F]+|#[0-9]+|[a-zA-Z]+);").replace(stripped) { match ->
-            val entity = match.groupValues[1]
-            val codePoint = when {
-                entity.startsWith("#x", ignoreCase = true) -> entity.substring(2).toIntOrNull(16)
-                entity.startsWith('#') -> entity.substring(1).toIntOrNull()
-                else -> null
-            }
-            if (codePoint != null && Character.isValidCodePoint(codePoint) && codePoint !in 0xD800..0xDFFF) {
-                String(Character.toChars(codePoint))
-            } else entities[entity] ?: match.value
-        }.replace('\u00a0', ' ').replace(Regex("[\\t ]+"), " ")
-            .replace(Regex(" *\n *"), "\n").replace(Regex("\n{3,}"), "\n\n").trim()
-    }
-
-    private val entities = mapOf(
-        "amp" to "&", "lt" to "<", "gt" to ">", "quot" to "\"", "apos" to "'",
-        "nbsp" to " ", "ensp" to " ", "emsp" to " ", "thinsp" to " ",
-        "ndash" to "–", "mdash" to "—", "hellip" to "…", "lsquo" to "‘", "rsquo" to "’",
-        "ldquo" to "“", "rdquo" to "”", "bull" to "•",
-    )
 }
