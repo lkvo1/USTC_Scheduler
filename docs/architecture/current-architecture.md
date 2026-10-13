@@ -1,4 +1,4 @@
-# 当前架构（0.5.0）
+# 当前架构（0.7.0）
 
 这份文档描述仓库里已经实现的代码，合并了原来的 `architecture.md`（接口约定）、`core-rules.md`（提取和安排规则）、`platform-integration.md`（Android 平台模块）和 `chat-assistant.md`（聊天辅助）。要做的新设计写在 [目标架构](target-architecture.md)，Kotlin 迁移的步骤写在 [Kotlin 迁移方案](kotlin-migration.md)，各功能模块的设计写在 [模块文档](../modules/README.md)。
 
@@ -6,7 +6,7 @@
 
 - 原生 Android，包名 `cn.edu.ustc.scheduler`，minSdk 26，targetSdk/compileSdk 35。字节码目标 Java 17。
 - 0.2.0 起是 Kotlin 和 Java 混合工程：构建脚本改成 Kotlin DSL，依赖版本在 `gradle/libs.versions.toml`；引入了 AndroidX、Kotlin 2.1.21 和 Jetpack Compose。新功能用 Kotlin 写，旧的 Java 类原样保留。
-- Gradle 模块：`:app`（应用）、`:core:rules`（纯 Java 规则，JVM 库）、`:core:campus`（统一身份认证、教务、第二课堂，0.3.0）、`:core:triage`（通知任务识别的三种方式，0.4.0）、`:core:designsystem`（Compose 主题和组件）、`:fixture`（测试应用）。
+- Gradle 模块：`:app`（应用）、`:core:rules`（纯 Java 规则，JVM 库）、`:core:campus`（统一身份认证、教务、第二课堂，0.3.0）、`:core:triage`（通知任务识别的三种方式，0.4.0）、`:core:designsystem`（Compose 主题和组件）、`:core:update`（应用内更新的清单、签名和下载，0.7.0）、`:tools:update-publisher`（发布更新的桌面工具，不进 APK）、`:fixture`（测试应用）。
 - 2026-10-12 起四个页签（今天、日程、收件箱、设置）都是整页 Compose，分别在 `feature.home`、`feature.schedule`、`feature.inbox`、`feature.settings`；原来的“沟通”页并进了收件箱。`MainActivity` 只画底部标签栏，并保留 View 写的对话框。Xiaomi Pad 8 上 `ui` 真机阶段通过。
 - debug 构建另有 10 个真机检查类。
 - 本地规则可以完全离线运行；远程模型是可选项，两个云开关默认关闭。界面里会明确标出结果来自本地规则还是 AI。
@@ -100,6 +100,8 @@ flowchart LR
 | `ChatAssistantService` | `:app` | Java | 无障碍服务，读 QQ/微信聊天页可见文字，管理浮层 |
 | `ModelClient` | `:app` | Java | 调用兼容 Chat Completions 的 HTTPS 接口 |
 | `LiveCloudThrottle` | `:core:rules` | Java | 实时云建议的稳定等待和间隔策略 |
+| `update.UpdateClient`、`UpdatePolicy`、`SignedManifest` | `:core:update` | Kotlin | 拉取并验签 `update.json`、判断是否强制更新、下载安装包并核对 SHA-256，见 [应用内更新](../modules/app-update.md) |
+| `feature.update.AppUpdater`、`UpdateDialogHost`、`UpdateInstaller` | `:app` | Kotlin + Compose | 启动时检查更新、更新弹窗、PackageInstaller 安装 |
 
 ## 数据
 
@@ -141,6 +143,15 @@ int priority;   // 1 高，2 中，3 低
 | `mode` | String | `ALL` | `ALL` 收集全部群，`SELECTED` 只收集勾选的群 |
 | `allowed` | StringSet | 空 | 勾选的会话，每项是“包名 + 分隔符 `\u001F` + 标题” |
 | `recent` | String（JSON 数组） | 空 | 最近出现的会话，`{p, t, at}`，最多 100 个 |
+
+### 应用内更新（SharedPreferences `update`，0.7.0）
+
+| key | 类型 | 默认 | 用途 |
+| --- | --- | --- | --- |
+| `envelope` | String | 空 | 上次验签通过的 `update.json`，离线时据此保持强制更新 |
+| `skipped_version_code` | int | 0 | “跳过此版本”的版本号，比它新的版本照常弹窗 |
+
+下载的安装包放在 `cache/updates/`。
 
 ## 主要流程
 
@@ -237,7 +248,7 @@ sequenceDiagram
 
 ### Manifest 权限
 
-`INTERNET`、`READ_CALENDAR`、`WRITE_CALENDAR`、`POST_NOTIFICATIONS`、`RECEIVE_BOOT_COMPLETED`、`SCHEDULE_EXACT_ALARM`、`VIBRATE`，以及自定义的签名级权限 `cn.edu.ustc.scheduler.INTERNAL`（保护内部广播）。`MessageListener` 用 `BIND_NOTIFICATION_LISTENER_SERVICE`，`ChatAssistantService` 用 `BIND_ACCESSIBILITY_SERVICE`。应用禁用备份和数据迁移，禁止明文 HTTP。
+`INTERNET`、`READ_CALENDAR`、`WRITE_CALENDAR`、`POST_NOTIFICATIONS`、`RECEIVE_BOOT_COMPLETED`、`SCHEDULE_EXACT_ALARM`、`VIBRATE`、`REQUEST_INSTALL_PACKAGES`（0.7.0，应用内更新），以及自定义的签名级权限 `cn.edu.ustc.scheduler.INTERNAL`（保护内部广播）。`MessageListener` 用 `BIND_NOTIFICATION_LISTENER_SERVICE`，`ChatAssistantService` 用 `BIND_ACCESSIBILITY_SERVICE`。应用禁用备份和数据迁移，禁止明文 HTTP。0.7.0 起有 `network_security_config.xml`：只对更新服务器 `frp-end.com` 额外信任两张固定的自签名证书，见 [应用内更新](../modules/app-update.md)。
 
 ## 聊天辅助
 

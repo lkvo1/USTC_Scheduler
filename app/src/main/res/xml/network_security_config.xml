@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- HTTPS only. The update site (feature/update, docs/modules/app-update.md) is reached through a
+     SakuraFrp tunnel on frp-end.com whose certificates are self-signed, so connections to that
+     host alone also trust two pinned certificates: SakuraFrp's automatic TLS certificate (renewed
+     by SakuraFrp, current one valid to 2027-09) and our own 20-year one served by nginx for a plain
+     TCP tunnel. Integrity does not rest on TLS: update.json is signed and the APK hash-checked.
+     debug_network_security.xml repeats the frp-end.com entry. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="false">frp-end.com</domain>
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="@raw/update_cert_sakurafrp" />
+            <certificates src="@raw/update_cert_self" />
+        </trust-anchors>
+    </domain-config>
+</network-security-config>

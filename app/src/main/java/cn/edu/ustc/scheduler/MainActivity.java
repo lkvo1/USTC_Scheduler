@@ -23,6 +23,7 @@ import cn.edu.ustc.scheduler.feature.inbox.InboxEmbed;
 import cn.edu.ustc.scheduler.feature.schedule.ScheduleEmbed;
 import cn.edu.ustc.scheduler.feature.settings.SettingsActions;
 import cn.edu.ustc.scheduler.feature.settings.SettingsEmbed;
+import cn.edu.ustc.scheduler.feature.update.AppUpdater;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import java.time.*;
@@ -113,6 +114,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         ReminderScheduler.scheduleDaily(this);
         render();
         handleShare(getIntent());
+        // Each fresh launch checks for a new version; the dialog is a separate window that render() leaves alone.
+        AppUpdater.attach(this,state==null);
     }
     @Override protected void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);handleShare(i);}
     private void handleShare(Intent i){

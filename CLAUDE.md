@@ -13,7 +13,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 需要 JDK 17+（JDK 23 也能跑 Gradle）、Android SDK Platform 35 / Build Tools 35.0.0，`local.properties` 里写 `sdk.dir`（Windows 用正斜杠，不提交）。**仓库必须放在纯英文路径下**，AGP 在 Windows 上遇到中文路径会拒绝构建。Windows 上用 `gradlew.bat`，Git Bash 里可以用 `./gradlew`。
 
 ```bash
-./gradlew :core:rules:test :core:campus:test :core:triage:test :app:testDebugUnitTest   # 全部 JVM 单元测试
+./gradlew :core:rules:test :core:campus:test :core:triage:test :core:update:test :tools:update-publisher:test :app:testDebugUnitTest   # 全部 JVM 单元测试
 ./gradlew :app:assembleDebug :fixture:assembleDebug   # 主应用和测试用 fixture 应用
 ./gradlew :app:lintDebug                              # lint abortOnError=true；基线是调试代码里 15 条 ApplySharedPref warning
 ```
@@ -56,9 +56,11 @@ python3 -m unittest discover -s tests/device -p 'test_*.py' -v   # 真机脚本�
 | `:core:campus` | 纯 Kotlin/JVM | `CasClient`、`EamsClient`、`YoungClient`（第二课堂）、`BbClient`、`CampusSync`、自写 `CookieJar` |
 | `:core:triage` | 纯 Kotlin/JVM，`api` 依赖 `:core:rules` | `TriageEngine` 与 `KeywordJudge` / `LlmJudge`（OpenAI 兼容、Anthropic、Gemini）/ `JevJudge` |
 | `:core:designsystem` | Android 库，Compose | iOS 风格主题和组件（`LargeTitleScaffold`、`GroupedSection`、`ToggleRow`…） |
+| `:core:update` | 纯 Kotlin/JVM | 应用内更新：签名清单 `update.json`（ECDSA P-256）、强制规则 `UpdatePolicy`、`UpdateClient` 拉取和下载校验 |
+| `:tools:update-publisher` | Kotlin JVM 应用 | 发布用桌面工具（`keygen` / `package` / `check`），不进 APK |
 | `:fixture` | Android 应用，Java | 发合成通知、显示合成聊天页的测试应用 |
 
-纯 JVM 模块里的 HTTP 流程都对着本地假服务器测试（`FakeCampusServer`、`FakeApi`）。`:core:campus`、`:core:triage` 对 `org.json` 是 `compileOnly`（Android 自带，打进 APK 会重复），测试里才是 `testImplementation`，不要改成 `implementation`。依赖版本统一在 `gradle/libs.versions.toml`。
+纯 JVM 模块里的 HTTP 流程都对着本地假服务器测试（`FakeCampusServer`、`FakeApi`、`FakeUpdateServer`）。`:core:campus`、`:core:triage`、`:core:update` 对 `org.json` 是 `compileOnly`（Android 自带，打进 APK 会重复），测试里才是 `testImplementation`，不要改成 `implementation`。依赖版本统一在 `gradle/libs.versions.toml`。
 
 ### Java / Kotlin 分工（见 `docs/architecture/kotlin-migration.md`）
 
@@ -88,10 +90,17 @@ SQLite（schema 3）是唯一的真相来源，日历和提醒失败不影响本
 
 SharedPreferences：`settings`（通用设置和计数）、`group_allowlist`（白名单，会话键是“包名 + `\u001F` + 标题”）、`triage`（识别方式）。API 密钥用 `SecretStore`、统一身份认证的 `SOURCEID_TGC` 用 `CredentialVault`，都是 Android Keystore AES-GCM；旧的聊天云分析密钥 `model_key` 仍是明文。会被 instrumentation 切换的设置要用同步 `commit()`，`apply()` 在进程马上被杀时不落盘。
 
+### 发布和应用内更新（见 `docs/modules/app-update.md`）
+
+- release 签名的 keystore、清单签名私钥和密码都在仓库外 `D:\DevTools\keys\`，`local.properties` 的 `releaseSigning=` 指向其中的 properties 文件。不要把它们复制进仓库、日志或对话。
+- 发布新版本：先提高 `versionCode`/`versionName`，在 `release/releases.json` 最前面写更新说明（`security` / `major` 为真即强制更新），再在 Git Bash 里 `bash scripts/publish-update.sh`（`--dry-run` 只构建和签名）。脚本会上传到 frp-end 服务器；这是对外发布，要先得到用户同意。
+- 更新服务器是 frp-end 上的 Docker 容器 `ustc-scheduler-update`（nginx，HTTP 127.0.0.1:18480、HTTPS 127.0.0.1:18443），外网经 SakuraFrp 的 TCP 直通隧道到 18443（不开自动 HTTPS），地址在 `gradle.properties` 的 `updateBaseUrl`。隧道证书是自签名的，App 只对 `frp-end.com` 固定信任 `res/raw/update_cert_*.pem`（`network_security_config.xml`，debug 配置里有同样一段）；换证书要先发一个信任新证书的版本，服务器上的 `~/ustc-scheduler-update/tls/` 不能删。
+
 ### debug 专用部分
 
 - `app/src/debug/`：`DeviceChecks` instrumentation 及各阶段检查类；`debug_network_security.xml` 只对 127.0.0.1 放行明文，用于 `adb reverse` 到电脑上的假 AI/Jev 服务（`scripts/test-triage-device.py`）。release 禁止明文 HTTP。
 - 只有 debug 版接受 `cn.edu.ustc.scheduler.fixture` 的通知，来源标成“调试通知（模拟消息）”。
+- debug 版默认不检查更新（`BuildConfig.UPDATE_BASE_URL` 为空），真机检查不会被更新弹窗挡住；要测更新时用 `-PupdateDebugBaseUrl=http://127.0.0.1:<端口>/` 构建。
 - 真机检查只创建、只清理合成来源的任务（“自动测试”“调试通知（模拟消息）”“蜗壳 · 测试通知”），按本轮 UUID 定向删除，绝不批量删除用户数据。新增合成来源时要同步更新 `DeviceChecks` 里 `cleanup` 的来源白名单；会改用户设置的脚本要先备份、结束时恢复（参考 `triage_backup` / `triage_restore`）。
 
 ## Windows 上的注意事项

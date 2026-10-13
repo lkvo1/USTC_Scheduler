@@ -10,6 +10,7 @@
 | 2026-10-09 | [2026-10-09.md](2026-10-09.md) | 0.1.5（代码未变）；0.2.0（Kotlin 迁移第一步，MatePad Pro 真机回归）；0.3.0（统一身份认证、课表、校园日历） | `aa36e93`；文档重组和 0.2.0 尚未提交 |
 | 2026-10-11 | [2026-10-11.md](2026-10-11.md) | 0.4.0（通知任务识别方式：关键词规则 / AI 接口 / Jev）；0.5.0（BB 作业、监听的应用、首页今日安排） | 尚未提交 |
 | 2026-10-12 | [2026-10-12.md](2026-10-12.md) | 0.5.0 之上：“今天”页改用 Compose，界面参考和设计决策（`d129195`）；全部页签重排为今天 · 日程 · 收件箱 · 设置（Xiaomi Pad 8 上 `core`、`ui` 通过） | `d129195`；重排在其后一个提交 |
+| 2026-10-13 | [2026-10-13.md](2026-10-13.md) | 0.7.0（应用内更新、release 签名、更新服务器；合并了 0.6.0、0.6.1 的助教管理） | `Add in-app updates and release signing (0.7.0)` |
 
 ## 证据文件在哪里
 
@@ -17,11 +18,12 @@
 
 ## 各版本 APK
 
-全部是 debug 签名的开发包，没有正式发布签名。
+0.6.1 及以前是 debug 签名的开发包；0.7.0 起用 release 签名发布，安装包放在更新服务器上（见 [应用内更新](../modules/app-update.md)）。
 
 | 版本 | versionCode | 文件 | SHA-256 |
 | --- | --- | --- | --- |
-| 0.5.0（当前） | 10 | `USTC-Scheduler-0.5.0-debug.apk` | `431acb7b671ec20e9782a00ea4601df2425fefea2cec542c3d3ddd0b8dce862f` |
+| 0.6.0 release（应用内更新的测试版，不含助教管理；合并后改号为 0.7.0，0.7.0 尚未发布） | 11 | 更新服务器上的 `apk/ustc-scheduler-0.6.0-11.apk` | `25a2be52249f0de26c1d35cb107ccef312e6fb19534404b9f20d24758b10c97d` |
+| 0.5.0 | 10 | `USTC-Scheduler-0.5.0-debug.apk` | `431acb7b671ec20e9782a00ea4601df2425fefea2cec542c3d3ddd0b8dce862f` |
 | 0.4.0 | 9 | `USTC-Scheduler-0.4.0-debug.apk` | `e4cdd66b6cd1e69ab94d40f8a73c26436f09fa39fe9e62e3f804ba2d1bb58603` |
 | 0.2.0 | 7 | `USTC-Scheduler-0.2.0-debug.apk` | `f62e0a85003a8e3504e564fad88bd67fc9bc204064a2e92f98de3629b80cb004` |
 | 0.1.5 | 6 | `USTC-Scheduler-0.1.5-debug.apk` | `680bd76ceacb31ac40c6cb09f39f4ee60580337d582cdd6504dc802b48f1a110` |

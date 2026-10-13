@@ -24,6 +24,7 @@ import cn.edu.ustc.scheduler.feature.campus.TeachingAssistantActivity
 import cn.edu.ustc.scheduler.feature.listen.ListenAppsActivity
 import cn.edu.ustc.scheduler.feature.triage.TriageService
 import cn.edu.ustc.scheduler.feature.triage.TriageSettingsActivity
+import cn.edu.ustc.scheduler.feature.update.AppUpdater
 import cn.edu.ustc.scheduler.ui.components.ActionRow
 import cn.edu.ustc.scheduler.ui.components.GroupedSection
 import cn.edu.ustc.scheduler.ui.components.InfoRow
@@ -64,6 +65,10 @@ data class SettingsState(
     val system: SystemStatus,
     val huawei: Boolean,
     val version: String,
+    /** False in builds without an update URL (debug); the 检查更新 row is hidden then. */
+    val updateEnabled: Boolean = false,
+    /** A newer version found by this run's update check, if any. */
+    val newVersion: String? = null,
 ) {
     companion object {
         fun read(context: Context): SettingsState {
@@ -86,6 +91,8 @@ data class SettingsState(
                 system = SystemStatus.read(context),
                 huawei = SystemStatus.huaweiFamily,
                 version = BuildConfig.VERSION_NAME,
+                updateEnabled = AppUpdater.enabled,
+                newVersion = AppUpdater.availableVersion,
             )
         }
     }
@@ -98,7 +105,11 @@ object SettingsEmbed {
         val state = SettingsState.read(activity)
         setContent {
             UstcTheme {
-                SettingsScreen(state, actions, open = { target -> activity.startActivity(Intent(activity, target)) })
+                SettingsScreen(
+                    state, actions,
+                    open = { target -> activity.startActivity(Intent(activity, target)) },
+                    checkUpdate = { AppUpdater.checkNow(activity) },
+                )
             }
         }
     }
@@ -108,7 +119,7 @@ private const val QQ = "com.tencent.mobileqq"
 private const val WECHAT = "com.tencent.mm"
 
 @Composable
-fun SettingsScreen(state: SettingsState, actions: SettingsActions, open: (Class<*>) -> Unit) {
+fun SettingsScreen(state: SettingsState, actions: SettingsActions, open: (Class<*>) -> Unit, checkUpdate: () -> Unit = {}) {
     val colors = UstcTheme.colors
     val on = "已开启" to colors.accent
     val off = "去开启" to colors.warning
@@ -219,11 +230,19 @@ fun SettingsScreen(state: SettingsState, actions: SettingsActions, open: (Class<
         GroupedSection(
             header = "关于",
             footer = "任务只保存在这台设备上。通知权限读不到完整聊天记录，没显示出来的消息也不会补齐。",
-            rows = listOf(
-                { InfoRow("版本", state.version) },
-                { ActionRow("体验提取示例", onClick = { actions.demo() }) },
-                { ActionRow("清理演示与测试日程", onClick = { actions.cleanupDemo() }, destructive = true) },
-            ),
+            rows = buildList<@Composable () -> Unit> {
+                add { InfoRow("版本", state.version) }
+                if (state.updateEnabled) {
+                    add {
+                        NavigationRow(
+                            "检查更新", onClick = checkUpdate,
+                            value = state.newVersion?.let { "新版本 $it" }, valueColor = colors.accent,
+                        )
+                    }
+                }
+                add { ActionRow("体验提取示例", onClick = { actions.demo() }) }
+                add { ActionRow("清理演示与测试日程", onClick = { actions.cleanupDemo() }, destructive = true) }
+            },
         )
     }
 }
@@ -254,7 +273,8 @@ private fun previewState() = SettingsState(
     loggedIn = true, autoImport = true, listenApps = "QQ、微信", groups = "已选 3 个", triage = "关键词规则",
     lastNotificationAt = 0, importedCount = 0, morningHour = 8, eveningHour = 21, chatEnabled = false,
     modelConfigured = false, modelName = "", cloudEnabled = false, cloudLive = false,
-    system = SystemStatus(true, true, true, false, false, false, false), huawei = false, version = "0.5.0",
+    system = SystemStatus(true, true, true, false, false, false, false), huawei = false, version = "0.7.0",
+    updateEnabled = true, newVersion = "0.7.1",
 )
 
 @Preview(name = "Settings · light", showBackground = true, heightDp = 1600)

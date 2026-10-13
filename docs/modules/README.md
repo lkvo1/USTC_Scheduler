@@ -14,6 +14,7 @@ USTC Scheduler 按功能分成下面这些模块。每篇文档写这个模块�
 | 校园账号与数据源 | [ustc-sources.md](ustc-sources.md) | 无 | 统一身份认证、教务课表、考试、BB |
 | 助教管理 | [teaching-assistant.md](teaching-assistant.md) | 0.6.0：复用统一身份认证，读取已录用课程、岗位要求、周/月汇报和未读通知，生成待办与明确期限提醒；真实账号尚未验证 | 真实助教账号验收，确认学期、课程与工作状态一致 |
 | 数据与存储 | [data-storage.md](data-storage.md) | 手写 SQLite，schema 3 | Room，原始消息和判断记录，Keystore 加密 |
+| 应用内更新 | [app-update.md](app-update.md) | 0.7.0：启动检查、签名清单、可跳过和强制更新、PackageInstaller 安装；服务器已部署，公网 11391（TCP 直通，自己的证书）用桌面端核对通过，真机未验证 | 真机验证；后台检查并发通知 |
 
 ## 模块之间怎么连
 
