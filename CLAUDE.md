@@ -93,7 +93,7 @@ SharedPreferences：`settings`（通用设置和计数）、`group_allowlist`（
 ### 发布和应用内更新（见 `docs/modules/app-update.md`）
 
 - release 签名的 keystore、清单签名私钥和密码都在仓库外 `D:\DevTools\keys\`，`local.properties` 的 `releaseSigning=` 指向其中的 properties 文件。不要把它们复制进仓库、日志或对话。
-- 发布新版本：先提高 `versionCode`/`versionName`，在 `release/releases.json` 最前面写更新说明（`security` / `major` 为真即强制更新），再在 Git Bash 里 `bash scripts/publish-update.sh`（`--dry-run` 只构建和签名）。脚本会上传到 frp-end 服务器；这是对外发布，要先得到用户同意。
+- 发布新版本按 `.claude/skills/publish-release/SKILL.md`（`/publish-release`）走：先提高 `versionCode`/`versionName`，在 `release/releases.json` 最前面写更新说明（`security` / `major` 为真即强制更新），提交后在 Git Bash 里 `bash scripts/publish-update.sh`（`--dry-run` 只构建和签名），最后打 `v<版本名>` tag。脚本会上传到 frp-end 服务器；这是对外发布，要先得到用户同意。
 - 更新服务器是 frp-end 上的 Docker 容器 `ustc-scheduler-update`（nginx，HTTP 127.0.0.1:18480、HTTPS 127.0.0.1:18443），外网经 SakuraFrp 的 TCP 直通隧道到 18443（不开自动 HTTPS），地址在 `gradle.properties` 的 `updateBaseUrl`。隧道证书是自签名的，App 只对 `frp-end.com` 固定信任 `res/raw/update_cert_*.pem`（`network_security_config.xml`，debug 配置里有同样一段）；换证书要先发一个信任新证书的版本，服务器上的 `~/ustc-scheduler-update/tls/` 不能删。
 
 ### debug 专用部分

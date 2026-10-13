@@ -137,6 +137,8 @@ sequenceDiagram
 
 ## 发布一个新版本
 
+完整流程（同步远端、和用户确认版本号与是否强制、测试、提交、发布、打 tag、记日志）写成了项目 skill：`.claude/skills/publish-release/SKILL.md`，在 Claude Code 里用 `/publish-release`。下面是最核心的几步。
+
 1. 改 `app/build.gradle.kts` 的 `versionCode`（必须变大）和 `versionName`。
 2. 在 `release/releases.json` 最前面加一条：版本号、日期、`notes`，要强制就写 `"security": true` 或 `"major": true`。
 3. 在 Git Bash 里运行：
@@ -207,7 +209,7 @@ tools/update-publisher/build/install/update-publisher/bin/update-publisher check
 
 - `:core:update:test` 15 条：签名往返、篡改和换钥拒绝、包名不符拒绝、不安全路径、强制规则（安全更新、大版本标记、版本名第一段）、跳过逻辑、本地假服务器上的拉取、404 和重定向、HTTPS 限制、下载校验（篡改、超长、截断、取消后不留文件、已下载的不重复下载）。
 - `:tools:update-publisher:test` 2 条：打包结果能用公钥打开，未来版本的说明不进清单，引号和中文不走样；版本名不符、公钥不符、没写说明时拒绝。
-- 2026-10-13 在 frp-end 上部署了容器，并发布了还没合并助教管理时编号为 0.6.0（versionCode 11）的测试版（合并后改为 0.7.0，见开发日志）。经 SSH 端口转发，以及经公网 `https://frp-end.com:11391/`（固定信任两张证书），用 `check` 拉取、验签、下载核对都通过。
+- 2026-10-13 在 frp-end 上部署了容器，并发布了还没合并助教管理时编号为 0.6.0（versionCode 11）的测试版（合并后改为 0.7.0，见开发日志）；合并后发布了 0.7.0（versionCode 13），经公网 `check` 拉取、验签、下载核对通过。经 SSH 端口转发，以及经公网 `https://frp-end.com:11391/`（固定信任两张证书），用 `check` 拉取、验签、下载核对都通过。
 - 隧道改成 TCP 直通、指向 18443 后，公网出示的是自己的证书（指纹和服务器上一致）。按手机的信任配置拉取、验签、下载 7,359,683 字节通过；只信任自己的证书时也通过；只信任 SakuraFrp 旧证书时按预期失败。
 - 真机上的证书信任、弹窗、下载、权限引导和系统安装都**未验证**（当天没有连接手机）。
 
