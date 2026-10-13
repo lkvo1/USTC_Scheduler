@@ -308,13 +308,24 @@ object CampusRepository {
      * BB assignments become ordinary tasks keyed `bb:<gradebook column id>`, so they get reminders,
      * the system calendar and the home page like any other task. An assignment without any
      * deadline arrives as 待确认 (dueAt 0); a time the user sets on it survives later syncs.
-     * See TaskStore.upsertExternal.
+     * After a complete sync, BB tasks that BB no longer shows are removed (see [BbCleanup]); they
+     * are not remembered as deleted, so one that reappears is imported again. See
+     * TaskStore.upsertExternal and TaskStore.removeExternal.
      */
     private fun applyBb(app: Context, snapshot: CampusSnapshot) {
-        if (snapshot.bb.isEmpty()) return
+        val known = snapshot.bbKnown
+        if (snapshot.bb.isEmpty() && known == null) return
         val now = System.currentTimeMillis()
-        val tasks = snapshot.bb.map { a -> bbTask(a, now) }
-        TaskStore(app).use { it.upsertExternal(tasks, snapshot.bb.map { a -> "bb:" + a.id }, true) }
+        TaskStore(app).use { store ->
+            if (snapshot.bb.isNotEmpty()) {
+                store.upsertExternal(snapshot.bb.map { a -> bbTask(a, now) }, snapshot.bb.map { a -> BbCleanup.KEY_PREFIX + a.id }, true)
+            }
+            if (known != null) {
+                store.removeExternal(BbCleanup.KEY_PREFIX) { key, completed, dueAt ->
+                    BbCleanup.removable(key, completed, dueAt, known, snapshot.syncedAt)
+                }
+            }
+        }
     }
 
     @JvmStatic

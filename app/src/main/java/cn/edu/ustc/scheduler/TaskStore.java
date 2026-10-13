@@ -114,7 +114,10 @@ public final class TaskStore extends SQLiteOpenHelper {
         delete(id, true);
     }
 
-    /** Test/demo cleanup can skip remembering this deletion; existing user decisions are retained. */
+    /**
+     * Test/demo cleanup and {@link #removeExternal} skip remembering this deletion; existing user
+     * decisions are retained.
+     */
     public synchronized void delete(String id, boolean rememberImported) {
         synchronized (WRITE_LOCK) {
             Task task = get(id);
@@ -251,6 +254,34 @@ public final class TaskStore extends SQLiteOpenHelper {
         }
         if (result.added > 0) changed();
         return result;
+    }
+
+    /** Decides, from a task's import key, completion and due time, whether {@link #removeExternal} drops it. */
+    public interface ExternalFilter {
+        boolean remove(String key, boolean completed, long dueAt);
+    }
+
+    /**
+     * Removes tasks imported under {@code keyPrefix} that {@code filter} picks, e.g. BB assignments
+     * the source no longer lists. Unlike a user's delete the keys are not remembered in
+     * ignored_imports, so an item that shows up again is imported again. Calendar events and
+     * reminders go with the task. Returns how many tasks were removed.
+     */
+    public synchronized int removeExternal(String keyPrefix, ExternalFilter filter) {
+        synchronized (WRITE_LOCK) {
+            List<String> ids = new ArrayList<>();
+            try (Cursor cursor = getReadableDatabase().query("tasks", new String[]{"id", "import_key", "completed", "due_at"},
+                    "import_key IS NOT NULL", null, null, null, null)) {
+                while (cursor.moveToNext()) {
+                    String key = cursor.getString(1);
+                    if (key.startsWith(keyPrefix) && filter.remove(key, cursor.getInt(2) != 0, cursor.getLong(3))) {
+                        ids.add(cursor.getString(0));
+                    }
+                }
+            }
+            for (String id : ids) delete(id, false);
+            return ids.size();
+        }
     }
 
     /**

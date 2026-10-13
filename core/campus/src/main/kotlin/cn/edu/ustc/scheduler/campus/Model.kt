@@ -71,6 +71,11 @@ data class CampusSnapshot(
     val tam: TamSnapshot? = null,
     /** TAM runs independently; it must not make the timetable cache appear fresh. */
     val tamSyncedAt: Long = 0,
+    /**
+     * Ids of every assignment visible in the current term's BB courses, when this snapshot's BB sync
+     * read them all; null otherwise. The app removes BB tasks that are missing from it.
+     */
+    val bbKnown: Set<String>? = null,
 ) {
     fun eventsOn(date: LocalDate): List<CampusEvent> = events.filter { DayLayout.occursOn(it, date) }
 

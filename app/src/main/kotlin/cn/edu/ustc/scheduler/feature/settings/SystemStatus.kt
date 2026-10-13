@@ -8,6 +8,7 @@ import cn.edu.ustc.scheduler.ChatAssistantService
 import cn.edu.ustc.scheduler.MessageListener
 import cn.edu.ustc.scheduler.ReminderReceiver
 import cn.edu.ustc.scheduler.ReminderScheduler
+import cn.edu.ustc.scheduler.feature.listen.ListenerConnection
 
 /** What the system currently allows the app to do; read fresh on every render. */
 data class SystemStatus(
@@ -18,6 +19,8 @@ data class SystemStatus(
     val exactAlarms: Boolean,
     val accessibilityEnabled: Boolean,
     val accessibilityConnected: Boolean,
+    /** Access granted, not connected yet, and the app is still waiting for its own rebind attempt. */
+    val listenerReconnecting: Boolean = false,
 ) {
     companion object {
         fun read(context: Context): SystemStatus {
@@ -32,6 +35,7 @@ data class SystemStatus(
                 exactAlarms = Build.VERSION.SDK_INT < 31 || ReminderScheduler.hasExactAlarmAccess(context),
                 accessibilityEnabled = accessibility.contains(pkg),
                 accessibilityConnected = ChatAssistantService.connected,
+                listenerReconnecting = ListenerConnection.reconnecting,
             )
         }
 
@@ -44,7 +48,7 @@ data class SystemStatus(
 /** The permissions the app needs to work on its own; the home page lists the missing ones. */
 enum class SetupStep(val title: String, val detail: String) {
     NOTIFICATION_ACCESS("读取群通知", "从 QQ、微信等应用的通知里自动找出任务"),
-    NOTIFICATION_RECONNECT("重新连接通知读取", "已授权，但服务没有连上。到系统设置里关掉再打开"),
+    NOTIFICATION_RECONNECT("重新连接通知读取", "已授权，但服务没有连上，自动重连也没成功。到系统设置里关掉再打开"),
     CALENDAR("写入系统日历", "任务会出现在独立的“蜗壳日程”日历里"),
     NOTIFICATIONS("发送提醒", "截止前 15 分钟提醒，早晚推送计划"),
 }
@@ -53,7 +57,8 @@ enum class SetupStep(val title: String, val detail: String) {
 fun SystemStatus.missingSetup(): List<SetupStep> = listOfNotNull(
     when {
         !notificationAccess -> SetupStep.NOTIFICATION_ACCESS
-        !listenerConnected -> SetupStep.NOTIFICATION_RECONNECT
+        // While the app's own rebind is under way the step would only flash up and vanish.
+        !listenerConnected && !listenerReconnecting -> SetupStep.NOTIFICATION_RECONNECT
         else -> null
     },
     SetupStep.CALENDAR.takeIf { !calendar },

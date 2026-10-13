@@ -20,6 +20,7 @@ class FakeCampusServer(
     var bbGate: Boolean = false,
     var bbFails: Boolean = false,
     var bbRestFails: Boolean = false,
+    var bbColumnsFail: Boolean = false,
 ) : AutoCloseable {
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
     val base: String get() = "http://127.0.0.1:${server.address.port}"
@@ -255,7 +256,8 @@ class FakeCampusServer(
             )
             parts == listOf("v1", "users", "me", "courses") -> results(membership("_200_1"), membership("_310_1"), membership("_320_1"), membership("_330_1", available = false))
             parts.size == 3 && parts[0] == "v1" && parts[1] == "courses" -> courses[parts[2]]
-            parts.size == 5 && parts[0] == "v2" && parts[3] == "gradebook" && parts[4] == "columns" -> columns[parts[2]]
+            parts.size == 5 && parts[0] == "v2" && parts[3] == "gradebook" && parts[4] == "columns" ->
+                if (bbColumnsFail && parts[2] == "_320_1") return send(x, 500, "{}") else columns[parts[2]]
             parts.size == 5 && parts[0] == "v1" && parts[3] == "contents" -> contents[parts[4]]
             else -> null
         }

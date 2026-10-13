@@ -336,7 +336,17 @@ class CampusSyncTest {
         val source = snapshot.sources.single { it.id == CampusSnapshot.SOURCE_BB }
         assertTrue(source.message, source.ok && source.message.startsWith("5 项作业"))
         assertEquals(4, server.requests.count { it.contains("/launch/attempt/") })
+        // Every visible current-term assignment, in the window or not (_5_1 old undated, _8_1 past);
+        // not the hidden _7_1 and _92_1, nor _90_1 from last term's course.
+        assertEquals(setOf("_1_1", "_2_1", "_3_1", "_4_1", "_5_1", "_6_1", "_8_1"), snapshot.bbKnown)
         assertEquals(snapshot, SnapshotCodec.decode(SnapshotCodec.encode(snapshot)))
+    } }
+
+    @Test fun bbPartialReadKnowsNothing() { FakeCampusServer(bbColumnsFail = true).use { server ->
+        val snapshot = sync(server)
+        // 计算机网络's gradebook failed: its items are missing, so the known set must not be trusted.
+        assertEquals(setOf("_1_1", "_4_1", "_6_1"), snapshot.bb.map { it.id }.toSet())
+        assertNull(snapshot.bbKnown)
     } }
 
     @Test fun bbLeavesOutOtherTermsAndOldOrHiddenItems() { FakeCampusServer().use { server ->
@@ -353,8 +363,10 @@ class CampusSyncTest {
 
     @Test fun bbFallsBackToCalendarWithoutRestApi() { FakeCampusServer(bbRestFails = true).use { server ->
         // _91_1 comes from a 2025FA course: dropped by its 课堂号 even without the term list.
-        val bb = sync(server).bb.associateBy { it.id }
+        val snapshot = sync(server)
+        val bb = snapshot.bb.associateBy { it.id }
         assertEquals(setOf("_1_1", "_2_1", "_3_1"), bb.keys)
+        assertNull(snapshot.bbKnown)
         assertEquals(true, bb.getValue("_1_1").submitted)
         assertEquals(2, server.requests.count { it.contains("/launch/attempt/") })
     } }
@@ -410,6 +422,7 @@ class CampusSyncTest {
         server.bbFails = true
         val second = sync(server, previous = first)
         assertEquals(first.bb, second.bb)
+        assertNull(second.bbKnown)
         assertFalse(second.sources.single { it.id == CampusSnapshot.SOURCE_BB }.ok)
         assertTrue(second.sources.single { it.id == CampusSnapshot.SOURCE_TIMETABLE }.ok)
     } }

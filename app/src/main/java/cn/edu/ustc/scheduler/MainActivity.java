@@ -23,6 +23,7 @@ import cn.edu.ustc.scheduler.feature.inbox.InboxEmbed;
 import cn.edu.ustc.scheduler.feature.schedule.ScheduleEmbed;
 import cn.edu.ustc.scheduler.feature.settings.SettingsActions;
 import cn.edu.ustc.scheduler.feature.settings.SettingsEmbed;
+import cn.edu.ustc.scheduler.feature.listen.ListenerConnection;
 import cn.edu.ustc.scheduler.feature.update.AppUpdater;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
@@ -112,6 +113,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         worker.execute(()->store.rescheduleReminders());
         if(state!=null){tab=state.getInt("tab");scheduleView=state.getInt("schedule_view");filter=state.getInt("filter");chatDraft=state.getString("chat","");analysis=state.getString("analysis","");}
         ReminderScheduler.scheduleDaily(this);
+        ListenerConnection.ensure(this);
         render();
         handleShare(getIntent());
         // Each fresh launch checks for a new version; the dialog is a separate window that render() leaves alone.
@@ -142,6 +144,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             if(Build.VERSION.SDK_INT>=33)registerReceiver(changes,f,Context.RECEIVER_NOT_EXPORTED);else registerLegacyChanges(f);
             registered=true;
         }
+        // Phones often leave the notification listener unbound after killing the process; ask for a rebind
+        // before rendering, so the home page shows "connecting" instead of the reconnect step.
+        ListenerConnection.ensure(this);
         // Pages read permission and listener status when built, so coming back from system settings refreshes them.
         if(tab!=2)render();
         boolean calendarGranted=CalendarBridge.hasPermission(this);

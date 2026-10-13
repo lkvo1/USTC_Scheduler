@@ -10,6 +10,7 @@ import android.service.notification.StatusBarNotification;
 
 import cn.edu.ustc.scheduler.feature.groups.GroupAllowlistStore;
 import cn.edu.ustc.scheduler.feature.listen.ListenApps;
+import cn.edu.ustc.scheduler.feature.listen.ListenerConnection;
 import cn.edu.ustc.scheduler.feature.triage.TriageService;
 import cn.edu.ustc.scheduler.triage.TriageResult;
 
@@ -35,6 +36,8 @@ public final class MessageListener extends NotificationListenerService {
     @Override public void onListenerDisconnected() {
         connected=false;
         getSharedPreferences("settings", 0).edit().putBoolean("listener_connected", false).apply();
+        // Access is still granted; ask to be bound again rather than wait for the user to toggle it.
+        ListenerConnection.requestRebind(new android.content.ComponentName(this, MessageListener.class));
     }
 
     @Override public void onNotificationPosted(StatusBarNotification sbn) {

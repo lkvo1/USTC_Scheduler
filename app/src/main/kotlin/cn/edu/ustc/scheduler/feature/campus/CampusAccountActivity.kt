@@ -22,6 +22,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import cn.edu.ustc.scheduler.campus.BbAssignment
+import cn.edu.ustc.scheduler.campus.BbDueSource
 import cn.edu.ustc.scheduler.campus.CampusSnapshot
 import cn.edu.ustc.scheduler.campus.SourceStatus
 import cn.edu.ustc.scheduler.ui.components.ActionRow
@@ -31,6 +33,7 @@ import cn.edu.ustc.scheduler.ui.components.ToggleRow
 import cn.edu.ustc.scheduler.ui.theme.UstcDimens
 import cn.edu.ustc.scheduler.ui.theme.UstcTheme
 import java.text.SimpleDateFormat
+import java.time.format.DateTimeFormatter
 import java.util.Date
 import java.util.Locale
 
@@ -89,7 +92,7 @@ fun CampusAccountScreen(
                 val snapshot = state.snapshot
                 GroupedSection(
                     header = "数据同步",
-                    footer = "打开日程页时，如果距上次同步超过 12 小时会自动同步一次。BB 作业会变成待办任务（带提醒），在 BB 上已提交的自动标为完成；删掉的 BB 任务不会再加回来。",
+                    footer = "打开日程页时，如果距上次同步超过 12 小时会自动同步一次。BB 作业会变成待办任务（带提醒），在 BB 上已提交的自动标为完成；删掉的 BB 任务不会再加回来；BB 上已经没有的作业（比如往年课程的）在完整同步后自动移除。",
                     rows = buildList {
                         add {
                             ValueRow(
@@ -115,6 +118,19 @@ fun CampusAccountScreen(
                         add { ActionRow(if (state.syncing || state.tamSyncing) "继续同步可用数据源" else "立即同步", onClick = onSync) }
                     },
                 )
+            }
+            val assignments = state.snapshot?.bb.orEmpty()
+            if (bbEnabled && assignments.isNotEmpty()) {
+                item(key = "bb") {
+                    GroupedSection(
+                        header = "最近一次同步的 BB 作业",
+                        footer = "只含本学期的课程，和任务列表无关：删掉的任务这里照样显示。" +
+                            "“BB 设置”是老师在 BB 上设的截止时间，“说明识别”是从作业说明里读出来的，“未写时间”可以在待办里自己设置。",
+                        rows = buildList {
+                            assignments.sortedWith(compareBy({ it.due == null }, { it.due })).forEach { a -> add { BbAssignmentRow(a) } }
+                        },
+                    )
+                }
             }
         }
     }
@@ -146,6 +162,31 @@ private fun sourceName(id: String): String = when (id) {
 
 @Composable
 private fun SourceRow(source: SourceStatus) = ValueRow(sourceName(source.id), source.message, warn = !source.ok)
+
+@Composable
+private fun BbAssignmentRow(a: BbAssignment) {
+    val colors = UstcTheme.colors
+    Column(Modifier.fillMaxWidth().heightIn(min = UstcDimens.rowMinHeight).padding(horizontal = 16.dp, vertical = 10.dp)) {
+        Text(a.title, style = UstcTheme.typography.body, color = colors.label)
+        Text(bbDetail(a), style = UstcTheme.typography.footnote, color = colors.secondaryLabel)
+    }
+}
+
+/** “图论 · 截止 10月19日 07:49 · 说明识别 · 未提交” */
+internal fun bbDetail(a: BbAssignment): String = listOfNotNull(
+    a.course.takeIf { it.isNotBlank() },
+    a.due?.let { "截止 " + it.format(DateTimeFormatter.ofPattern("M月d日 HH:mm", Locale.CHINA)) } ?: "截止时间待确认",
+    when (a.dueSource) {
+        BbDueSource.BB -> "BB 设置"
+        BbDueSource.TEXT -> "说明识别"
+        BbDueSource.NONE -> "未写时间"
+    },
+    when (a.submitted) {
+        true -> "已提交"
+        false -> "未提交"
+        null -> null
+    },
+).joinToString(" · ")
 
 @Composable
 private fun ValueRow(title: String, value: String, warn: Boolean = false) {

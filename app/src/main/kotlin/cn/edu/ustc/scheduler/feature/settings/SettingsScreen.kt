@@ -200,6 +200,7 @@ fun SettingsScreen(state: SettingsState, actions: SettingsActions, open: (Class<
         val sys = state.system
         val listen = when {
             !sys.notificationAccess -> off
+            !sys.listenerConnected && sys.listenerReconnecting -> "连接中…" to colors.secondaryLabel
             !sys.listenerConnected -> "未连接" to colors.warning
             else -> on
         }

@@ -42,7 +42,7 @@ python3 -m unittest discover -s tests/device -p 'test_*.py' -v   # 真机脚本�
 
 - 跑 `ui`、`reminder_lifecycle` 前先 `adb shell am force-stop cn.edu.ustc.scheduler`，否则会回到上次停留的子页面而超时。
 - 小米/HyperOS：主应用要开“后台弹出界面”，否则 `ui` 卡在“启动主界面”；`adb install -r` 后几秒内运行时权限会被清掉，要等几秒再 `pm grant` 并确认 `granted=true`。
-- 主应用的 instrumentation（包括脚本最后的 `cleanup`）会断开通知监听，之后要重新连接；`uiautomator dump` 会让无障碍服务短暂断开，检查无障碍状态要看截图。
+- 主应用的 instrumentation（包括脚本最后的 `cleanup`）会断开通知监听；0.7.2 起打开主界面会自动重连（`ListenerConnection`），没连上再去系统设置里重新连接；`uiautomator dump` 会让无障碍服务短暂断开，检查无障碍状态要看截图。
 - 群白名单是“只收集勾选的群”时，合成测试群会被挡掉，要用 `allowlist_allow` / `allowlist_remove` 阶段临时放行。
 
 ## 架构
@@ -76,7 +76,7 @@ python3 -m unittest discover -s tests/device -p 'test_*.py' -v   # 真机脚本�
 
 通知导入：`MessageListener`（NotificationListenerService）→ 按 `ListenApps` 过滤包名 → `GroupAllowlistStore` 记录会话并检查白名单 → `TriageService.judge`（关键词 / AI / Jev，云模式失败可退回关键词）→ `TaskStore.importParsedNotification` → `CalendarBridge` 写“蜗壳日程”本地日历 + `ReminderScheduler` 排提前 15 分钟的提醒。
 
-校园数据：`CampusRepository`（单线程 `object`，暴露 `StateFlow<CampusState>`）→ `CampusSync` 依次跑 CAS、教务、第二课堂、BB，单个源失败保留上次结果 → 快照以 JSON 文件缓存（`SnapshotCodec`）。BB 作业只取当前学期的课（REST 接口：学期、选课、成绩列；没设截止时间的从作业说明里识别，REST 不可用时退回日程表），经 `TaskStore.upsertExternal` 变成普通任务，键为 `bb:<成绩列 id>`（等于日程表的 itemSourceId）。教务同步得到的第 1 教学周周一会传给 `RuleParser.Options`，用于换算“第 8 周周三”。
+校园数据：`CampusRepository`（单线程 `object`，暴露 `StateFlow<CampusState>`）→ `CampusSync` 依次跑 CAS、教务、第二课堂、BB，单个源失败保留上次结果 → 快照以 JSON 文件缓存（`SnapshotCodec`）。BB 作业只取当前学期的课（REST 接口：学期、选课、成绩列；没设截止时间的从作业说明里识别，REST 不可用时退回日程表），经 `TaskStore.upsertExternal` 变成普通任务，键为 `bb:<成绩列 id>`（等于日程表的 itemSourceId）；完整同步后用快照里的 `bbKnown` 移除 BB 上已经没有的作业。教务同步得到的第 1 教学周周一会传给 `RuleParser.Options`，用于换算“第 8 周周三”。
 
 ### TaskStore 的约束
 
@@ -84,7 +84,7 @@ SQLite（schema 3）是唯一的真相来源，日历和提醒失败不影响本
 
 - 锁顺序固定为“实例 `synchronized` → 全局 `WRITE_LOCK`”。`ReminderScheduler.scheduleCurrent` / `cancelCurrent` 只能在持有 `WRITE_LOCK` 时调用（有 `Thread.holdsLock` 检查）。恢复提醒只传任务 ID，在锁内重读当前任务（`rescheduleReminder`、`withCurrentTask`）。
 - 导入入口语义不同：`importText`（用户主动，不查忽略表）、`importNotification` / `importParsedNotification`（自动导入，遵守 `ignored_imports`）、`upsertExternal`（外部数据源，按键更新）。自动导入按来源、标题、原文、截止时间算 SHA-256 指纹，`import_key` 唯一约束防并发重复。
-- `delete(id)` 会把自动导入任务的指纹记进 `ignored_imports`，同一通知不会再导入；`delete(id, false)` 只给测试清理用。
+- `delete(id)` 会把自动导入任务的指纹记进 `ignored_imports`，同一通知不会再导入；`delete(id, false)` 只给测试清理和 `removeExternal` 用；`removeExternal` 在 BB 完整同步后移除 BB 上已经没有的作业（规则在 `BbCleanup`），不记入忽略表，作业重新出现时会再导入。
 - 每次变更发包内广播 `TaskStore.ACTION_CHANGED`。`dueAt=0` 表示截止时间待确认，不写日历、不排提醒。
 
 ### 设置和密钥

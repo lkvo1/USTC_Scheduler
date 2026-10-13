@@ -69,9 +69,13 @@ class CampusSync(
         }
 
         var bb = previous?.bb.orEmpty()
+        // Only a fresh, complete BB read may tell the app which tasks BB no longer has.
+        var bbKnown: Set<String>? = null
         if (includeBb) {
             try {
-                bb = syncBb(http, cas, now, semester?.firstMonday)
+                val read = syncBb(http, cas, now, semester?.firstMonday)
+                bb = read.items
+                bbKnown = read.known
                 val nowLocal = LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(now), CAMPUS_ZONE)
                 val open = bb.count { it.submitted != true && (it.due == null || it.due.isAfter(nowLocal)) }
                 sources += SourceStatus(CampusSnapshot.SOURCE_BB, true, "${bb.size} 项作业，$open 项未截止且未确认提交", bb.size)
@@ -99,7 +103,7 @@ class CampusSync(
             }
         }
 
-        return CampusSnapshot(now, semester, events.sortedBy { it.start }, sources, bb, tam, tamSyncedAt)
+        return CampusSnapshot(now, semester, events.sortedBy { it.start }, sources, bb, tam, tamSyncedAt, bbKnown)
     }
 
     /**
@@ -108,7 +112,7 @@ class CampusSync(
      * items and for those due between 7 days ago and 30 days ahead (so a just-missed deadline
      * that was in fact submitted gets marked done), at most [MAX_STATUS_CHECKS] pages per sync.
      */
-    private fun syncBb(http: CampusHttp, cas: CasClient, now: Long, firstTeachingMonday: LocalDate?): List<BbAssignment> {
+    private fun syncBb(http: CampusHttp, cas: CasClient, now: Long, firstTeachingMonday: LocalDate?): BbSync {
         val client = BbClient(http, cas, endpoints.bb)
         client.login()
         val zonedNow = java.time.Instant.ofEpochMilli(now).atZone(CAMPUS_ZONE)
@@ -161,6 +165,7 @@ object SnapshotCodec {
             }
         })
         .put("tam", snapshot.tam?.let(TamCacheCodec::encode))
+        .put("bbKnown", snapshot.bbKnown?.let { JSONArray(it.sorted()) } ?: JSONObject.NULL)
         .toString()
 
     fun decode(text: String): CampusSnapshot? = runCatching {
@@ -199,6 +204,7 @@ object SnapshotCodec {
             },
             tam = root.optJSONObject("tam")?.let(TamCacheCodec::decode),
             tamSyncedAt = root.optLong("tamSyncedAt"),
+            bbKnown = root.optJSONArray("bbKnown")?.let { array -> (0 until array.length()).map { array.getString(it) }.toSet() },
         )
     }.getOrNull()
 }

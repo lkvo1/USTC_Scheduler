@@ -39,6 +39,13 @@ data class BbAssignment(
 data class BbCourse(val id: String, val courseId: String, val name: String)
 
 /**
+ * One BB sync. [known] holds the ids of every assignment the student can see in the current
+ * term's courses, in the window or not, when every course was read; it is null after any failed
+ * read or the calendar fallback, so nothing may be cleaned up on its basis.
+ */
+data class BbSync(val items: List<BbAssignment>, val known: Set<String>?)
+
+/**
  * www.bb.ustc.edu.cn (Blackboard Learn 3300, Original experience), following
  * docs/third party techniques/bb-assignments.md:
  * 1. off campus, pass the network center's gate with a CAS ticket for its own service URL;
@@ -92,27 +99,42 @@ class BbClient(
         now: ZonedDateTime,
         firstTeachingMonday: LocalDate? = null,
         checkStatus: (BbAssignment) -> Boolean = { false },
-    ): List<BbAssignment> {
+    ): BbSync {
         val nowLocal = now.withZoneSameInstant(CAMPUS_ZONE).toLocalDateTime()
-        val items = restAssignments(nowLocal, firstTeachingMonday)
-            ?: return assignments(now.minusDays(PAST_DAYS), now.plusDays(FUTURE_DAYS), checkStatus, currentTermCodes(nowLocal.toLocalDate()))
-        return items.map { item -> if (checkStatus(item)) item.copy(submitted = submitted(item)) else item }
+        val read = restAssignments(nowLocal, firstTeachingMonday)
+            ?: return BbSync(assignments(now.minusDays(PAST_DAYS), now.plusDays(FUTURE_DAYS), checkStatus, currentTermCodes(nowLocal.toLocalDate())), null)
+        return BbSync(
+            read.items.map { item -> if (checkStatus(item)) item.copy(submitted = submitted(item)) else item },
+            if (read.complete) read.known else null,
+        )
+    }
+
+    /** What one REST pass found; [complete] turns false on any read that could have hidden a current assignment. */
+    private class RestRead {
+        val items = ArrayList<BbAssignment>()
+        val known = HashSet<String>()
+        var complete = true
     }
 
     /** Null when the REST API is unusable (so the caller falls back to the calendar). */
-    private fun restAssignments(now: LocalDateTime, firstMonday: LocalDate?): List<BbAssignment>? {
+    private fun restAssignments(now: LocalDateTime, firstMonday: LocalDate?): RestRead? {
         val terms = json("/learn/api/public/v1/terms?limit=200")?.let { parseCurrentTerms(it, now.toLocalDate()) } ?: return null
-        if (terms.isEmpty()) return emptyList()
-        val courses = currentCourses(terms) ?: return null
-        return courses.flatMap { course -> runCatching { courseAssignments(course, now, firstMonday) }.getOrDefault(emptyList()) }
+        val read = RestRead()
+        // Between terms nothing is current; report it as incomplete so no task is cleaned up on that basis.
+        if (terms.isEmpty()) return read.apply { complete = false }
+        val courses = currentCourses(terms, read) ?: return null
+        for (course in courses) {
+            runCatching { courseAssignments(course, now, firstMonday, read) }.onFailure { read.complete = false }
+        }
+        return read
     }
 
     /**
      * Enrolled courses in [terms], newest first. Course ids grow with creation time, so the walk
      * stops after [MAX_OLD_COURSES] courses in a row from other terms instead of reading every
-     * course the student ever took.
+     * course the student ever took. A course that cannot be read makes [read] incomplete.
      */
-    fun currentCourses(terms: Set<String>): List<BbCourse>? {
+    private fun currentCourses(terms: Set<String>, read: RestRead): List<BbCourse>? {
         val ids = ArrayList<String>()
         var next: String? = "/learn/api/public/v1/users/me/courses?limit=100"
         var pages = 0
@@ -130,6 +152,7 @@ class BbClient(
         var misses = 0
         for (id in ids.distinct().sortedByDescending(::numericId)) {
             val c = json("/learn/api/public/v1/courses/$id?fields=id,courseId,name,termId,availability")
+            if (c == null) read.complete = false
             if (c != null && c.optStringOrNull("termId") in terms) {
                 misses = 0
                 if (c.optJSONObject("availability")?.optString("available") != "No") {
@@ -143,33 +166,48 @@ class BbClient(
     }
 
     /**
-     * One course's assignments inside the window. Content hidden from students is skipped even
-     * when its column has a date: a course copied from last year carries last year's assignments,
-     * dates shifted into this year, until the teacher releases them.
+     * One course's assignments inside the window go to [read]'s items; every assignment the
+     * student can see, inside the window or not, goes to its known set. Content hidden from
+     * students is skipped even when its column has a date: a course copied from last year carries
+     * last year's assignments, dates shifted into this year, until the teacher releases them.
      */
-    private fun courseAssignments(course: BbCourse, now: LocalDateTime, firstMonday: LocalDate?): List<BbAssignment> {
-        val columns = json("/learn/api/public/v2/courses/${course.id}/gradebook/columns?limit=200")?.let(::parseColumns) ?: return emptyList()
+    private fun courseAssignments(course: BbCourse, now: LocalDateTime, firstMonday: LocalDate?, read: RestRead) {
+        val columns = json("/learn/api/public/v2/courses/${course.id}/gradebook/columns?limit=200")?.let(::parseColumns)
+        if (columns == null) {
+            read.complete = false
+            return
+        }
         val from = now.minusDays(PAST_DAYS)
         val until = now.plusDays(FUTURE_DAYS)
         fun inWindow(due: LocalDateTime) = !due.isBefore(from) && !due.isAfter(until)
-        return columns.mapNotNull { column ->
+        for (column in columns) {
             fun assignment(due: LocalDateTime?, source: BbDueSource) =
                 BbAssignment(column.id, GRADABLE_ITEM, column.name, course.name, due, null, source)
             val set = column.due?.let { LocalDateTime.ofInstant(it, CAMPUS_ZONE) }
-            if (set != null && !inWindow(set)) return@mapNotNull null
+            if (set != null && !inWindow(set)) {
+                read.known += column.id
+                continue
+            }
             val content = json("/learn/api/public/v1/courses/${course.id}/contents/${column.contentId}")
-            if (content?.optJSONObject("availability")?.optString("available") == "No") return@mapNotNull null
-            // A dated item stays when its content cannot be read; it was listed to the student.
-            if (set != null) return@mapNotNull assignment(set, BbDueSource.BB)
-            content ?: return@mapNotNull null
+            if (content?.optJSONObject("availability")?.optString("available") == "No") continue
+            if (set != null) {
+                // A dated item stays when its content cannot be read; it was listed to the student.
+                read.known += column.id
+                read.items += assignment(set, BbDueSource.BB)
+                continue
+            }
+            if (content == null) {
+                read.complete = false
+                continue
+            }
+            read.known += column.id
             val posted = content.optStringOrNull("created")
                 ?.let { runCatching { LocalDateTime.ofInstant(Instant.parse(it), CAMPUS_ZONE) }.getOrNull() }
-                ?: return@mapNotNull null
+                ?: continue
             val written = deadlineFromText(column.name, content.optString("body"), posted, firstMonday)
             when {
-                written != null -> if (inWindow(written)) assignment(written, BbDueSource.TEXT) else null
-                posted.isAfter(now.minusDays(UNDATED_DAYS)) -> assignment(null, BbDueSource.NONE)
-                else -> null
+                written != null -> if (inWindow(written)) read.items += assignment(written, BbDueSource.TEXT)
+                posted.isAfter(now.minusDays(UNDATED_DAYS)) -> read.items += assignment(null, BbDueSource.NONE)
             }
         }
     }

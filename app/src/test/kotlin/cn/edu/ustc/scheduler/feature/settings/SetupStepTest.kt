@@ -23,4 +23,8 @@ class SetupStepTest {
     @Test fun grantedButDisconnectedListenerAsksToReconnect() {
         assertEquals(listOf(SetupStep.NOTIFICATION_RECONNECT), ready.copy(listenerConnected = false).missingSetup())
     }
+
+    @Test fun noReconnectStepWhileTheAppIsRebinding() {
+        assertTrue(ready.copy(listenerConnected = false, listenerReconnecting = true).missingSetup().isEmpty())
+    }
 }
