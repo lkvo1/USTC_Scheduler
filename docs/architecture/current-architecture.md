@@ -102,7 +102,7 @@ flowchart LR
 | `LiveCloudThrottle` | `:core:rules` | Java | 实时云建议的稳定等待和间隔策略 |
 | `update.UpdateClient`、`UpdatePolicy`、`SignedManifest` | `:core:update` | Kotlin | 拉取并验签 `update.json`、判断是否强制更新、下载安装包并核对 SHA-256，见 [应用内更新](../modules/app-update.md) |
 | `feature.update.AppUpdater`、`UpdateDialogHost`、`UpdateInstaller` | `:app` | Kotlin + Compose | 启动时检查更新、更新弹窗、PackageInstaller 安装 |
-| `feature.wellbeing.*` | `:app` | Kotlin + Compose | 心情与休息（2026-10-16，未编译验证）：求助页、心情签到、一分钟呼吸和 5-4-3-2-1、心情记录；过了截止的任务换措辞并可直接改时间；首页本周负荷、先做一小步、担心清单。纯逻辑在 `MoodModel`、`DistressSignals`、`Relax`、`Overdue`、`LoadModel`、`FirstStep`、`WorryModel`，页面都在 `WellbeingActivity`，见 [情绪支持与压力疏导](../modules/wellbeing.md) |
+| `feature.wellbeing.*` | `:app` | Kotlin + Compose | 心情与休息（2026-10-16，未编译验证）：求助页、心情签到、一分钟呼吸和 5-4-3-2-1、心情记录；过了截止的任务换措辞并可直接改时间；首页本周负荷、先做一小步、担心清单；去向规划。纯逻辑在 `MoodModel`、`DistressSignals`、`Relax`、`Overdue`、`LoadModel`、`FirstStep`、`WorryModel`、`PathModel`，页面都在 `WellbeingActivity`，见 [情绪支持与压力疏导](../modules/wellbeing.md) |
 
 ## 数据
 
@@ -156,7 +156,7 @@ int priority;   // 1 高，2 中，3 低
 
 ### 心情与休息（`wellbeing.db` 和 SharedPreferences `wellbeing`，2026-10-16）
 
-`wellbeing.db` 和 `scheduler.db` 分开。版本 1 是 `mood_entries` 表，版本 2 加了 `worries` 表（`id`、`created_at`、`text` 加密、`state`、`task_id`、`resolved_at`）。`mood_entries`：`id`、`at`、`kind`（DAY / MOMENT）、`energy`、`pleasantness`（+1 / -1，只写了回答时为 0）、`words`、`reasons`（`\u001F` 分隔）、`note`（用 Keystore 别名 `wellbeing_v1` 的 AES-GCM 密钥加密）。“删除全部心情数据”删库、删密钥。
+`wellbeing.db` 和 `scheduler.db` 分开。版本 1 是 `mood_entries` 表，版本 2 加了 `worries` 表（`id`、`created_at`、`text` 加密、`state`、`task_id`、`resolved_at`），版本 3 加了 `path_plans`（按 `slot` 存，标题和问题加密，四个 0 到 10 的数）和 `path_experiments`（`task_id`、`slot`、`created_at`）。`mood_entries`：`id`、`at`、`kind`（DAY / MOMENT）、`energy`、`pleasantness`（+1 / -1，只写了回答时为 0）、`words`、`reasons`（`\u001F` 分隔）、`note`（用 Keystore 别名 `wellbeing_v1` 的 AES-GCM 密钥加密）。“删除全部心情数据”删库、删密钥。
 
 | key | 类型 | 默认 | 用途 |
 | --- | --- | --- | --- |

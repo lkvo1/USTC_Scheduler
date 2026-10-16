@@ -54,6 +54,14 @@ object WellbeingCopy {
     const val WORRY_TIME_TITLE = "担心时间到了"
     const val AI_REFUSED = "这段话不会发给 AI。它值得说给一个人听。"
 
+    const val PATH_TITLE = "去向规划"
+    const val PATH_INTRO = "写下三种五年后的样子：现在打算走的路；这条路走不通时的另一条；不考虑钱和别人怎么看时想走的路。不用选出哪一条，这里也不比较它们，写下来是为了看到自己不只有一条路。"
+    const val PATH_PRIVACY = "三条路只存在这台手机上，加密保存，改动会自动保存。变成任务的只有小实验和关键日期本身。"
+    const val PATH_EXPERIMENT_HINT = "这个月就能做的一件小事"
+    const val PATH_ACTIVITIES_EMPTY = "接下来 30 天没有第二课堂活动，或者还没有登录统一身份认证。"
+    const val PATH_ACTIVITIES_NOTE = "加进来会变成一项任务，开始前 15 分钟提醒。"
+    const val PATH_DATES_NOTE = "每年的日期不同，蜗壳不内置。点一个，填上今年的日期，之后和其他任务一样提醒。"
+
     fun recorded(days: Int): String = "已经记了 $days 天。漏记的日子不会清零。"
     fun homeRecorded(days: Int): String = "已经记了 $days 天"
     fun eveningQuestion(question: String): String = "今天的问题：$question"
@@ -71,9 +79,11 @@ object WellbeingCopy {
             HISTORY_EMPTY, EXPORT_NOTE, DELETE_ALL_CONFIRM, EVENING_CHECK_IN,
             FIRST_STEP_TITLE, FIRST_STEP_LINK, FIRST_STEP_ACTION, FIRST_STEP_WHEN, FIRST_STEP_WHERE, FIRST_STEP_NOTE, FIRST_STEP_MISSING, FIRST_STEP_PAST, AI_FAILED,
             WORRY_TITLE, WORRY_INTRO, WORRY_PRIVACY, WORRY_EMPTY, WORRY_ACTION_HINT, WORRY_TIME_TITLE, AI_REFUSED, AiText.LABEL,
+            PATH_TITLE, PATH_INTRO, PATH_PRIVACY, PATH_EXPERIMENT_HINT, PATH_ACTIVITIES_EMPTY, PATH_ACTIVITIES_NOTE, PATH_DATES_NOTE,
             recorded(3), homeRecorded(3), eveningQuestion(EveningQuestions.all.first()),
             firstStepSaved("今天 20:00", "列三个要点"), worryDropped(2), worryTimeText(3),
         ) + EveningQuestions.all + Grounding.steps + FirstStep.templates + FirstStep.places +
+            PathModel.prompts + PathModel.gauges + PathModel.experimentIdeas + PathModel.keyDates +
             Quadrant.entries.flatMap { listOf(it.label) + it.words } +
             (HelpResources.campus + HelpResources.national + HelpResources.emergency).flatMap { listOf(it.title, it.detail) }
 }

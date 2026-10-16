@@ -18,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import cn.edu.ustc.scheduler.TaskStore
 import cn.edu.ustc.scheduler.campus.CAMPUS_ZONE
+import cn.edu.ustc.scheduler.campus.CampusEvent
 import cn.edu.ustc.scheduler.feature.campus.CampusRepository
 import cn.edu.ustc.scheduler.ui.theme.UstcTheme
 import org.json.JSONArray
@@ -28,7 +29,7 @@ import java.time.LocalDateTime
 import java.util.concurrent.Executors
 
 /** The pages of the 心情与休息 group; each opens as its own [WellbeingActivity]. */
-enum class WellbeingPage { HELP, CHECK_IN, BREATHING, GROUNDING, HISTORY, FIRST_STEP, WORRIES }
+enum class WellbeingPage { HELP, CHECK_IN, BREATHING, GROUNDING, HISTORY, FIRST_STEP, WORRIES, PATHS }
 
 /**
  * Hosts one wellbeing page, chosen by the intent. Everything here works offline; the database is
@@ -44,6 +45,7 @@ class WellbeingActivity : ComponentActivity() {
     private var history by mutableStateOf<List<MoodEntry>?>(null)
     private var stepForm by mutableStateOf(FirstStepForm())
     private var worryUi by mutableStateOf(WorryUi())
+    private var pathUi by mutableStateOf(PathUi())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -59,6 +61,7 @@ class WellbeingActivity : ComponentActivity() {
             WellbeingPage.HISTORY -> loadHistory()
             WellbeingPage.FIRST_STEP -> loadFirstStep()
             WellbeingPage.WORRIES -> loadWorries()
+            WellbeingPage.PATHS -> loadPaths()
             else -> Unit
         }
         setContent { UstcTheme { Content() } }
@@ -100,6 +103,7 @@ class WellbeingActivity : ComponentActivity() {
                 onPickTime = ::pickStartTime, onAskAi = ::askStepAi, onSave = ::saveStep, onBack = ::finish, onHelp = help,
             )
             WellbeingPage.WORRIES -> WorriesScreen(worryUi, worryActions)
+            WellbeingPage.PATHS -> PathsScreen(pathUi, pathActions)
         }
     }
 
@@ -378,6 +382,113 @@ class WellbeingActivity : ComponentActivity() {
         override fun crisisCall() = contact(HelpResources.national.first())
 
         override fun crisisHelp() = startActivity(helpIntent(this@WellbeingActivity, crisis = true))
+
+        override fun back() = finish()
+
+        override fun help() = open(WellbeingPage.HELP)
+    }
+
+    // ---- 去向规划 ----
+
+    private fun loadPaths() {
+        val app = applicationContext
+        worker.execute {
+            val outcome = runCatching {
+                val (plans, links) = WellbeingStore(app).use { PathModel.allSlots(it.paths()) to it.experiments() }
+                // A task the user deleted simply drops out of the list.
+                val experiments = TaskStore(app).use { tasks ->
+                    links.mapValues { (_, ids) -> ids.mapNotNull { id -> tasks.get(id)?.let { Experiment(it.id, it.title.orEmpty(), it.dueAt, it.completed) } } }
+                }
+                val activities = PathModel.upcomingActivities(CampusRepository.load(app).snapshot?.events.orEmpty(), LocalDateTime.now(CAMPUS_ZONE))
+                Triple(plans, experiments, activities)
+            }
+            runOnUiThread {
+                outcome.onSuccess { (plans, experiments, activities) ->
+                    pathUi = pathUi.copy(loaded = true, plans = plans, experiments = experiments, activities = activities)
+                }.onFailure {
+                    pathUi = pathUi.copy(loaded = true)
+                    toast(WellbeingCopy.SAVE_FAILED)
+                }
+            }
+        }
+    }
+
+    /** Saves [task] as a small experiment of [slot] (none when null), then reloads the page. */
+    private fun saveExperimentTask(task: cn.edu.ustc.scheduler.Task, slot: Int?) {
+        val app = applicationContext
+        worker.execute {
+            val ok = runCatching {
+                TaskStore(app).use { it.save(task) }
+                if (slot != null) WellbeingStore(app).use { it.addExperiment(slot, task.id) }
+            }.isSuccess
+            runOnUiThread { toast(if (ok) "已加进日程：" + task.title else WellbeingCopy.SAVE_FAILED) }
+            if (ok) loadPaths()
+        }
+    }
+
+    /** Date, then time; [onPicked] gets epoch millis. */
+    private fun pickDateTime(defaultHour: Int, onPicked: (Long) -> Unit) {
+        val now = LocalDateTime.now(CAMPUS_ZONE)
+        DatePickerDialog(this, { _, year, month, day ->
+            TimePickerDialog(this, { _, hour, minute ->
+                onPicked(LocalDateTime.of(year, month + 1, day, hour, minute).atZone(CAMPUS_ZONE).toInstant().toEpochMilli())
+            }, defaultHour, 0, true).show()
+        }, now.year, now.monthValue - 1, now.dayOfMonth).show()
+    }
+
+    private val pathActions = object : PathActions {
+        override fun change(plan: PathPlan) {
+            val updated = plan.copy(updatedAt = System.currentTimeMillis())
+            pathUi = pathUi.copy(plans = pathUi.plans.map { if (it.slot == plan.slot) updated else it })
+            val app = applicationContext
+            worker.execute { runCatching { WellbeingStore(app).use { it.savePath(updated) } } }
+        }
+
+        override fun startAdding(slot: Int) {
+            pathUi = pathUi.copy(
+                adding = if (pathUi.adding == slot) null else slot,
+                actionText = "",
+                choices = PathModel.experimentChoices(LocalDateTime.now(CAMPUS_ZONE)),
+            )
+        }
+
+        override fun actionText(text: String) {
+            pathUi = pathUi.copy(actionText = text)
+        }
+
+        override fun saveExperiment(dueAt: Long) {
+            val slot = pathUi.adding ?: return
+            val action = pathUi.actionText.trim()
+            if (action.isEmpty()) {
+                toast(WellbeingCopy.PATH_EXPERIMENT_HINT)
+                return
+            }
+            pathUi = pathUi.copy(adding = null, actionText = "")
+            saveExperimentTask(PathModel.experimentTask(action, dueAt, System.currentTimeMillis()), slot)
+        }
+
+        override fun pickExperimentDate() {
+            if (pathUi.actionText.isBlank()) {
+                toast(WellbeingCopy.PATH_EXPERIMENT_HINT)
+                return
+            }
+            pickDateTime(19) { saveExperiment(it) }
+        }
+
+        override fun addActivity(event: CampusEvent) {
+            val names = pathUi.plans.map { p -> "第 ${p.slot} 条：" + p.title.ifBlank { PathModel.prompts[p.slot - 1] } } + "不归到哪一条"
+            AlertDialog.Builder(this@WellbeingActivity)
+                .setTitle("归到哪一条路？")
+                .setItems(names.toTypedArray()) { _, n ->
+                    saveExperimentTask(PathModel.activityTask(event, System.currentTimeMillis()), pathUi.plans.getOrNull(n)?.slot)
+                }
+                .setNegativeButton("取消", null)
+                .show()
+        }
+
+        override fun addKeyDate(name: String) {
+            pickDateTime(9) { dueAt -> saveExperimentTask(PathModel.keyDateTask(name, dueAt, System.currentTimeMillis()), null) }
+        }
 
         override fun back() = finish()
 

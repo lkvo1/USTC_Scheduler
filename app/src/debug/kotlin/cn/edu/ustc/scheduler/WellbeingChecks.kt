@@ -3,6 +3,7 @@ package cn.edu.ustc.scheduler
 import android.content.Context
 import cn.edu.ustc.scheduler.feature.wellbeing.DistressSignals
 import cn.edu.ustc.scheduler.feature.wellbeing.MoodEntry
+import cn.edu.ustc.scheduler.feature.wellbeing.PathPlan
 import cn.edu.ustc.scheduler.feature.wellbeing.Quadrant
 import cn.edu.ustc.scheduler.feature.wellbeing.Reason
 import cn.edu.ustc.scheduler.feature.wellbeing.Worry
@@ -14,11 +15,13 @@ import cn.edu.ustc.scheduler.feature.wellbeing.WellbeingStore
 import java.util.UUID
 
 /**
- * Phase `wellbeing`: writes one synthetic check-in and one synthetic worry, reads them back
+ * Phase `wellbeing`: writes one synthetic check-in, worry and path, reads them back
  * through the Keystore cipher and deletes them by id. The user's own entries and switches are
  * not touched; the cached day count is recomputed after the delete.
  */
 object WellbeingChecks {
+    private const val PATH_SLOT = 99
+
     @JvmStatic
     fun run(context: Context): String {
         val out = StringBuilder()
@@ -57,6 +60,21 @@ object WellbeingChecks {
                 store.deleteWorry(worry.id)
             }
             check(store.pendingWorryCount() == pendingBefore) { "合成担心没有删掉" }
+            // Slot 99 is outside the three the page shows, so the user's paths are never touched.
+            val path = PathPlan(PATH_SLOT, title = marker, questions = listOf("一", "", "三"), resources = 2, liking = 9)
+            val fakeTask = UUID.randomUUID().toString()
+            try {
+                store.savePath(path)
+                store.addExperiment(PATH_SLOT, fakeTask)
+                val back = store.paths().firstOrNull { it.slot == PATH_SLOT }
+                check(back != null && back.title == marker && back.questions == path.questions && back.resources == 2 && back.liking == 9) { "去向规划读回不一致" }
+                check(store.experiments()[PATH_SLOT] == listOf(fakeTask)) { "小实验关联读回不一致" }
+                out.append("PASS: wellbeing path round trip\n")
+            } finally {
+                store.deletePath(PATH_SLOT)
+                store.removeExperiment(fakeTask)
+            }
+            check(store.paths().none { it.slot == PATH_SLOT } && store.experiments()[PATH_SLOT] == null) { "合成去向规划没有删掉" }
         }
         check(WellbeingSettings.recordedDays(context) == daysBefore) { "删除后累计天数没有恢复" }
         check(DistressSignals.matches("不想活了") && !DistressSignals.matches("有点累")) { "危险信号匹配不对" }

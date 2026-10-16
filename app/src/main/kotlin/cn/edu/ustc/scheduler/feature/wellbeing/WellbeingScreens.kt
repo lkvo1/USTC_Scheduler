@@ -283,12 +283,15 @@ internal fun SectionLabel(text: String) {
     )
 }
 
-/** Wrapped toggle chips, four to a row; plain Rows so no experimental layout API is needed. */
+/**
+ * Wrapped toggle chips in plain Rows, so no experimental layout API is needed. How many share a
+ * row comes from the longest label, so long labels get a row each on a phone.
+ */
 @Composable
 internal fun Chips(options: List<String>, selected: Set<String>, onToggle: (String) -> Unit) {
     val colors = UstcTheme.colors
     Column(Modifier.padding(horizontal = UstcDimens.pageGutter), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        options.chunked(4).forEach { row ->
+        options.chunked(chipsPerRow(options)).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { option ->
                     val on = option in selected
@@ -310,6 +313,12 @@ internal fun Chips(options: List<String>, selected: Set<String>, onToggle: (Stri
 }
 
 private fun <T> Set<T>.toggle(value: T): Set<T> = if (value in this) this - value else this + value
+
+/** About 13dp per character plus padding, in a 300dp-wide column; between one and four. */
+internal fun chipsPerRow(options: List<String>): Int {
+    val longest = options.maxOfOrNull { it.length } ?: 1
+    return (300 / (longest * 13 + 36)).coerceIn(1, 4)
+}
 
 // ---- 首页的签到卡片 ----
 

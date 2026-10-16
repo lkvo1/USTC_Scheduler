@@ -25,10 +25,12 @@ class WellbeingStore(context: Context) : SQLiteOpenHelper(context.applicationCon
     override fun onCreate(db: SQLiteDatabase) {
         createMoods(db)
         createWorries(db)
+        createPaths(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) createWorries(db)
+        if (oldVersion < 3) createPaths(db)
     }
 
     @Synchronized
@@ -118,6 +120,73 @@ class WellbeingStore(context: Context) : SQLiteOpenHelper(context.applicationCon
         writableDatabase.delete("worries", "id=?", arrayOf(id))
     }
 
+    @Synchronized
+    fun savePath(plan: PathPlan) {
+        val values = ContentValues().apply {
+            put("slot", plan.slot)
+            put("title", WellbeingCipher.seal(plan.title.trim().take(PathModel.TITLE_LIMIT)))
+            put("questions", WellbeingCipher.seal(PathModel.joinQuestions(plan.questions.map { it.take(PathModel.QUESTION_LIMIT) })))
+            put("resources", plan.resources.coerceIn(0, 10))
+            put("liking", plan.liking.coerceIn(0, 10))
+            put("confidence", plan.confidence.coerceIn(0, 10))
+            put("fit", plan.fit.coerceIn(0, 10))
+            put("updated_at", plan.updatedAt)
+        }
+        writableDatabase.insertWithOnConflict("path_plans", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    @Synchronized
+    fun paths(): List<PathPlan> {
+        val result = ArrayList<PathPlan>()
+        readableDatabase.query("path_plans", null, null, null, null, null, "slot ASC").use { c ->
+            while (c.moveToNext()) {
+                fun int(name: String) = c.getInt(c.getColumnIndexOrThrow(name))
+                result += PathPlan(
+                    slot = int("slot"),
+                    title = WellbeingCipher.open(c.getString(c.getColumnIndexOrThrow("title"))).orEmpty(),
+                    questions = PathModel.splitQuestions(WellbeingCipher.open(c.getString(c.getColumnIndexOrThrow("questions"))).orEmpty()),
+                    resources = int("resources"),
+                    liking = int("liking"),
+                    confidence = int("confidence"),
+                    fit = int("fit"),
+                    updatedAt = c.getLong(c.getColumnIndexOrThrow("updated_at")),
+                )
+            }
+        }
+        return result
+    }
+
+    @Synchronized
+    fun deletePath(slot: Int) {
+        writableDatabase.delete("path_plans", "slot=?", arrayOf(slot.toString()))
+    }
+
+    /** Links a task created as a small experiment to its path; the text lives in the task. */
+    @Synchronized
+    fun addExperiment(slot: Int, taskId: String, at: Long = System.currentTimeMillis()) {
+        val values = ContentValues().apply {
+            put("task_id", taskId)
+            put("slot", slot)
+            put("created_at", at)
+        }
+        writableDatabase.insertWithOnConflict("path_experiments", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    /** Task ids by slot, oldest first. */
+    @Synchronized
+    fun experiments(): Map<Int, List<String>> {
+        val result = LinkedHashMap<Int, MutableList<String>>()
+        readableDatabase.query("path_experiments", arrayOf("slot", "task_id"), null, null, null, null, "created_at ASC").use { c ->
+            while (c.moveToNext()) result.getOrPut(c.getInt(0)) { ArrayList() } += c.getString(1)
+        }
+        return result
+    }
+
+    @Synchronized
+    fun removeExperiment(taskId: String) {
+        writableDatabase.delete("path_experiments", "task_id=?", arrayOf(taskId))
+    }
+
     /** Only the timestamps are read, so no note is decrypted just to count days. */
     private fun refreshCounts() {
         val days = HashSet<Long>()
@@ -149,8 +218,8 @@ class WellbeingStore(context: Context) : SQLiteOpenHelper(context.applicationCon
 
     companion object {
         const val NAME = "wellbeing.db"
-        // 1: mood_entries. 2: worries.
-        private const val VERSION = 2
+        // 1: mood_entries. 2: worries. 3: path_plans, path_experiments.
+        private const val VERSION = 3
         internal const val SEPARATOR = "\u001F"
 
         internal fun split(value: String): List<String> = if (value.isEmpty()) emptyList() else value.split(SEPARATOR)
@@ -167,6 +236,16 @@ class WellbeingStore(context: Context) : SQLiteOpenHelper(context.applicationCon
             db.execSQL(
                 "CREATE TABLE IF NOT EXISTS worries (id TEXT PRIMARY KEY NOT NULL, created_at INTEGER NOT NULL, text TEXT NOT NULL, " +
                     "state TEXT NOT NULL, task_id TEXT, resolved_at INTEGER NOT NULL DEFAULT 0)",
+            )
+        }
+
+        private fun createPaths(db: SQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS path_plans (slot INTEGER PRIMARY KEY NOT NULL, title TEXT NOT NULL, questions TEXT NOT NULL, " +
+                    "resources INTEGER NOT NULL, liking INTEGER NOT NULL, confidence INTEGER NOT NULL, fit INTEGER NOT NULL, updated_at INTEGER NOT NULL)",
+            )
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS path_experiments (task_id TEXT PRIMARY KEY NOT NULL, slot INTEGER NOT NULL, created_at INTEGER NOT NULL)",
             )
         }
 

@@ -358,7 +358,7 @@ private fun WorryRow(worry: Worry, ui: WorryUi, actions: WorryActions) {
 }
 
 @Composable
-private fun SmallAction(text: String, secondary: Boolean = false, onClick: () -> Unit) {
+internal fun SmallAction(text: String, secondary: Boolean = false, onClick: () -> Unit) {
     Text(
         text, style = UstcTheme.typography.footnote,
         color = if (secondary) UstcTheme.colors.secondaryLabel else UstcTheme.colors.accent,

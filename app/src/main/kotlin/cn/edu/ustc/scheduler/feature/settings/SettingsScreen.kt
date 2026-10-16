@@ -231,6 +231,7 @@ fun SettingsScreen(
                     )
                 },
                 { NavigationRow("担心清单", onClick = { openWellbeing(WellbeingPage.WORRIES) }, subtitle = "先记下来，每周过一遍") },
+                { NavigationRow("去向规划", onClick = { openWellbeing(WellbeingPage.PATHS) }, subtitle = "写下三种五年，这个月做一个小实验") },
                 {
                     ToggleRow(
                         "过了截止的任务换个说法", checked = gentleOverdue,
