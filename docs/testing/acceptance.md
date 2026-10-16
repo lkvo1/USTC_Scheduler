@@ -68,4 +68,5 @@
 | B16 | 助教管理系统：已录用课程、周/月汇报、未读通知生成待办和提醒 | 部分：0.6.0 在小米 23127PN0CC 上 `external_sync` 合成检查通过；0.6.1 用真实账号跑 `tam_sync`，独立同步 3314 毫秒，读到 1 门课程、16 项工作。逐项内容核对和真实提醒送达未验证，见 [助教管理](../modules/teaching-assistant.md) |
 | B18 | 从科大邮箱收取日程 | 未实现。2026-10-13 完成调研，推荐手机上用 IMAP 只读收件箱，复用任务识别方式和 TaskStore 入库，见 [邮箱日程调研](../third%20party%20techniques/mail-schedule.md) |
 | B19 | 情绪支持第一批：求助入口、过了截止的任务换措辞并可直接改时间、心情签到、一分钟呼吸和 5-4-3-2-1、晚间复盘的问题、心情记录导出和删除 | 已实现未验证（2026-10-16）：代码写完，没有编译，`WellbeingModelTest` 12 个用例、`HomeModelTest` 和 `ScheduleModelTest` 各 1 个、`CoreTest` 5 条断言都还没运行；debug 阶段 `wellbeing` 没在真机上跑过；求助电话没有打电话核对。见 [情绪支持与压力疏导](../modules/wellbeing.md) |
+| B20 | 情绪支持第二批：首页本周负荷、先做一小步（可选 AI 拆步骤）、担心清单（每周提醒，可选 AI 理一理） | 已实现未验证（2026-10-16）：代码写完，没有编译，`WellbeingPlanningTest` 12 个用例和 `TriageTest` 新增的 1 个都还没运行；真实 AI 服务没调用过；担心时间的通知没在真机上收到过 |
 | B17 | 读取免打扰的 QQ/微信群里的日程 | 未实现。2026-10-13 完成调研，推荐“由蜗壳托管免打扰”的端上方案，见 [免打扰群聊调研](../third%20party%20techniques/muted-group-messages.md) |

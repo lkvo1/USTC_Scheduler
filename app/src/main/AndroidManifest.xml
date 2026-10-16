@@ -39,6 +39,7 @@
             <meta-data android:name="android.accessibilityservice" android:resource="@xml/chat_accessibility"/>
         </service>
         <receiver android:name=".ReminderReceiver" android:exported="false"/>
+        <receiver android:name=".feature.wellbeing.WellbeingReceiver" android:exported="false"/>
         <receiver android:name=".feature.update.UpdateInstallReceiver" android:exported="false"/>
         <receiver android:name=".BootReceiver" android:exported="true">
             <intent-filter>

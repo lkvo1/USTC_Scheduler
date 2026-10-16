@@ -24,10 +24,11 @@ class WellbeingStore(context: Context) : SQLiteOpenHelper(context.applicationCon
 
     override fun onCreate(db: SQLiteDatabase) {
         createMoods(db)
+        createWorries(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // Version 1 is the first release of this database.
+        if (oldVersion < 2) createWorries(db)
     }
 
     @Synchronized
@@ -63,6 +64,60 @@ class WellbeingStore(context: Context) : SQLiteOpenHelper(context.applicationCon
         refreshCounts()
     }
 
+    @Synchronized
+    fun saveWorry(worry: Worry) {
+        val values = ContentValues().apply {
+            put("id", worry.id)
+            put("created_at", worry.createdAt)
+            put("text", WellbeingCipher.seal(worry.text.trim().take(WorryModel.TEXT_LIMIT)))
+            put("state", worry.state.name)
+            if (worry.taskId == null) putNull("task_id") else put("task_id", worry.taskId)
+            put("resolved_at", worry.resolvedAt)
+        }
+        writableDatabase.insertWithOnConflict("worries", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    /** Oldest first. An entry whose key is gone reads as "（无法读取）" so it can still be cleared. */
+    @Synchronized
+    fun worries(): List<Worry> {
+        val result = ArrayList<Worry>()
+        readableDatabase.query("worries", null, null, null, null, null, "created_at ASC").use { c ->
+            while (c.moveToNext()) {
+                val taskIndex = c.getColumnIndexOrThrow("task_id")
+                result += Worry(
+                    id = c.getString(c.getColumnIndexOrThrow("id")),
+                    createdAt = c.getLong(c.getColumnIndexOrThrow("created_at")),
+                    text = WellbeingCipher.open(c.getString(c.getColumnIndexOrThrow("text"))) ?: "（无法读取）",
+                    state = runCatching { WorryState.valueOf(c.getString(c.getColumnIndexOrThrow("state"))) }.getOrDefault(WorryState.OPEN),
+                    taskId = if (c.isNull(taskIndex)) null else c.getString(taskIndex),
+                    resolvedAt = c.getLong(c.getColumnIndexOrThrow("resolved_at")),
+                )
+            }
+        }
+        return result
+    }
+
+    /** Count of worries still on the list, without decrypting any of them. */
+    @Synchronized
+    fun pendingWorryCount(): Int = readableDatabase.rawQuery(
+        "SELECT COUNT(*) FROM worries WHERE state IN ('OPEN','PARKED')", null,
+    ).use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
+
+    @Synchronized
+    fun setWorryState(id: String, state: WorryState, taskId: String? = null, at: Long = System.currentTimeMillis()) {
+        val values = ContentValues().apply {
+            put("state", state.name)
+            if (taskId != null) put("task_id", taskId)
+            put("resolved_at", if (state == WorryState.OPEN) 0L else at)
+        }
+        writableDatabase.update("worries", values, "id=?", arrayOf(id))
+    }
+
+    @Synchronized
+    fun deleteWorry(id: String) {
+        writableDatabase.delete("worries", "id=?", arrayOf(id))
+    }
+
     /** Only the timestamps are read, so no note is decrypted just to count days. */
     private fun refreshCounts() {
         val days = HashSet<Long>()
@@ -94,7 +149,8 @@ class WellbeingStore(context: Context) : SQLiteOpenHelper(context.applicationCon
 
     companion object {
         const val NAME = "wellbeing.db"
-        private const val VERSION = 1
+        // 1: mood_entries. 2: worries.
+        private const val VERSION = 2
         internal const val SEPARATOR = "\u001F"
 
         internal fun split(value: String): List<String> = if (value.isEmpty()) emptyList() else value.split(SEPARATOR)
@@ -105,6 +161,13 @@ class WellbeingStore(context: Context) : SQLiteOpenHelper(context.applicationCon
                     "energy INTEGER NOT NULL, pleasantness INTEGER NOT NULL, words TEXT NOT NULL, reasons TEXT NOT NULL, note TEXT)",
             )
             db.execSQL("CREATE INDEX IF NOT EXISTS mood_entries_at ON mood_entries(at)")
+        }
+
+        private fun createWorries(db: SQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS worries (id TEXT PRIMARY KEY NOT NULL, created_at INTEGER NOT NULL, text TEXT NOT NULL, " +
+                    "state TEXT NOT NULL, task_id TEXT, resolved_at INTEGER NOT NULL DEFAULT 0)",
+            )
         }
 
         /** 删除全部心情数据: the database file, the key that sealed it and the cached counts. */

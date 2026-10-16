@@ -80,7 +80,7 @@ fun HelpLink(onClick: () -> Unit, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun Paragraph(text: String, secondary: Boolean = false) {
+internal fun Paragraph(text: String, secondary: Boolean = false) {
     Text(
         text,
         style = if (secondary) UstcTheme.typography.footnote else UstcTheme.typography.body,
@@ -89,7 +89,7 @@ private fun Paragraph(text: String, secondary: Boolean = false) {
     )
 }
 
-private val cardPadding = Modifier.padding(horizontal = UstcDimens.pageGutter, vertical = 6.dp)
+internal val cardPadding = Modifier.padding(horizontal = UstcDimens.pageGutter, vertical = 6.dp)
 
 // ---- 找人聊聊 ----
 
@@ -276,7 +276,7 @@ private fun QuadrantTile(quadrant: Quadrant, selected: Boolean, onClick: () -> U
 }
 
 @Composable
-private fun SectionLabel(text: String) {
+internal fun SectionLabel(text: String) {
     Text(
         text, style = UstcTheme.typography.footnote, color = UstcTheme.colors.secondaryLabel,
         modifier = Modifier.padding(start = UstcDimens.pageGutter + 4.dp, top = 12.dp, bottom = 6.dp),
@@ -285,7 +285,7 @@ private fun SectionLabel(text: String) {
 
 /** Wrapped toggle chips, four to a row; plain Rows so no experimental layout API is needed. */
 @Composable
-private fun Chips(options: List<String>, selected: Set<String>, onToggle: (String) -> Unit) {
+internal fun Chips(options: List<String>, selected: Set<String>, onToggle: (String) -> Unit) {
     val colors = UstcTheme.colors
     Column(Modifier.padding(horizontal = UstcDimens.pageGutter), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         options.chunked(4).forEach { row ->

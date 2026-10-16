@@ -5,6 +5,8 @@ import cn.edu.ustc.scheduler.feature.wellbeing.DistressSignals
 import cn.edu.ustc.scheduler.feature.wellbeing.MoodEntry
 import cn.edu.ustc.scheduler.feature.wellbeing.Quadrant
 import cn.edu.ustc.scheduler.feature.wellbeing.Reason
+import cn.edu.ustc.scheduler.feature.wellbeing.Worry
+import cn.edu.ustc.scheduler.feature.wellbeing.WorryState
 import cn.edu.ustc.scheduler.feature.wellbeing.WellbeingActivity
 import cn.edu.ustc.scheduler.feature.wellbeing.WellbeingPage
 import cn.edu.ustc.scheduler.feature.wellbeing.WellbeingSettings
@@ -12,9 +14,9 @@ import cn.edu.ustc.scheduler.feature.wellbeing.WellbeingStore
 import java.util.UUID
 
 /**
- * Phase `wellbeing`: writes one synthetic check-in, reads it back through the Keystore cipher and
- * deletes it by id. The user's own entries and switches are not touched; the cached day count is
- * recomputed after the delete.
+ * Phase `wellbeing`: writes one synthetic check-in and one synthetic worry, reads them back
+ * through the Keystore cipher and deletes them by id. The user's own entries and switches are
+ * not touched; the cached day count is recomputed after the delete.
  */
 object WellbeingChecks {
     @JvmStatic
@@ -42,6 +44,19 @@ object WellbeingChecks {
                 store.deleteMood(entry.id)
             }
             check(store.moods().none { it.id == entry.id }) { "合成签到没有删掉" }
+            val worry = Worry(createdAt = System.currentTimeMillis(), text = marker)
+            val pendingBefore = store.pendingWorryCount()
+            try {
+                store.saveWorry(worry)
+                check(store.worries().firstOrNull { it.id == worry.id }?.text == marker) { "担心加密后读回不一致" }
+                check(store.pendingWorryCount() == pendingBefore + 1) { "待处理担心计数不对" }
+                store.setWorryState(worry.id, WorryState.DROPPED)
+                check(store.worries().first { it.id == worry.id }.state == WorryState.DROPPED) { "担心状态没有更新" }
+                out.append("PASS: wellbeing worry round trip\n")
+            } finally {
+                store.deleteWorry(worry.id)
+            }
+            check(store.pendingWorryCount() == pendingBefore) { "合成担心没有删掉" }
         }
         check(WellbeingSettings.recordedDays(context) == daysBefore) { "删除后累计天数没有恢复" }
         check(DistressSignals.matches("不想活了") && !DistressSignals.matches("有点累")) { "危险信号匹配不对" }

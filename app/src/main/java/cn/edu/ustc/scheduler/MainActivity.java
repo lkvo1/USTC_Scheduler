@@ -28,6 +28,7 @@ import cn.edu.ustc.scheduler.feature.update.AppUpdater;
 import cn.edu.ustc.scheduler.feature.wellbeing.Overdue;
 import cn.edu.ustc.scheduler.feature.wellbeing.RescheduleChoice;
 import cn.edu.ustc.scheduler.feature.wellbeing.WellbeingActivity;
+import cn.edu.ustc.scheduler.feature.wellbeing.WellbeingAlarms;
 import cn.edu.ustc.scheduler.feature.wellbeing.WellbeingNotices;
 import cn.edu.ustc.scheduler.feature.wellbeing.WellbeingSettings;
 import androidx.core.view.WindowCompat;
@@ -122,6 +123,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         worker.execute(()->store.rescheduleReminders());
         if(state!=null){tab=state.getInt("tab");scheduleView=state.getInt("schedule_view");filter=state.getInt("filter");chatDraft=state.getString("chat","");analysis=state.getString("analysis","");}
         ReminderScheduler.scheduleDaily(this);
+        WellbeingAlarms.schedule(this);
         ListenerConnection.ensure(this);
         render();
         handleShare(getIntent());
@@ -242,7 +244,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     private void detail(Task t){
         String text="来源："+t.source+"\n截止："+(t.dueAt==0?"待确认":format(t.dueAt))+"\n日历："+(t.calendarEventId>0?"已同步系统日历":"尚未同步")+
                 (t.notes==null||t.notes.isEmpty()?"":"\n\n"+t.notes)+(t.originalText==null||t.originalText.isEmpty()?"":"\n\n原始文字\n"+t.originalText);
-        new AlertDialog.Builder(this).setTitle(t.title).setMessage(text).setPositiveButton("编辑",(d,w)->editTask(t)).setNeutralButton("删除",(d,w)->confirmDelete(t)).setNegativeButton("关闭",null).show();
+        AlertDialog.Builder b=new AlertDialog.Builder(this).setTitle(t.title).setMessage(text).setPositiveButton("编辑",(d,w)->editTask(t)).setNeutralButton("删除",(d,w)->confirmDelete(t)).setNegativeButton("关闭",null);
+        // 先做一小步 (docs/modules/wellbeing.md): a link under the text, so the three buttons the UI checks tap stay as they are.
+        final AlertDialog[] shown=new AlertDialog[1];
+        if(!t.completed){
+            LinearLayout extra=dialogColumn();
+            extra.addView(link("先做一小步 ›",v->{if(shown[0]!=null)shown[0].dismiss();startActivity(WellbeingActivity.firstStepIntent(this,t.id));}));
+            b.setView(extra);
+        }
+        shown[0]=b.show();
     }
     private void confirmDelete(Task t){
         AlertDialog.Builder b=new AlertDialog.Builder(this).setTitle("删除这项日程？").setNegativeButton("保留",null).setPositiveButton("删除",(x,y)->saveWork(()->store.delete(t.id),"已删除"));

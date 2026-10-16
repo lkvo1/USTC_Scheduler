@@ -88,7 +88,16 @@ class LlmJudge(private val http: JsonHttp, private val zone: ZoneId = ZoneId.sys
         }
     }
 
-    fun request(config: LlmConfig, prompt: String): Triple<String, Map<String, String>, JSONObject> {
+    /**
+     * Free-text answer to [prompt] under [system], for callers outside triage (the wellbeing
+     * module's task breakdown). Same protocols, HTTPS rules and retries as [judge].
+     */
+    fun ask(config: LlmConfig, system: String, prompt: String): String {
+        val (url, headers, body) = request(config, prompt, system)
+        return content(config.protocol, http.post(url, headers, body, ROUTE))
+    }
+
+    fun request(config: LlmConfig, prompt: String, system: String = SYSTEM): Triple<String, Map<String, String>, JSONObject> {
         val base = config.baseUrl.trim().ifBlank { config.protocol.defaultBase }.trimEnd('/')
         val key = config.apiKey.trim()
         return when (config.protocol) {
@@ -96,7 +105,7 @@ class LlmJudge(private val http: JsonHttp, private val zone: ZoneId = ZoneId.sys
                 if (base.endsWith("/chat/completions")) base else "$base/chat/completions",
                 mapOf("Authorization" to "Bearer $key") + attribution(base),
                 JSONObject().put("model", config.model.trim()).put("temperature", 0)
-                    .put("messages", JSONArray().put(message("system", SYSTEM)).put(message("user", prompt))),
+                    .put("messages", JSONArray().put(message("system", system)).put(message("user", prompt))),
             )
             LlmProtocol.ANTHROPIC -> Triple(
                 when {
@@ -105,7 +114,7 @@ class LlmJudge(private val http: JsonHttp, private val zone: ZoneId = ZoneId.sys
                     else -> "$base/v1/messages"
                 },
                 mapOf("x-api-key" to key, "anthropic-version" to "2023-06-01"),
-                JSONObject().put("model", config.model.trim()).put("max_tokens", 800).put("system", SYSTEM)
+                JSONObject().put("model", config.model.trim()).put("max_tokens", 800).put("system", system)
                     .put("messages", JSONArray().put(message("user", prompt))),
             )
             LlmProtocol.GEMINI -> Triple(
@@ -113,7 +122,7 @@ class LlmJudge(private val http: JsonHttp, private val zone: ZoneId = ZoneId.sys
                 else (if (base.endsWith("/v1beta") || base.endsWith("/v1")) base else "$base/v1beta") + "/models/${config.model.trim()}:generateContent",
                 mapOf("x-goog-api-key" to key),
                 JSONObject()
-                    .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", SYSTEM))))
+                    .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", system))))
                     .put("contents", JSONArray().put(JSONObject().put("role", "user").put("parts", JSONArray().put(JSONObject().put("text", prompt)))))
                     .put("generationConfig", JSONObject().put("temperature", 0)),
             )

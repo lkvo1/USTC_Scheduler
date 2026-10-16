@@ -1,6 +1,8 @@
 package cn.edu.ustc.scheduler.feature.wellbeing
 
 import android.app.AlertDialog
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -14,16 +16,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import cn.edu.ustc.scheduler.TaskStore
 import cn.edu.ustc.scheduler.campus.CAMPUS_ZONE
+import cn.edu.ustc.scheduler.feature.campus.CampusRepository
 import cn.edu.ustc.scheduler.ui.theme.UstcTheme
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.util.concurrent.Executors
 
 /** The pages of the 心情与休息 group; each opens as its own [WellbeingActivity]. */
-enum class WellbeingPage { HELP, CHECK_IN, BREATHING, GROUNDING, HISTORY }
+enum class WellbeingPage { HELP, CHECK_IN, BREATHING, GROUNDING, HISTORY, FIRST_STEP, WORRIES }
 
 /**
  * Hosts one wellbeing page, chosen by the intent. Everything here works offline; the database is
@@ -37,6 +42,8 @@ class WellbeingActivity : ComponentActivity() {
     private var error by mutableStateOf<String?>(null)
     private var result by mutableStateOf<CheckInResult?>(null)
     private var history by mutableStateOf<List<MoodEntry>?>(null)
+    private var stepForm by mutableStateOf(FirstStepForm())
+    private var worryUi by mutableStateOf(WorryUi())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -48,7 +55,12 @@ class WellbeingActivity : ComponentActivity() {
                 form = form.copy(question = EveningQuestions.forDay(now.toLocalDate()))
             }
         }
-        if (page == WellbeingPage.HISTORY) loadHistory()
+        when (page) {
+            WellbeingPage.HISTORY -> loadHistory()
+            WellbeingPage.FIRST_STEP -> loadFirstStep()
+            WellbeingPage.WORRIES -> loadWorries()
+            else -> Unit
+        }
         setContent { UstcTheme { Content() } }
     }
 
@@ -82,6 +94,12 @@ class WellbeingActivity : ComponentActivity() {
             WellbeingPage.BREATHING -> BreathingScreen(onBack = ::finish, onHelp = help)
             WellbeingPage.GROUNDING -> GroundingScreen(onBack = ::finish, onHelp = help)
             WellbeingPage.HISTORY -> HistoryScreen(history, onDelete = ::deleteOne, onExport = ::export, onDeleteAll = ::confirmDeleteAll, onBack = ::finish)
+            WellbeingPage.FIRST_STEP -> FirstStepScreen(
+                stepForm,
+                onChange = { stepForm = it.copy(error = null) },
+                onPickTime = ::pickStartTime, onAskAi = ::askStepAi, onSave = ::saveStep, onBack = ::finish, onHelp = help,
+            )
+            WellbeingPage.WORRIES -> WorriesScreen(worryUi, worryActions)
         }
     }
 
@@ -170,6 +188,204 @@ class WellbeingActivity : ComponentActivity() {
         }
     }
 
+    // ---- 先做一小步 ----
+
+    private fun loadFirstStep() {
+        val id = intent.getStringExtra(EXTRA_TASK_ID)
+        val app = applicationContext
+        worker.execute {
+            val task = id?.let { taskId -> runCatching { TaskStore(app).use { it.get(taskId) } }.getOrNull() }
+            val events = runCatching { CampusRepository.load(app).snapshot?.events.orEmpty() }.getOrDefault(emptyList())
+            val slots = FirstStep.slots(LocalDateTime.now(CAMPUS_ZONE), events)
+            val ai = runCatching { WellbeingAi.available(app) }.getOrDefault(false)
+            runOnUiThread {
+                if (task == null) {
+                    finish()
+                } else {
+                    stepForm = stepForm.copy(loaded = true, taskTitle = task.title.orEmpty(), taskText = task.originalText.orEmpty(), slots = slots, aiAvailable = ai)
+                }
+            }
+        }
+    }
+
+    private fun pickStartTime() {
+        val now = LocalDateTime.now(CAMPUS_ZONE)
+        DatePickerDialog(this, { _, year, month, day ->
+            TimePickerDialog(this, { _, hour, minute ->
+                val start = LocalDateTime.of(year, month + 1, day, hour, minute)
+                stepForm = stepForm.copy(start = start, startLabel = FirstStep.label(start, LocalDate.now(CAMPUS_ZONE)), error = null)
+            }, 20, 0, true).show()
+        }, now.year, now.monthValue - 1, now.dayOfMonth).show()
+    }
+
+    private fun askStepAi() {
+        val f = stepForm
+        stepForm = f.copy(aiBusy = true, aiError = null)
+        val app = applicationContext
+        worker.execute {
+            val outcome = runCatching { WellbeingAi.breakDown(app, f.taskTitle, f.taskText) }
+            runOnUiThread {
+                stepForm = outcome.fold(
+                    onSuccess = { steps -> stepForm.copy(aiBusy = false, aiSteps = steps, aiError = if (steps.isEmpty()) WellbeingCopy.AI_FAILED else null) },
+                    onFailure = { e -> stepForm.copy(aiBusy = false, aiError = WellbeingCopy.AI_FAILED + (e.message?.let { "（$it）" } ?: "")) },
+                )
+            }
+        }
+    }
+
+    private fun saveStep() {
+        val f = stepForm
+        val start = f.start
+        if (f.action.isBlank() || start == null) {
+            stepForm = f.copy(error = WellbeingCopy.FIRST_STEP_MISSING)
+            return
+        }
+        if (!start.isAfter(LocalDateTime.now(CAMPUS_ZONE))) {
+            stepForm = f.copy(error = WellbeingCopy.FIRST_STEP_PAST)
+            return
+        }
+        stepForm = f.copy(saving = true, error = null)
+        val app = applicationContext
+        worker.execute {
+            val outcome = runCatching {
+                TaskStore(app).use { it.save(FirstStep.task(f.taskTitle, f.action, start, f.place, System.currentTimeMillis())) }
+            }
+            runOnUiThread {
+                stepForm = if (outcome.isSuccess) {
+                    stepForm.copy(saving = false, saved = WellbeingCopy.firstStepSaved(f.startLabel.orEmpty(), f.action.trim()))
+                } else {
+                    stepForm.copy(saving = false, error = WellbeingCopy.SAVE_FAILED)
+                }
+            }
+        }
+    }
+
+    // ---- 担心清单 ----
+
+    private fun loadWorries() {
+        val app = applicationContext
+        worker.execute {
+            val list = runCatching { WellbeingStore(app).use { it.worries() } }.getOrDefault(emptyList())
+            val ai = runCatching { WellbeingAi.available(app) }.getOrDefault(false)
+            val review = WellbeingSettings.reviewTime(app)
+            val reminder = WellbeingSettings.enabled(app, WellbeingSettings.WORRY_REMINDER)
+            runOnUiThread { worryUi = worryUi.copy(worries = list, aiAvailable = ai, review = review, reminder = reminder) }
+        }
+    }
+
+    /** Runs [block] on the worker, then reloads the list. */
+    private fun worryWrite(block: (WellbeingStore) -> Unit) {
+        val app = applicationContext
+        worker.execute {
+            val list = runCatching {
+                WellbeingStore(app).use { store ->
+                    block(store)
+                    store.worries()
+                }
+            }.getOrNull()
+            runOnUiThread {
+                if (list != null) worryUi = worryUi.copy(worries = list) else toast(WellbeingCopy.SAVE_FAILED)
+            }
+        }
+    }
+
+    private val worryActions = object : WorryActions {
+        override fun draft(text: String) {
+            worryUi = worryUi.copy(draft = text)
+        }
+
+        override fun add() {
+            val text = worryUi.draft.trim()
+            if (text.isEmpty()) return
+            worryUi = worryUi.copy(draft = "", crisis = worryUi.crisis || DistressSignals.matches(text))
+            worryWrite { it.saveWorry(Worry(createdAt = System.currentTimeMillis(), text = text)) }
+        }
+
+        override fun act(id: String) {
+            worryUi = worryUi.copy(
+                acting = if (worryUi.acting == id) null else id,
+                actionText = "",
+                choices = WorryModel.actionChoices(LocalDateTime.now(CAMPUS_ZONE), worryUi.review),
+            )
+        }
+
+        override fun actionText(text: String) {
+            worryUi = worryUi.copy(actionText = text)
+        }
+
+        override fun saveAction(dueAt: Long) {
+            val id = worryUi.acting ?: return
+            val action = worryUi.actionText.trim()
+            if (action.isEmpty()) {
+                toast(WellbeingCopy.WORRY_ACTION_HINT)
+                return
+            }
+            worryUi = worryUi.copy(acting = null, actionText = "")
+            val app = applicationContext
+            worryWrite { store ->
+                val task = WorryModel.task(action, dueAt, System.currentTimeMillis())
+                TaskStore(app).use { it.save(task) }
+                store.setWorryState(id, WorryState.ACTED, task.id)
+            }
+            toast("已加进日程")
+        }
+
+        override fun park(id: String) = worryWrite { it.setWorryState(id, WorryState.PARKED) }
+
+        override fun drop(id: String) = worryWrite { it.setWorryState(id, WorryState.DROPPED) }
+
+        override fun delete(id: String) = worryWrite { it.deleteWorry(id) }
+
+        override fun askAi(id: String) {
+            val worry = worryUi.worries?.firstOrNull { it.id == id } ?: return
+            if (DistressSignals.matches(worry.text)) {
+                worryUi = worryUi.copy(crisis = true, aiError = WellbeingCopy.AI_REFUSED)
+                return
+            }
+            worryUi = worryUi.copy(aiBusy = id, aiError = null)
+            val app = applicationContext
+            worker.execute {
+                val outcome = runCatching { WellbeingAi.sortOut(app, worry.text) }
+                runOnUiThread {
+                    worryUi = outcome.fold(
+                        onSuccess = { answer -> worryUi.copy(aiBusy = null, aiAnswers = worryUi.aiAnswers + (id to answer)) },
+                        onFailure = { worryUi.copy(aiBusy = null, aiError = WellbeingCopy.AI_FAILED) },
+                    )
+                }
+            }
+        }
+
+        override fun reminder(on: Boolean) {
+            WellbeingSettings.set(this@WellbeingActivity, WellbeingSettings.WORRY_REMINDER, on)
+            WellbeingAlarms.schedule(this@WellbeingActivity)
+            worryUi = worryUi.copy(reminder = on)
+        }
+
+        override fun pickReview() {
+            val options = WorryModel.reviewTimes
+            AlertDialog.Builder(this@WellbeingActivity)
+                .setTitle("担心时间")
+                .setSingleChoiceItems(options.map { it.label }.toTypedArray(), options.indexOf(worryUi.review)) { dialog, n ->
+                    WellbeingSettings.setReviewTime(this@WellbeingActivity, options[n])
+                    WellbeingAlarms.schedule(this@WellbeingActivity)
+                    worryUi = worryUi.copy(review = options[n])
+                    dialog.dismiss()
+                }
+                .setNegativeButton("取消", null)
+                .show()
+        }
+
+        override fun crisisCall() = contact(HelpResources.national.first())
+
+        override fun crisisHelp() = startActivity(helpIntent(this@WellbeingActivity, crisis = true))
+
+        override fun back() = finish()
+
+        override fun help() = open(WellbeingPage.HELP)
+    }
+
+    private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
+
     private fun contact(contact: HelpContact) {
         val target = when (contact.kind) {
             // ACTION_DIAL only opens the dialer with the number filled in; nothing is called without the user.
@@ -188,6 +404,7 @@ class WellbeingActivity : ComponentActivity() {
         private const val EXTRA_PAGE = "page"
         private const val EXTRA_EVENING = "evening"
         private const val EXTRA_CRISIS = "crisis"
+        private const val EXTRA_TASK_ID = "task_id"
         /** From this hour a check-in opened from the home page also asks the evening question. */
         private const val EVENING_FROM = 17
 
@@ -201,6 +418,10 @@ class WellbeingActivity : ComponentActivity() {
 
         @JvmStatic
         fun helpIntent(context: Context, crisis: Boolean): Intent = intent(context, WellbeingPage.HELP).putExtra(EXTRA_CRISIS, crisis)
+
+        /** 先做一小步 for the task [taskId], from MainActivity's task detail. */
+        @JvmStatic
+        fun firstStepIntent(context: Context, taskId: String): Intent = intent(context, WellbeingPage.FIRST_STEP).putExtra(EXTRA_TASK_ID, taskId)
 
         /** Plain JSON the user hands to an app of their choice; notes are decrypted. */
         fun exportJson(entries: List<MoodEntry>): String {

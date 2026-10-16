@@ -4,6 +4,7 @@ import android.app.AlarmManager;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import cn.edu.ustc.scheduler.feature.wellbeing.WellbeingAlarms;
 
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -26,6 +27,7 @@ public final class BootReceiver extends BroadcastReceiver {
             try (TaskStore store = new TaskStore(app)) {
                 store.rescheduleReminders();
                 ReminderScheduler.scheduleDaily(app);
+                WellbeingAlarms.schedule(app);
             } catch (RuntimeException ignored) {
                 // Keep the receiver finishable even if local storage is temporarily unavailable.
             } finally {

@@ -14,6 +14,10 @@ object WellbeingSettings {
     const val GENTLE_OVERDUE = "gentle_overdue"
     const val CHECK_IN = "check_in"
     const val EVENING_QUESTION = "evening_question"
+    const val WEEK_LOAD = "week_load"
+    const val WORRY_REMINDER = "worry_reminder"
+    private const val WORRY_DAY = "worry_day"
+    private const val WORRY_HOUR = "worry_hour"
 
     // Cached so the home page and notifications can decide without opening the database.
     private const val LAST_CHECK_IN_DAY = "last_check_in_day"
@@ -32,6 +36,16 @@ object WellbeingSettings {
 
     @JvmStatic
     fun gentleOverdue(context: Context): Boolean = enabled(context, GENTLE_OVERDUE)
+
+    fun reviewTime(context: Context): ReviewTime {
+        val p = prefs(context)
+        return WorryModel.reviewTime(p.getInt(WORRY_DAY, WorryModel.defaultReview.day.value), p.getInt(WORRY_HOUR, WorryModel.defaultReview.hour))
+    }
+
+    fun setReviewTime(context: Context, time: ReviewTime) = prefs(context).edit(commit = true) {
+        putInt(WORRY_DAY, time.day.value)
+        putInt(WORRY_HOUR, time.hour)
+    }
 
     /** epochDay of the last check-in, or Long.MIN_VALUE before the first. */
     fun lastCheckInDay(context: Context): Long = prefs(context).getLong(LAST_CHECK_IN_DAY, Long.MIN_VALUE)

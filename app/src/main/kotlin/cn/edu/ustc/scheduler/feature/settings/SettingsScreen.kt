@@ -109,6 +109,7 @@ data class WellbeingState(
     val gentleOverdue: Boolean = true,
     val checkIn: Boolean = false,
     val eveningQuestion: Boolean = false,
+    val weekLoad: Boolean = false,
     val recordedDays: Int = 0,
 ) {
     companion object {
@@ -116,6 +117,7 @@ data class WellbeingState(
             gentleOverdue = WellbeingSettings.gentleOverdue(context),
             checkIn = WellbeingSettings.enabled(context, WellbeingSettings.CHECK_IN),
             eveningQuestion = WellbeingSettings.enabled(context, WellbeingSettings.EVENING_QUESTION),
+            weekLoad = WellbeingSettings.enabled(context, WellbeingSettings.WEEK_LOAD),
             recordedDays = WellbeingSettings.recordedDays(context),
         )
     }
@@ -164,6 +166,7 @@ fun SettingsScreen(
     var gentleOverdue by remember { mutableStateOf(state.wellbeing.gentleOverdue) }
     var checkIn by remember { mutableStateOf(state.wellbeing.checkIn) }
     var eveningQuestion by remember { mutableStateOf(state.wellbeing.eveningQuestion) }
+    var weekLoad by remember { mutableStateOf(state.wellbeing.weekLoad) }
 
     TabPage(title = "设置", horizontalPadding = 0.dp) {
         GroupedSection(
@@ -220,6 +223,14 @@ fun SettingsScreen(
                         subtitle = "例如“今天做成了哪件事，哪怕很小？”",
                     )
                 },
+                {
+                    ToggleRow(
+                        "首页显示本周有多满", checked = weekLoad,
+                        onCheckedChange = { weekLoad = it; setWellbeing(WellbeingSettings.WEEK_LOAD, it) },
+                        subtitle = "按课、考试和截止数一数，只和你自己过去四周比",
+                    )
+                },
+                { NavigationRow("担心清单", onClick = { openWellbeing(WellbeingPage.WORRIES) }, subtitle = "先记下来，每周过一遍") },
                 {
                     ToggleRow(
                         "过了截止的任务换个说法", checked = gentleOverdue,

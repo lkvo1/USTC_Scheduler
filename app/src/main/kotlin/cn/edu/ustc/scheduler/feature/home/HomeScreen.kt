@@ -64,6 +64,10 @@ import cn.edu.ustc.scheduler.feature.settings.fix
 import cn.edu.ustc.scheduler.feature.settings.missingSetup
 import cn.edu.ustc.scheduler.feature.wellbeing.CheckInCard
 import cn.edu.ustc.scheduler.feature.wellbeing.CheckInPrompt
+import cn.edu.ustc.scheduler.feature.wellbeing.LoadModel
+import cn.edu.ustc.scheduler.feature.wellbeing.MoodModel
+import cn.edu.ustc.scheduler.feature.wellbeing.WeekLoad
+import cn.edu.ustc.scheduler.feature.wellbeing.WeekLoadCard
 import cn.edu.ustc.scheduler.feature.wellbeing.Overdue
 import cn.edu.ustc.scheduler.feature.wellbeing.WellbeingActivity
 import cn.edu.ustc.scheduler.feature.wellbeing.WellbeingNotices
@@ -119,6 +123,9 @@ object HomeEmbed {
         val missing = SystemStatus.read(activity).missingSetup()
         val gentle = WellbeingSettings.gentleOverdue(activity)
         val checkIn = WellbeingNotices.homePrompt(activity, LocalDate.now(CAMPUS_ZONE))
+        val weekOn = WellbeingSettings.enabled(activity, WellbeingSettings.WEEK_LOAD)
+        // Past weeks only count once both the timetable and the task list cover them.
+        val firstTask = snapshot.filter { it.createdAt > 0 }.minOfOrNull { it.createdAt }?.let { MoodModel.date(it) }
         setContent {
             UstcTheme {
                 val campus by CampusRepository.state.collectAsState()
@@ -133,9 +140,16 @@ object HomeEmbed {
                 val state = remember(campus, now) {
                     HomeModel.build(snapshot, campus.snapshot?.events.orEmpty(), campus.snapshot?.semester, campus.loggedIn, now, gentleOverdue = gentle)
                 }
+                val week = remember(campus, now.toLocalDate(), now.hour) {
+                    if (!weekOn) null else {
+                        val since = listOfNotNull(campus.snapshot?.semester?.firstMonday, firstTask).maxOrNull()
+                        LoadModel.week(snapshot, campus.snapshot?.events.orEmpty(), now, since)
+                    }
+                }
                 HomeScreen(
                     state = state,
                     now = now,
+                    week = week,
                     actions = actions,
                     onOpenDay = { date -> activity.startActivity(DayScheduleActivity.intent(activity, date)) },
                     onLogin = { activity.startActivity(Intent(activity, CasLoginActivity::class.java)) },
@@ -183,12 +197,14 @@ fun HomeScreen(
     onFixSetup: (SetupStep) -> Unit = {},
     checkIn: CheckInPrompt? = null,
     onCheckIn: () -> Unit = {},
+    week: WeekLoad? = null,
 ) {
     Box(modifier.fillMaxSize()) {
         // Bottom room so the add button never hides the last card.
         TabPage(title = "今天", subtitle = state.dateLine, bottomPadding = 88.dp) {
             if (missingSetup.isNotEmpty()) SetupCard(missingSetup, onFixSetup)
             SummaryCard(state)
+            if (week != null) WeekLoadCard(week)
             if (state.confirms.isNotEmpty()) ConfirmCard(state, actions)
             TimelineCard(state, now, actions, onOpenDay, onLogin)
             TodoCard(state, actions)

@@ -106,7 +106,7 @@ adb -s SERIAL shell am instrument -w -e phase <阶段名> cn.edu.ustc.scheduler/
 | `reminder_snapshot` | 两个 TaskStore 实例的完成/删除与恢复/发送竞争 | 会实际等旧截止和新截止 |
 | `import_deletion` | 隔离库 schema 2→3 迁移和删除后抑制 | 只用隔离数据库 |
 | `model` | 64 条内存 HTTPS 契约 | 假密钥、假连接，不访问真实服务 |
-| `wellbeing` | 写一条合成心情签到，经 Keystore 加密读回比对，按 ID 删除，检查累计天数恢复、心情页面已注册 | 2026-10-16 加入，还没在真机上跑过；不碰用户的记录和开关 |
+| `wellbeing` | 各写一条合成心情签到和合成担心，经 Keystore 加密读回比对，按 ID 删除，检查累计天数和待处理担心数恢复、心情页面已注册 | 2026-10-16 加入，还没在真机上跑过；不碰用户的记录和开关 |
 | `verify_requested_calendar` | 只读核验指定任务和标记（`-e task_id ... -e marker ...`，marker 至少 8 个字符） | 要求来源是真实 QQ/微信自动导入，不修改任何数据 |
 | `cleanup` | 删除指定任务（`-e task_ids ...`） | 只用于测试遗留 |
 | `snapshot` | 输出本机任务标题 | 会暴露个人数据，只在必要时用，不作为常规日志 |
