@@ -38,6 +38,7 @@ import cn.edu.ustc.scheduler.campus.Urgency
 import cn.edu.ustc.scheduler.feature.campus.CampusAccountActivity
 import cn.edu.ustc.scheduler.feature.campus.CampusCalendarCard
 import cn.edu.ustc.scheduler.feature.campus.CampusRepository
+import cn.edu.ustc.scheduler.feature.mail.MailRepository
 import cn.edu.ustc.scheduler.feature.campus.CampusState
 import cn.edu.ustc.scheduler.feature.campus.CasLoginActivity
 import cn.edu.ustc.scheduler.feature.campus.DayScheduleActivity
@@ -82,6 +83,7 @@ object ScheduleEmbed {
     ): View = ComposeView(activity).apply {
         CampusRepository.load(activity)
         CampusRepository.refresh(activity, force = false)
+        MailRepository.refresh(activity, force = false)
         val snapshot = tasks.toList()
         setContent {
             UstcTheme {

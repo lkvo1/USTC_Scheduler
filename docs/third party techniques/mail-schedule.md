@@ -2,6 +2,8 @@
 
 调研日期：2026-10-13。方法：读了 [mail-calendar-bridge](https://github.com/TimPetrillo/mail-calendar-bridge)（提交 `7927068`，2026-08-31）的 README、`mail_reader.py`、`ddl_extractor.py`、`db.py`、`main.py` 和 GitHub Actions 工作流；查了在 Android 上读邮件可用的 Java 库。想在电脑上直接看科大邮箱 IMAP 服务的欢迎语和能力列表，但本机代理把 `mail.ustc.edu.cn` 解析成了 `198.18.0.155`（代理的虚拟地址），993 端口握手超时，没有拿到结果；平板上没有 `nc`，也没测成。下文关于科大邮箱的服务器参数都来自 mail-calendar-bridge 的 README，**未核实**。
 
+**2026-10-15 补充：** 服务器参数已核实（见下面“2026-10-15 核实”一节），并按本文的方案实现了，实现见 [邮箱日程](../modules/mail.md)。和草案不同的地方：没有用 `android-mail`，自己写了只支持几条命令的 IMAP 客户端；发件人白名单没做。
+
 ## 结论
 
 1. 能做，而且和现有管线接得上。邮件正文交给 `TriageService.judge`（关键词规则 / AI 接口 / Jev，以邮件发送时间作参照），再由 `TaskStore.importParsedNotification` 入库，去重、删除后不再导入、写日历和提醒都沿用。要新写的只有“在手机上读邮件”这一层。
@@ -69,10 +71,23 @@ USTC 邮箱 --IMAP--> 最近 N 天的邮件 --> Claude API（强制工具调用�
 - 应用：`feature/mail/`，设置页加“邮箱”（地址、授权码、发件人白名单、立即同步、最近一次同步结果），`MailRepository` 跟 `CampusRepository` 一样单线程同步。
 - 真机：用真实科大邮箱验证登录、只读、中文主题、HTML 邮件和附件跳过。
 
+## 2026-10-15 核实
+
+这次本机代理能连上 `mail.ustc.edu.cn:993`（域名仍解析到代理的虚拟地址 `198.18.0.19`）：
+
+- 欢迎语 `* OK Coremail System IMap Server Ready(ustccn[…])`，确认是 Coremail。
+- `CAPABILITY`：`IMAP4rev1 XLIST SPECIAL-USE ID LITERAL+ STARTTLS APPENDLIMIT=20971520 UIDPLUS`。支持 `ID`，回 `("name" "Coremail Imap" "vendor" "Mailtech" …)`；没有列出 `AUTH=`，但 `LOGIN` 可用。
+- 用不存在的账号 `LOGIN`，回 `NO LOGIN Login error or password error`。
+- 证书链：`mail.ustc.edu.cn` ← ZeroSSL RSA DV SSL CA 2 ← Sectigo Public Server Authentication Root R46，服务器还发了 R46 由 USERTrust RSA Certification Authority 交叉签名的证书，老版本 Android 也认。JDK 17 默认信任库握手通过。
+- 143 端口的 STARTTLS 没有响应，只用 993。
+
+学校的 [Foxmail 设置说明](https://mail.ustc.edu.cn/notice/foxmail/) 写了：IMAP 服务器 `mail.ustc.edu.cn`，SSL，993；登录名是完整地址（学生 `@mail.ustc.edu.cn`，教工 `@ustc.edu.cn`）；密码填网页版“设置 → 安全设置 → 客户端专用密码”生成的 16 位专用密码，只在生成时显示一次，最多 6 个，显示时每 4 位一个空格、输入时不带空格。网页版帮助的“客户端设置”页（`/coremail/help/clientoption.jsp?locale=zh_CN`）另有特别提醒：一旦开启二次验证，或者生成过客户端专用密码（即便已经移除），客户端都要用专用密码才能登录。另外，一篇较早的安全文章说学校对连续输错密码的地址禁止 POP/IMAP/SMTP 登录、时间逐步变长，现在是否仍这样没有核实；实现上按会封禁处理，密码被拒后不自动重试。
+
+网页版登录页有统一身份认证入口：`mail.ustc.edu.cn/coremail/ustc/cas/casCoremailLogin.jsp` 302 到 `passport.ustc.edu.cn/login?service=…`，后者再 302 到 `id.ustc.edu.cn/cas/login`，和应用已经保存的统一身份认证凭据是同一个 CAS。所以“复用校园账号、不要专用密码”在登录这一步是走得通的，但之后要用 Coremail 网页版的私有 JSON 接口读邮件，搜不到公开文档，没有账号也无法核对，所以还是按 IMAP 实现。
+
 ## 待验证
 
-- 科大邮箱的 IMAP 地址、端口、是否必须用客户端授权码、是否要求 `ID` 命令、校外能否访问。mail-calendar-bridge 的 README 说 GitHub Actions 能连上，说明对公网开放，我们没有核实。
-- `com.sun.mail:android-mail` 在 minSdk 26、targetSdk 35、R8 下能否正常工作，APK 增加多少。
+- 用真实账号和客户端专用密码登录，以及普通邮箱密码在没开二次验证的账号上能否登录。地址、端口、`ID` 已在 2026-10-15 核实，那次经本机代理连接，出口在哪不确定；校外能否直连仍只有 mail-calendar-bridge 的 README 作依据。
 - 中文邮件里常见的日期写法 `RuleParser` 能识别多少，需要去标识化的样本。
 
 ## 来源

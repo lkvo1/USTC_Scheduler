@@ -190,7 +190,7 @@ internal fun bbDetail(a: BbAssignment): String = listOfNotNull(
 ).joinToString(" · ")
 
 @Composable
-private fun ValueRow(title: String, value: String, warn: Boolean = false) {
+internal fun ValueRow(title: String, value: String, warn: Boolean = false) {
     val colors = UstcTheme.colors
     Row(
         Modifier.fillMaxWidth().heightIn(min = UstcDimens.rowMinHeight).padding(horizontal = 16.dp, vertical = 10.dp),

@@ -335,7 +335,7 @@ private fun ChoiceRow(title: String, subtitle: String, selected: Boolean, onSele
 }
 
 @Composable
-private fun Field(
+internal fun Field(
     label: String,
     value: String,
     onChange: (String) -> Unit,

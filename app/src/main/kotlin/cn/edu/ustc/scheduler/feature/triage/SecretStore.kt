@@ -12,8 +12,9 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * API keys for the AI and Jev judges, encrypted with an AES-GCM key held in Android Keystore.
- * Only ciphertext and IV reach SharedPreferences; keys never go to logs.
+ * API keys for the AI and Jev judges and the mailbox's client password, encrypted with an
+ * AES-GCM key held in Android Keystore. Only ciphertext and IV reach SharedPreferences; secrets
+ * never go to logs.
  */
 class SecretStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
@@ -60,6 +61,8 @@ class SecretStore(context: Context) {
     companion object {
         const val LLM_KEY = "llm_key"
         const val JEV_KEY = "jev_key"
+        /** The USTC mailbox's client password (feature/mail). */
+        const val MAIL_PASSWORD = "mail_password"
         private const val FILE = "triage_secrets"
         private const val KEYSTORE = "AndroidKeyStore"
         private const val ALIAS = "triage_secrets_v1"

@@ -70,6 +70,7 @@ dependencies {
     implementation(project(":core:rules"))
     implementation(project(":core:campus"))
     implementation(project(":core:triage"))
+    implementation(project(":core:mail"))
     implementation(project(":core:designsystem"))
     implementation(project(":core:update"))
 

@@ -54,6 +54,7 @@ import cn.edu.ustc.scheduler.campus.EventKind
 import cn.edu.ustc.scheduler.campus.SemesterInfo
 import cn.edu.ustc.scheduler.campus.Urgency
 import cn.edu.ustc.scheduler.feature.campus.CampusRepository
+import cn.edu.ustc.scheduler.feature.mail.MailRepository
 import cn.edu.ustc.scheduler.feature.campus.CasLoginActivity
 import cn.edu.ustc.scheduler.feature.campus.DayScheduleActivity
 import cn.edu.ustc.scheduler.feature.schedule.TaskActions
@@ -108,6 +109,7 @@ object HomeEmbed {
     fun create(activity: ComponentActivity, tasks: List<Task>, actions: HomeActions, system: SystemActions): View = ComposeView(activity).apply {
         CampusRepository.load(activity)
         CampusRepository.refresh(activity, force = false)
+        MailRepository.refresh(activity, force = false)
         val snapshot = tasks.toList()
         // Read on each render; MainActivity re-renders on resume, i.e. after returning from system settings.
         val missing = SystemStatus.read(activity).missingSetup()

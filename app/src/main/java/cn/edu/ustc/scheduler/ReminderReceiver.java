@@ -73,10 +73,11 @@ public final class ReminderReceiver extends BroadcastReceiver {
         });
     }
 
-    static void notifyImported(Context context, String source, int count) {
+    /** Also called by the mailbox sync (feature/mail), which may use the AI or Jev judge. */
+    public static void notifyImported(Context context, String source, int count) {
         if (count <= 0) return;
         post(context, CHANNEL_IMPORTS, "imports", 3, "已提取 " + count + " 项待办",
-                "来源：" + source + "\n点击核对标题、截止时间和日历同步状态。自动提取使用本地规则。", null);
+                "来源：" + source + "\n点击核对标题、截止时间和日历同步状态。", null);
     }
 
     public static boolean canNotify(Context context) {

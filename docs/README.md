@@ -17,6 +17,7 @@ docs/
 │   ├── calendar.md              系统日历
 │   ├── jev-chat.md              聊天辅助（Jev Chat）
 │   ├── ustc-sources.md          校园账号与数据源
+│   ├── mail.md                  邮箱日程：IMAP 只读科大邮箱，邮件交给任务识别
 │   └── data-storage.md          数据与存储
 ├── third party techniques/      第三方技术调研
 │   ├── jev-decision-model.md    Jev 判断模型和 Jev Chat Jarvis，接入设计

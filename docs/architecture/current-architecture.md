@@ -6,7 +6,7 @@
 
 - 原生 Android，包名 `cn.edu.ustc.scheduler`，minSdk 26，targetSdk/compileSdk 35。字节码目标 Java 17。
 - 0.2.0 起是 Kotlin 和 Java 混合工程：构建脚本改成 Kotlin DSL，依赖版本在 `gradle/libs.versions.toml`；引入了 AndroidX、Kotlin 2.1.21 和 Jetpack Compose。新功能用 Kotlin 写，旧的 Java 类原样保留。
-- Gradle 模块：`:app`（应用）、`:core:rules`（纯 Java 规则，JVM 库）、`:core:campus`（统一身份认证、教务、第二课堂，0.3.0）、`:core:triage`（通知任务识别的三种方式，0.4.0）、`:core:designsystem`（Compose 主题和组件）、`:core:update`（应用内更新的清单、签名和下载，0.7.0）、`:tools:update-publisher`（发布更新的桌面工具，不进 APK）、`:fixture`（测试应用）。
+- Gradle 模块：`:app`（应用）、`:core:rules`（纯 Java 规则，JVM 库）、`:core:campus`（统一身份认证、教务、第二课堂，0.3.0）、`:core:triage`（通知任务识别的三种方式，0.4.0）、`:core:mail`（只读 IMAP 读科大邮箱，2026-10-15）、`:core:designsystem`（Compose 主题和组件）、`:core:update`（应用内更新的清单、签名和下载，0.7.0）、`:tools:update-publisher`（发布更新的桌面工具，不进 APK）、`:fixture`（测试应用）。
 - 2026-10-12 起四个页签（今天、日程、收件箱、设置）都是整页 Compose，分别在 `feature.home`、`feature.schedule`、`feature.inbox`、`feature.settings`；原来的“沟通”页并进了收件箱。`MainActivity` 只画底部标签栏，并保留 View 写的对话框。Xiaomi Pad 8 上 `ui` 真机阶段通过。
 - debug 构建另有 10 个真机检查类。
 - 本地规则可以完全离线运行；远程模型是可选项，两个云开关默认关闭。界面里会明确标出结果来自本地规则还是 AI。
@@ -87,7 +87,9 @@ flowchart LR
 | `feature.listen.ListenApps`、`ListenAppsActivity` | `:app` | Kotlin + Compose | 监听哪些应用；应用名作为来源标签 |
 | `campus.BbClient` | `:core:campus` | Kotlin | BB 登录（校外网关、统一身份认证）、日程表作业、提交状态 |
 | `triage.TriageEngine`、`KeywordJudge`、`LlmJudge`、`JevJudge`、`JsonHttp` | `:core:triage` | Kotlin | 通知任务识别：关键词规则、AI 接口（OpenAI 兼容 / Anthropic / Gemini）、Jev（OpenRouter 或 TypeSafe 兼容网关） |
-| `feature.triage.TriageService`、`TriageSettingsActivity`、`SecretStore` | `:app` | Kotlin + Compose | 识别设置、识别记录、加密保存 API 密钥 |
+| `feature.triage.TriageService`、`TriageSettingsActivity`、`SecretStore` | `:app` | Kotlin + Compose | 识别设置、识别记录、加密保存 API 密钥和邮箱专用密码 |
+| `mail.MailClient`、`ImapSession`、`Mime`、`MailText`、`TlsConnector` | `:core:mail` | Kotlin | 只读 IMAP：登录、`EXAMINE INBOX`、按 UID 增量搜索、只取正文部分；MIME 解码和正文清理，见 [邮箱日程](../modules/mail.md) |
+| `feature.mail.MailRepository`、`MailImport`、`MailAccountActivity` | `:app` | Kotlin + Compose | 邮箱账号和同步，新邮件交给 `TriageService` 再由 `importParsedNotification` 入库；设置里的“科大邮箱”页 |
 | `feature.groups.GroupAllowlistPolicy` | `:app` | Kotlin | 群白名单的纯逻辑：模式判断、最近列表维护 |
 | `feature.groups.GroupAllowlistStore` | `:app` | Kotlin | 群白名单存储（`group_allowlist`），给 Java 调用的 `@JvmStatic` 入口 |
 | `feature.groups.GroupAllowlistActivity` | `:app` | Kotlin + Compose | 群白名单设置页 |
@@ -152,6 +154,10 @@ int priority;   // 1 高，2 中，3 低
 | `skipped_version_code` | int | 0 | “跳过此版本”的版本号，比它新的版本照常弹窗 |
 
 下载的安装包放在 `cache/updates/`。
+
+### 邮箱（SharedPreferences `mail`，2026-10-15）
+
+地址、游标（`uid_validity`、`last_uid`）、上次同步时间和错误、`auth_failed`、处理过的邮件键（最多 500 个）和最近 30 封的识别记录，字段见 [邮箱日程](../modules/mail.md)。专用密码在 `SecretStore` 的 `mail_password`。
 
 ## 主要流程
 

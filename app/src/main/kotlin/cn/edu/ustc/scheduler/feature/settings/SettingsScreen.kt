@@ -22,6 +22,8 @@ import cn.edu.ustc.scheduler.feature.groups.GroupAllowlistStore
 import cn.edu.ustc.scheduler.feature.listen.ListenApps
 import cn.edu.ustc.scheduler.feature.campus.TeachingAssistantActivity
 import cn.edu.ustc.scheduler.feature.listen.ListenAppsActivity
+import cn.edu.ustc.scheduler.feature.mail.MailAccountActivity
+import cn.edu.ustc.scheduler.feature.mail.MailRepository
 import cn.edu.ustc.scheduler.feature.triage.TriageService
 import cn.edu.ustc.scheduler.feature.triage.TriageSettingsActivity
 import cn.edu.ustc.scheduler.feature.update.AppUpdater
@@ -69,6 +71,8 @@ data class SettingsState(
     val updateEnabled: Boolean = false,
     /** A newer version found by this run's update check, if any. */
     val newVersion: String? = null,
+    /** The mailbox row's value, e.g. "未设置" or "已开启". */
+    val mail: String = "",
 ) {
     companion object {
         fun read(context: Context): SettingsState {
@@ -93,6 +97,7 @@ data class SettingsState(
                 version = BuildConfig.VERSION_NAME,
                 updateEnabled = AppUpdater.enabled,
                 newVersion = AppUpdater.availableVersion,
+                mail = MailRepository.summary(context),
             )
         }
     }
@@ -133,10 +138,11 @@ fun SettingsScreen(state: SettingsState, actions: SettingsActions, open: (Class<
     TabPage(title = "设置", horizontalPadding = 0.dp) {
         GroupedSection(
             header = "账号",
-            footer = "登录后自动同步课表、教学周、第二课堂和 BB 作业。",
+            footer = "登录后自动同步课表、教学周、第二课堂和 BB 作业；填好科大邮箱后，会从新邮件里识别任务。",
             rows = listOf(
                 { NavigationRow("统一身份认证", onClick = { open(CampusAccountActivity::class.java) }, value = if (state.loggedIn) "已登录" else "未登录") },
                 { NavigationRow("助教管理", onClick = { open(TeachingAssistantActivity::class.java) }, value = "课程与工作安排") },
+                { NavigationRow("科大邮箱", onClick = { open(MailAccountActivity::class.java) }, value = state.mail) },
             ),
         )
         GroupedSection(
@@ -275,7 +281,7 @@ private fun previewState() = SettingsState(
     lastNotificationAt = 0, importedCount = 0, morningHour = 8, eveningHour = 21, chatEnabled = false,
     modelConfigured = false, modelName = "", cloudEnabled = false, cloudLive = false,
     system = SystemStatus(true, true, true, false, false, false, false), huawei = false, version = "0.7.0",
-    updateEnabled = true, newVersion = "0.7.1",
+    updateEnabled = true, newVersion = "0.7.1", mail = "已开启",
 )
 
 @Preview(name = "Settings · light", showBackground = true, heightDp = 1600)
