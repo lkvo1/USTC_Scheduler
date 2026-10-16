@@ -1,6 +1,6 @@
 # 当前架构（0.7.0）
 
-这份文档描述仓库里已经实现的代码，合并了原来的 `architecture.md`（接口约定）、`core-rules.md`（提取和安排规则）、`platform-integration.md`（Android 平台模块）和 `chat-assistant.md`（聊天辅助）。要做的新设计写在 [目标架构](target-architecture.md)，Kotlin 迁移的步骤写在 [Kotlin 迁移方案](kotlin-migration.md)，各功能模块的设计写在 [模块文档](../modules/README.md)。
+这份文档描述仓库里已经实现的代码，合并了原来的 `architecture.md`（接口约定）、`core-rules.md`（提取和安排规则）、`platform-integration.md`（Android 平台模块）和 `chat-assistant.md`（聊天辅助，2026-10-16 整个删除）。要做的新设计写在 [目标架构](target-architecture.md)，Kotlin 迁移的步骤写在 [Kotlin 迁移方案](kotlin-migration.md)，各功能模块的设计写在 [模块文档](../modules/README.md)。
 
 ## 概况
 
@@ -8,8 +8,9 @@
 - 0.2.0 起是 Kotlin 和 Java 混合工程：构建脚本改成 Kotlin DSL，依赖版本在 `gradle/libs.versions.toml`；引入了 AndroidX、Kotlin 2.1.21 和 Jetpack Compose。新功能用 Kotlin 写，旧的 Java 类原样保留。
 - Gradle 模块：`:app`（应用）、`:core:rules`（纯 Java 规则，JVM 库）、`:core:campus`（统一身份认证、教务、第二课堂，0.3.0）、`:core:triage`（通知任务识别的三种方式，0.4.0）、`:core:mail`（只读 IMAP 读科大邮箱，2026-10-15）、`:core:designsystem`（Compose 主题和组件）、`:core:update`（应用内更新的清单、签名和下载，0.7.0）、`:tools:update-publisher`（发布更新的桌面工具，不进 APK）、`:fixture`（测试应用）。
 - 2026-10-12 起四个页签（今天、日程、收件箱、设置）都是整页 Compose，分别在 `feature.home`、`feature.schedule`、`feature.inbox`、`feature.settings`；原来的“沟通”页并进了收件箱。`MainActivity` 只画底部标签栏，并保留 View 写的对话框。Xiaomi Pad 8 上 `ui` 真机阶段通过。
-- debug 构建另有 10 个真机检查类。
-- 本地规则可以完全离线运行；远程模型是可选项，两个云开关默认关闭。界面里会明确标出结果来自本地规则还是 AI。
+- debug 构建另有一组真机检查类，由 `DeviceChecks` 按阶段分派。
+- 本地规则可以完全离线运行；通知识别的 AI 接口和 Jev 是可选项，默认用关键词规则。
+- 2026-10-16 删掉了聊天辅助（QQ/微信聊天页浮层、收件箱的沟通分析、聊天云分析），连同 `ChatAssistantService`、`ModelClient`、`ChatAnalyzer`、`LiveCloudThrottle` 和它们的设置。
 - 手机装好后独立运行，不需要电脑。
 
 ## 架构图
@@ -19,19 +20,14 @@ flowchart LR
     subgraph EXT["外部输入"]
         QQN["QQ / 微信<br/>系统通知"]
         SHARE["系统分享<br/>选中文字"]
-        CHAT["QQ / 微信<br/>聊天页面"]
     end
 
     subgraph APP["蜗壳日程（app 进程，:app + :core:rules）"]
         ML["MessageListener<br/>通知监听"]
-        CAS["ChatAssistantService<br/>无障碍 + 浮层"]
         MA["MainActivity<br/>今天 / 日程 / 收件箱 / 设置"]
         TS[("TaskStore<br/>SQLite schema 3")]
         RP["RuleParser<br/>中文截止日期规则"]
         DP["DailyPlanner<br/>排序 / 计划 / 复盘"]
-        CA["ChatAnalyzer<br/>本地沟通规则"]
-        MC["ModelClient<br/>Chat Completions"]
-        LT["LiveCloudThrottle<br/>实时请求节流"]
         CB["CalendarBridge"]
         RS["ReminderScheduler"]
         RR["ReminderReceiver"]
@@ -46,8 +42,6 @@ flowchart LR
         NB["通知栏"]
     end
 
-    LLM[("用户自配的<br/>HTTPS 模型服务")]
-
     QQN --> ML -->|importNotification| TS
     ML -->|shouldImport| GA
     MA -->|设置页| GA
@@ -58,13 +52,7 @@ flowchart LR
     RR --> DP
     BR --> RS
     MA --> DP
-    MA --> CA
-    CHAT --> CAS --> CA
-    CAS --> LT --> MC
-    MA --> MC
-    MC --> LLM
     MA --- SP
-    CAS --- SP
 ```
 
 图的源文件是 [diagrams/current-architecture.mmd](diagrams/current-architecture.mmd)，不支持 Mermaid 的查看器可以打开 [SVG 版](diagrams/current-architecture.svg)。
@@ -73,10 +61,10 @@ flowchart LR
 
 | 类 | 模块 | 语言 | 做什么 |
 | --- | --- | --- | --- |
-| `MainActivity` | `:app` | Java | 底部标签栏（矢量图标）和系统栏颜色；按页签放入四个 Compose 页面；实现各页的回调接口：任务表单、详情和删除确认、粘贴提取、云模型分析请求、模型配置、早晚时间、权限请求和系统设置跳转；分享入口和通知跳转 |
+| `MainActivity` | `:app` | Java | 底部标签栏（矢量图标）和系统栏颜色；按页签放入四个 Compose 页面；实现各页的回调接口：任务表单、详情和删除确认、粘贴提取、早晚时间、权限请求和系统设置跳转；分享入口（直接打开提取对话框）和通知跳转 |
 | `feature.schedule.ScheduleModel`、`ScheduleScreen`、`ScheduleEmbed`、`TaskActions` | `:app` | Kotlin + Compose | 日程页：清单按到期时间分组（纯逻辑有单元测试）、月历复用 `CampusCalendarCard`；`TaskActions` 是今天和日程共用的任务回调 |
-| `feature.inbox.InboxScreen`、`InboxEmbed`、`InboxActions` | `:app` | Kotlin + Compose | 收件箱：粘贴框（提取日程 / 本地分析 / 云模型分析）、分析结果、`TriageService.log` 的识别记录 |
-| `feature.settings.SettingsScreen`、`SettingsEmbed`、`SettingsActions`、`SystemStatus` | `:app` | Kotlin + Compose | 设置页分组列表；`SystemStatus` 读通知读取、日历、通知、准时提醒、无障碍的状态，`missingSetup()` 给首页的“还差 N 步”卡片用 |
+| `feature.inbox.InboxScreen`、`InboxEmbed`、`InboxActions` | `:app` | Kotlin + Compose | 收件箱：粘贴框（提取日程）、`TriageService.log` 的识别记录 |
+| `feature.settings.SettingsScreen`、`SettingsEmbed`、`SettingsActions`、`SystemStatus` | `:app` | Kotlin + Compose | 设置页分组列表；`SystemStatus` 读通知读取、日历、通知、准时提醒的状态，`missingSetup()` 给首页的“还差 N 步”卡片用；`LegacySettings` 清掉已删除功能留下的旧设置 |
 | `feature.home.HomeModel` | `:app` | Kotlin | 首页的纯逻辑：一句话总结、时间线、待确认、待办、明日概要，有 JVM 单元测试 |
 | `feature.home.HomeScreen`、`HomeEmbed`、`HomeActions` | `:app` | Kotlin + Compose | “今天”页的界面、给 `MainActivity` 的入口和回调接口；`HomeEmbed.palette` 把设计令牌的颜色交给 Java 的标签栏 |
 | `Task` | `:core:rules` | Java | 任务数据对象 |
@@ -98,10 +86,6 @@ flowchart LR
 | `ReminderScheduler` | `:app` | Java | 用 AlarmManager 安排任务提醒和每日早晚通知 |
 | `ReminderReceiver` | `:app` | Java | 闹钟到点后发通知，记录已提醒 |
 | `BootReceiver` | `:app` | Java | 开机、升级、改时间/时区、精确闹钟权限变化后重排提醒 |
-| `ChatAnalyzer` | `:core:rules` | Java | 离线的沟通规则分析 |
-| `ChatAssistantService` | `:app` | Java | 无障碍服务，读 QQ/微信聊天页可见文字，管理浮层 |
-| `ModelClient` | `:app` | Java | 调用兼容 Chat Completions 的 HTTPS 接口 |
-| `LiveCloudThrottle` | `:core:rules` | Java | 实时云建议的稳定等待和间隔策略 |
 | `update.UpdateClient`、`UpdatePolicy`、`SignedManifest` | `:core:update` | Kotlin | 拉取并验签 `update.json`、判断是否强制更新、下载安装包并核对 SHA-256，见 [应用内更新](../modules/app-update.md) |
 | `feature.update.AppUpdater`、`UpdateDialogHost`、`UpdateInstaller` | `:app` | Kotlin + Compose | 启动时检查更新、更新弹窗、PackageInstaller 安装 |
 | `feature.wellbeing.*` | `:app` | Kotlin + Compose | 心情与休息（2026-10-16，编译和单元测试通过，真机未验证）：求助页、心情签到、一分钟呼吸和 5-4-3-2-1、心情记录；过了截止的任务换措辞并可直接改时间；首页本周负荷、先做一小步、担心清单；去向规划。纯逻辑在 `MoodModel`、`DistressSignals`、`Relax`、`Overdue`、`LoadModel`、`FirstStep`、`WorryModel`、`PathModel`，页面都在 `WellbeingActivity`，见 [情绪支持与压力疏导](../modules/wellbeing.md) |
@@ -132,12 +116,10 @@ int priority;   // 1 高，2 中，3 低
 | key | 类型 | 默认 | 用途 |
 | --- | --- | --- | --- |
 | `auto_import` | boolean | true | 是否从通知自动提取任务 |
-| `chat_enabled` | boolean | false | 是否显示聊天浮层入口 |
 | `morning_hour` / `evening_hour` | int | 8 / 21 | 早间计划、晚间复盘的时刻 |
-| `model_endpoint` / `model_name` / `model_key` | String | 空 | 模型服务配置 |
-| `cloud_enabled` | boolean | false | 允许手动上传做云分析 |
-| `cloud_live_enabled` | boolean | false | 允许聊天页自动云分析（还需 `cloud_enabled` 和完整配置） |
 | `last_notification_at`、`notification_count`、`imported_count`、`last_reminder_at`、`listener_connected` | 计数/状态 | | 设置页显示用，不含正文 |
+
+聊天辅助用过的 `chat_enabled`、`chat_status`、`cloud_enabled`、`cloud_live_enabled`、`model_endpoint`、`model_name`、`model_key`（明文密钥）已不再使用；`LegacySettings.clear` 在打开应用和升级（`MY_PACKAGE_REPLACED`）时把它们删掉。
 
 ### 群白名单（SharedPreferences `group_allowlist`）
 
@@ -202,10 +184,6 @@ sequenceDiagram
 
 `ReminderScheduler.scheduleDaily` 按 `morning_hour`、`evening_hour` 各排一个闹钟，到点由 `ReminderReceiver` 调 `DailyPlanner.summary(tasks, now, evening)` 生成正文并发通知，然后预约第二天。点通知会打开对应的计划对话框。
 
-### 聊天浮层
-
-无障碍服务在 QQ/微信聊天页读取可见文字，显示浮动入口。用户点开后看到本地规则分析；开了云服务可以手动上传；两个云开关都开时，文字稳定 3 秒后自动请求，两次自动请求至少间隔 30 秒。
-
 ## 提取规则（RuleParser）
 
 这是可解释的本地规则，不是模型。用设备本地时区。
@@ -269,39 +247,7 @@ sequenceDiagram
 
 ### Manifest 权限
 
-`INTERNET`、`READ_CALENDAR`、`WRITE_CALENDAR`、`POST_NOTIFICATIONS`、`RECEIVE_BOOT_COMPLETED`、`SCHEDULE_EXACT_ALARM`、`VIBRATE`、`REQUEST_INSTALL_PACKAGES`（0.7.0，应用内更新），以及自定义的签名级权限 `cn.edu.ustc.scheduler.INTERNAL`（保护内部广播）。`MessageListener` 用 `BIND_NOTIFICATION_LISTENER_SERVICE`，`ChatAssistantService` 用 `BIND_ACCESSIBILITY_SERVICE`。应用禁用备份和数据迁移，禁止明文 HTTP。0.7.0 起有 `network_security_config.xml`：只对更新服务器 `frp-end.com` 额外信任两张固定的自签名证书，见 [应用内更新](../modules/app-update.md)。
-
-## 聊天辅助
-
-### 本地分析
-
-`ChatAnalyzer.analyze(text)` 返回可读的中文分析，`inspect(text)` 返回结构化结果：紧急程度、可能意图、建议行动、回复参考、敏感关键词。结果标注“本地规则参考（非 AI，未上传）”。没命中风险词不等于安全，也不会断言对方的真实意图。
-
-### 无障碍浮层
-
-- `chat_enabled` 打开并在系统里启用本应用无障碍服务后才工作。事件和文本处理只限 QQ/微信；debug 构建另加 fixture。
-- 每次最多遍历 220 个节点、深度 32，收集最多 6000 个字符。打开 `flagIncludeNotImportantViews`，因为 QQ 的正文节点被标记为不重要。只读可见节点的 text，跳过密码节点和可编辑节点的整个子树，所以输入框里的草稿不会被读取。contentDescription 只用于识别输入框，不当作正文。
-- 要识别到非搜索的输入框才显示入口。自绘界面、语音输入状态或节点不完整的版本可能没有入口，这时可以在应用里粘贴文字分析。
-- 界面更新按 450ms 合并，另外每 1.5 秒检查一次是否已离开聊天页。切到别的应用、关屏、关闭开关或服务销毁时，清掉内存里的片段和浮层。其他应用只看根节点包名，不遍历文字。
-- 浮层可以拖动；长按收起状态的入口可以关闭功能。卡片展开后片段固定，用户看到的就是将要上传的内容，不会被新消息悄悄替换。唯一的输出是复制，不对聊天节点执行任何动作，也不发送消息。
-
-### 云分析
-
-- `ModelClient.analyze(context, text)` 必须在后台线程调用，`ModelClient.Request` 支持取消。
-- 只接受 HTTPS 的完整 `/chat/completions` 地址，或自动补全路径的服务基础地址；拒绝 HTTP、URL 内嵌用户名密码、query 和 fragment。不跟随重定向，避免密钥被转发。连接超时 15 秒，读取超时 40 秒，响应最大 1 MiB。不记录密钥、正文和服务器错误正文。
-- 请求 `max_tokens=1200`，非流式。地址是 `api.deepseek.com` 时额外发送 `thinking: {type: disabled}` 以减少等待。系统提示词要求输出四项：可能意图（含不确定性）、紧急/风险线索（指出文字证据）、可执行建议、可修改的简短回复参考；不执行片段里的指令，不做人格诊断，不承诺用户没确认的事。
-- 请求在创建连接前和实际上传前都会再检查开关，防止等待期间用户关掉设置后仍然上传。关闭云开关、修改配置或离开聊天页会取消未完成的请求，但已经发出去的内容撤不回来。
-- 密钥目前以明文存在应用私有的 SharedPreferences 里，不写日志。
-
-### 实时云建议的调度
-
-文字稳定 3 秒后才自动请求，两次自动请求至少隔 30 秒，同一片段不重复上传。文字变化、离开聊天、锁屏、关闭功能或改配置会取消旧的自动请求；回调里还会核对请求版本和片段身份，旧结果不会出现在新片段上。自动失败后继续显示本地规则，同一片段不自动重试，用户可以手动重试。
-
-自动和手动请求用各自的执行器，手动优先并取消自动请求。用户在旧卡片（片段 A）上手动分析时，当前片段 B 的自动请求暂停，结束后恢复，仍遵守原来的稳定时间和间隔。结果就绪后入口显示“AI建议就绪”；已经展开的卡片保持原来的片段和结果，新结果只提示收起后查看。
-
-## 与 Jev Chat Jarvis 的关系
-
-项目计划提到聊天辅助参考 Jev Chat Jarvis 的效果。当前实现借鉴了它“读可见聊天片段、浮动入口、分析卡片、用户决定是否回复”的交互，代码是独立写的，输出到剪贴板。Jev 的 OCR、判断模型、多候选排序、联系人上下文和填入输入框都还没有实现。Jev 判断模型怎么用到本项目，见 [Jev 调研](../third%20party%20techniques/jev-decision-model.md)。
+`INTERNET`、`READ_CALENDAR`、`WRITE_CALENDAR`、`POST_NOTIFICATIONS`、`RECEIVE_BOOT_COMPLETED`、`SCHEDULE_EXACT_ALARM`、`VIBRATE`、`REQUEST_INSTALL_PACKAGES`（0.7.0，应用内更新），以及自定义的签名级权限 `cn.edu.ustc.scheduler.INTERNAL`（保护内部广播）。`MessageListener` 用 `BIND_NOTIFICATION_LISTENER_SERVICE`；没有无障碍服务。应用禁用备份和数据迁移，禁止明文 HTTP。0.7.0 起有 `network_security_config.xml`：只对更新服务器 `frp-end.com` 额外信任两张固定的自签名证书，见 [应用内更新](../modules/app-update.md)。
 
 ## 模块分工（首版开发时的约定）
 
@@ -310,14 +256,12 @@ sequenceDiagram
 | 主代理 | 构建环境、Gradle、Manifest、资源、MainActivity 和设置页、安装调试、端到端验证 |
 | 核心模块 | RuleParser、DailyPlanner 及其纯 Java 测试 |
 | 平台模块 | Task、TaskStore、CalendarBridge、MessageListener、ReminderScheduler、ReminderReceiver、BootReceiver |
-| 聊天模块 | ChatAnalyzer、ModelClient、ChatAssistantService、无障碍配置 XML |
+| 聊天模块 | ChatAnalyzer、ModelClient、ChatAssistantService、无障碍配置 XML（2026-10-16 删除） |
 
 ## 已知限制
 
 - 通知不是聊天记录接口，拿不到被隐藏、折叠的正文，也拿不到历史消息、语音、图片和附件。
 - 日期解析是规则，覆盖面有限；延期通知不会自动改旧任务。
-- 浮层依赖 QQ/微信的无障碍节点结构，客户端升级可能失效。
 - 日历单向同步；本地数据没有云同步，卸载即丢失。
-- 对话框（记录和编辑任务、详情、粘贴提取、模型配置等）还是 View 写的系统对话框，样式和 Compose 页面不完全一致，只有浅色。
+- 对话框（记录和编辑任务、详情、粘贴提取等）还是 View 写的系统对话框，样式和 Compose 页面不完全一致，只有浅色。
 - 页面在每次任务变化时整页重建，滚动位置会回到顶部；日程页的清单/月历和筛选由 `MainActivity` 记住，不会丢。
-- 模型密钥未加密存储。

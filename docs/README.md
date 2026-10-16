@@ -3,7 +3,7 @@
 ```
 docs/
 ├── architecture/                架构
-│   ├── current-architecture.md  已实现的代码：模块、数据、流程、规则、平台集成、聊天辅助
+│   ├── current-architecture.md  已实现的代码：模块、数据、流程、规则、平台集成
 │   ├── target-architecture.md   下一阶段的分层设计和技术选型
 │   ├── kotlin-migration.md      从纯 Java 改成 Kotlin 为主的方案和步骤
 │   └── diagrams/                架构图源文件（.mmd）和渲染好的 SVG
@@ -15,7 +15,6 @@ docs/
 │   ├── smart-triage.md          智能分诊：通知任务识别（关键词 / AI / Jev）
 │   ├── reminders-and-popups.md  提醒与弹窗
 │   ├── calendar.md              系统日历
-│   ├── jev-chat.md              聊天辅助（Jev Chat）
 │   ├── ustc-sources.md          校园账号与数据源
 │   ├── mail.md                  邮箱日程：IMAP 只读科大邮箱，邮件交给任务识别
 │   ├── data-storage.md          数据与存储

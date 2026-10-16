@@ -4,7 +4,6 @@ import android.content.Context
 import android.os.Build
 import android.provider.Settings
 import cn.edu.ustc.scheduler.CalendarBridge
-import cn.edu.ustc.scheduler.ChatAssistantService
 import cn.edu.ustc.scheduler.MessageListener
 import cn.edu.ustc.scheduler.ReminderReceiver
 import cn.edu.ustc.scheduler.ReminderScheduler
@@ -17,24 +16,18 @@ data class SystemStatus(
     val calendar: Boolean,
     val notifications: Boolean,
     val exactAlarms: Boolean,
-    val accessibilityEnabled: Boolean,
-    val accessibilityConnected: Boolean,
     /** Access granted, not connected yet, and the app is still waiting for its own rebind attempt. */
     val listenerReconnecting: Boolean = false,
 ) {
     companion object {
         fun read(context: Context): SystemStatus {
             val pkg = context.packageName + "/"
-            val resolver = context.contentResolver
-            val accessibility = Settings.Secure.getString(resolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
             return SystemStatus(
-                notificationAccess = Settings.Secure.getString(resolver, "enabled_notification_listeners").orEmpty().contains(pkg),
+                notificationAccess = Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners").orEmpty().contains(pkg),
                 listenerConnected = MessageListener.connected,
                 calendar = CalendarBridge.hasPermission(context),
                 notifications = ReminderReceiver.canNotify(context),
                 exactAlarms = Build.VERSION.SDK_INT < 31 || ReminderScheduler.hasExactAlarmAccess(context),
-                accessibilityEnabled = accessibility.contains(pkg),
-                accessibilityConnected = ChatAssistantService.connected,
                 listenerReconnecting = ListenerConnection.reconnecting,
             )
         }
@@ -73,7 +66,6 @@ interface SystemActions {
     /** Requests the notification permission, or opens the app's notification settings. */
     fun fixNotifications()
     fun openExactAlarm()
-    fun openAccessibility()
     fun openAppDetails()
     fun openAppNotifications(packageName: String)
 }

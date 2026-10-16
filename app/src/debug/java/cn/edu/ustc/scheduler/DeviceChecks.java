@@ -95,8 +95,6 @@ public class DeviceChecks extends Instrumentation {
                 out.append(TamSyncChecks.run(c));
             }else if("wellbeing".equals(phase)){
                 out.append(WellbeingChecks.run(c));
-            }else if("model".equals(phase)){
-                out.append(ModelClientChecks.run(c));
             }else if("ui".equals(phase)){
                 out.append(UiChecks.run(this));
             }else if("daily_clock_restore".equals(phase)){

@@ -4,8 +4,6 @@ import android.content.Intent
 import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -25,7 +23,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import cn.edu.ustc.scheduler.feature.settings.SystemStatus
@@ -42,13 +39,10 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-/** The paste box and chat analysis; the cloud request, its cancellation and the dialogs live in MainActivity. */
+/** The paste box; the extraction dialog lives in MainActivity. */
 interface InboxActions {
-    /** Keystrokes: store the draft, cancel a cloud request for older text. Must not rebuild the page. */
+    /** Keystrokes: store the draft so it survives page rebuilds. Must not rebuild the page. */
     fun draftChanged(text: String)
-    fun analyzeLocal(text: String)
-    fun analyzeCloud(text: String)
-    fun copyAnalysis()
     /** Runs the existing "从文字提取日程" preview dialog on [text]. */
     fun extract(text: String)
 }
@@ -56,7 +50,7 @@ interface InboxActions {
 /** Entry point for MainActivity's 收件箱 tab. */
 object InboxEmbed {
     @JvmStatic
-    fun create(activity: ComponentActivity, draft: String, analysis: String, cloudBusy: Boolean, actions: InboxActions): View =
+    fun create(activity: ComponentActivity, draft: String, actions: InboxActions): View =
         ComposeView(activity).apply {
             val log = TriageService.log(activity)
             val listening = SystemStatus.read(activity).let { it.notificationAccess && it.listenerConnected }
@@ -64,8 +58,6 @@ object InboxEmbed {
                 UstcTheme {
                     InboxScreen(
                         initialDraft = draft,
-                        analysis = analysis,
-                        cloudBusy = cloudBusy,
                         log = log,
                         listening = listening,
                         actions = actions,
@@ -79,8 +71,6 @@ object InboxEmbed {
 @Composable
 fun InboxScreen(
     initialDraft: String,
-    analysis: String,
-    cloudBusy: Boolean,
     log: List<TriageLogEntry>,
     listening: Boolean,
     actions: InboxActions,
@@ -88,7 +78,6 @@ fun InboxScreen(
 ) {
     val colors = UstcTheme.colors
     var draft by remember { mutableStateOf(initialDraft) }
-    var busy by remember { mutableStateOf(cloudBusy) }
     TabPage(title = "收件箱", subtitle = "粘贴的文字、通知的识别结果都在这里") {
         SurfaceCard {
             CardHeader("粘贴文字")
@@ -96,38 +85,17 @@ fun InboxScreen(
                 value = draft,
                 onValueChange = {
                     draft = it
-                    // MainActivity cancels a cloud request for the old text; mirror that here.
-                    busy = false
                     actions.draftChanged(it)
                 },
-                placeholder = { Text("粘贴群通知、作业要求，或者对方发来的消息…") },
+                placeholder = { Text("粘贴群通知、作业要求或活动安排…") },
                 minLines = 4,
                 modifier = Modifier.fillMaxWidth(),
             )
-            Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PillButton("提取日程", onClick = { actions.extract(draft) }, modifier = Modifier.weight(1f))
-                PillButton("本地分析", onClick = { actions.analyzeLocal(draft) }, modifier = Modifier.weight(1f), primary = false)
-                PillButton(
-                    if (busy) "正在分析…" else "云模型分析",
-                    onClick = { if (!busy) actions.analyzeCloud(draft) },
-                    modifier = Modifier.weight(1f),
-                    primary = false,
-                )
-            }
+            PillButton("提取日程", onClick = { actions.extract(draft) }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp))
             Text(
-                "“提取日程”在本机识别任务和截止时间。“本地分析”整理沟通要点，不联网；“云模型分析”会把文字发到你在设置里配置的服务。",
+                "在本机识别任务和截止时间，先预览再保存，不联网。",
                 style = UstcTheme.typography.footnote, color = colors.secondaryLabel, modifier = Modifier.padding(top = 8.dp),
             )
-        }
-        if (analysis.isNotEmpty()) {
-            SurfaceCard {
-                CardHeader("沟通参考")
-                Text(analysis, style = UstcTheme.typography.subheadline, color = colors.label)
-                Text(
-                    "复制分析内容", style = UstcTheme.typography.subheadline, color = colors.accent,
-                    modifier = Modifier.padding(top = 6.dp).clickable(role = Role.Button) { actions.copyAnalysis() }.padding(vertical = 6.dp),
-                )
-            }
         }
         SurfaceCard {
             CardHeader("最近的识别记录", action = "识别方式", onAction = openTriage)

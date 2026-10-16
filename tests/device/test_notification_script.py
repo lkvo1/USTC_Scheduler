@@ -39,7 +39,7 @@ class FakeAdb:
         if name.endswith("settings.xml"):
             return (f'<map><int name="notification_count" value="{self.notification_count}"/>'
                     f'<int name="imported_count" value="{self.imported_count}"/>'
-                    '<string name="model_key">PRIVATE_MODEL_KEY</string></map>').encode()
+                    '<string name="private_setting">PRIVATE_SETTING_VALUE</string></map>').encode()
         if self.database.exists():
             self.database.unlink()
         with closing(sqlite3.connect(self.database)) as database:
@@ -79,7 +79,7 @@ class NotificationScriptTest(unittest.TestCase):
             result = check.main(["-s", "fake-serial", "--timeout", "0.05", "--poll-interval", "0.005"])
         text = output.getvalue()
         self.assertNotIn("PRIVATE_OTHER", text)
-        self.assertNotIn("PRIVATE_MODEL_KEY", text)
+        self.assertNotIn("PRIVATE_SETTING_VALUE", text)
         return result, text
 
     def test_success_checks_provider_then_cleans_only_own_ids(self):

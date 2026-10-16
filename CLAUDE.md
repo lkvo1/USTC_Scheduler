@@ -15,7 +15,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ```bash
 ./gradlew :core:rules:test :core:campus:test :core:triage:test :core:mail:test :core:update:test :tools:update-publisher:test :app:testDebugUnitTest   # 全部 JVM 单元测试
 ./gradlew :app:assembleDebug :fixture:assembleDebug   # 主应用和测试用 fixture 应用
-./gradlew :app:lintDebug                              # lint abortOnError=true；基线是调试代码里 15 条 ApplySharedPref warning
+./gradlew :app:lintDebug                              # lint abortOnError=true；警告基线：调试代码里 2 条 ApplySharedPref、4 条 UseKtx，加上依赖版本提示
 ```
 
 单个测试（Kotlin 模块用标准 JUnit 4 过滤）：
@@ -26,23 +26,22 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ./gradlew :app:testDebugUnitTest --tests '*GroupAllowlistPolicyTest*'
 ```
 
-`:core:rules` 的测试特殊：`CoreTest`、`ChatAnalyzerTest`、`LiveCloudThrottleTest` 是自带 `main()` 的断言套件，遇到第一个失败就抛 `AssertionError`；`RulesRegressionTest` 只是用 JUnit 包了一层，所以最小粒度是一整个套件（`--tests '*RulesRegressionTest.ruleParserAndDailyPlanner'`）。新规则断言加进这些套件里，保持它们能脱离 Gradle 单独运行。
+`:core:rules` 的测试特殊：`CoreTest` 是自带 `main()` 的断言套件，遇到第一个失败就抛 `AssertionError`；`RulesRegressionTest` 只是用 JUnit 包了一层，所以最小粒度是整个套件（`--tests '*RulesRegressionTest.ruleParserAndDailyPlanner'`）。新规则断言加进这个套件里，保持它能脱离 Gradle 单独运行。
 
 不经 Gradle 的脚本：
 
 ```bash
 bash scripts/test-core.sh   # 只用 javac/java 跑 RuleParser + DailyPlanner
-bash scripts/test-chat.sh   # ChatAnalyzer、LiveCloudThrottle、ModelClientEndpointTest（需要 API 35 的 android.jar）
 python3 -m unittest discover -s tests/device -p 'test_*.py' -v   # 真机脚本自身的逻辑
 ```
 
-`tests/chat/ModelClientEndpointTest.java` 依赖 `android.jar`，不在任何 Gradle 模块里，只由 `test-chat.sh` 运行。`test_reboot_script` 里有个 1 毫秒超时的用例会偶发失败，和改动无关。
+`test_reboot_script` 里有个 1 毫秒超时的用例会偶发失败，和改动无关。
 
 真机检查（debug 构建才有）：`adb shell am instrument -w -e phase <阶段> cn.edu.ustc.scheduler/.DeviceChecks`，或用 `python3 scripts/test-device.py -s SERIAL --phases ...`。成功标志是 `PASS` 加 `INSTRUMENTATION_CODE: -1`。阶段列表、各 `scripts/test-*-device.py` 的用法、华为/鸿蒙和小米/HyperOS 设备的额外设置和故障恢复都在 `docs/testing/device-checks.md`，跑真机前先读它。几条容易踩的坑：
 
 - 跑 `ui`、`reminder_lifecycle` 前先 `adb shell am force-stop cn.edu.ustc.scheduler`，否则会回到上次停留的子页面而超时。
 - 小米/HyperOS：主应用要开“后台弹出界面”，否则 `ui` 卡在“启动主界面”；`adb install -r` 后几秒内运行时权限会被清掉，要等几秒再 `pm grant` 并确认 `granted=true`。
-- 主应用的 instrumentation（包括脚本最后的 `cleanup`）会断开通知监听；0.7.2 起打开主界面会自动重连（`ListenerConnection`），没连上再去系统设置里重新连接；`uiautomator dump` 会让无障碍服务短暂断开，检查无障碍状态要看截图。
+- 主应用的 instrumentation（包括脚本最后的 `cleanup`）会断开通知监听；0.7.2 起打开主界面会自动重连（`ListenerConnection`），没连上再去系统设置里重新连接。
 - 群白名单是“只收集勾选的群”时，合成测试群会被挡掉，要用 `allowlist_allow` / `allowlist_remove` 阶段临时放行。
 
 ## 架构
@@ -52,24 +51,24 @@ python3 -m unittest discover -s tests/device -p 'test_*.py' -v   # 真机脚本�
 | 模块 | 类型 | 内容 |
 | --- | --- | --- |
 | `:app` | Android 应用，Java + Kotlin | Activity、Service、Receiver、Compose 页面 |
-| `:core:rules` | 纯 Java `java-library` | `Task`、`RuleParser`（中文截止日期规则）、`DailyPlanner`、`ChatAnalyzer`、`LiveCloudThrottle` |
+| `:core:rules` | 纯 Java `java-library` | `Task`、`RuleParser`（中文截止日期规则）、`DailyPlanner` |
 | `:core:campus` | 纯 Kotlin/JVM | `CasClient`、`EamsClient`（课表、考试安排 `ExamParser`）、`YoungClient`（第二课堂）、`BbClient`、`CampusSync`、自写 `CookieJar` |
 | `:core:triage` | 纯 Kotlin/JVM，`api` 依赖 `:core:rules` | `TriageEngine` 与 `KeywordJudge` / `LlmJudge`（OpenAI 兼容、Anthropic、Gemini）/ `JevJudge` |
 | `:core:mail` | 纯 Kotlin/JVM | 只读 IMAP 读科大邮箱（Coremail）：`MailClient`、`ImapSession`、`Mime`（编码词、GBK、`BODYSTRUCTURE`）、`MailText`（正文清理） |
 | `:core:designsystem` | Android 库，Compose | iOS 风格主题和组件（`LargeTitleScaffold`、`GroupedSection`、`ToggleRow`…） |
 | `:core:update` | 纯 Kotlin/JVM | 应用内更新：签名清单 `update.json`（ECDSA P-256）、强制规则 `UpdatePolicy`、`UpdateClient` 拉取和下载校验 |
 | `:tools:update-publisher` | Kotlin JVM 应用 | 发布用桌面工具（`keygen` / `package` / `check`），不进 APK |
-| `:fixture` | Android 应用，Java | 发合成通知、显示合成聊天页的测试应用 |
+| `:fixture` | Android 应用，Java | 发合成通知的测试应用 |
 
 纯 JVM 模块里的网络流程都对着本地假服务器测试（`FakeCampusServer`、`FakeApi`、`FakeUpdateServer`、`FakeImapServer`）。`:core:campus`、`:core:triage`、`:core:update` 对 `org.json` 是 `compileOnly`（Android 自带，打进 APK 会重复），测试里才是 `testImplementation`，不要改成 `implementation`。依赖版本统一在 `gradle/libs.versions.toml`。
 
 ### Java / Kotlin 分工（见 `docs/architecture/kotlin-migration.md`）
 
-- 新功能和界面一律 Kotlin + Compose，放在 `app/src/main/kotlin/.../feature/<功能>/`。旧 Java 类（`MainActivity`、`TaskStore`、`CalendarBridge`、`ReminderScheduler`、`ReminderReceiver`、`BootReceiver`、`MessageListener`、`ChatAssistantService`、`ModelClient`）只在要大改时才转 Kotlin，不为转换而转换。
+- 新功能和界面一律 Kotlin + Compose，放在 `app/src/main/kotlin/.../feature/<功能>/`。旧 Java 类（`MainActivity`、`TaskStore`、`CalendarBridge`、`ReminderScheduler`、`ReminderReceiver`、`BootReceiver`、`MessageListener`）只在要大改时才转 Kotlin，不为转换而转换。
 - 给 Java 调的 Kotlin 入口用 `object` + `@JvmStatic`；不向 Java 暴露 `suspend` 函数，需要时另写阻塞或回调版本。
-- `:core:rules` 和 `:app` 用同一个包名，依赖 Java 包级访问跨模块（例如 `LiveCloudThrottle` 的包级字段）。把 `:core:rules` 的类改成 Kotlin 时要注意可见性。
-- 四个页签都是整页 Compose：今天 `feature/home`、日程 `feature/schedule`、收件箱 `feature/inbox`、设置 `feature/settings`。每个包里有纯逻辑（`HomeModel`、`ScheduleModel`、`SystemStatus.missingSetup`，都有 JVM 单元测试）、无状态的 `*Screen` 和给 Java 的 `*Embed` 入口。页面骨架用 `:core:designsystem` 的 `TabPage`。`MainActivity` 只画底部标签栏（颜色取 `HomeEmbed.palette`），并实现 `HomeActions` / `TaskActions` / `InboxActions` / `SettingsActions`：任务、粘贴、模型配置等对话框仍是 View，云模型分析的请求和取消也在 Java 里。每次任务变化整页重建，所以要跨重建保留的页面状态（日程的清单/月历和筛选、收件箱的草稿）存在 `MainActivity` 字段里，输入框的按键不触发重建。
-- `UiChecks` 靠无障碍文字定位：页签描述“今天”“日程”、加号“添加任务”、任务行“日程详情：…”、勾选圈“完成任务：…”“恢复任务：…”、按钮“本地分析”“复制分析内容”。改界面时保留这些文字。页面要用普通竖向滚动（报告成 ScrollView）而不是 LazyColumn，测试才能滚动查找。选中的分段/筛选在无障碍里不可点击，测试用 `select()`。
+- `:core:rules` 和 `:app` 用同一个包名，跨模块也能用 Java 包级访问（目前没有用到）。把 `:core:rules` 的类改成 Kotlin 时要注意可见性。
+- 四个页签都是整页 Compose：今天 `feature/home`、日程 `feature/schedule`、收件箱 `feature/inbox`、设置 `feature/settings`。每个包里有纯逻辑（`HomeModel`、`ScheduleModel`、`SystemStatus.missingSetup`，都有 JVM 单元测试）、无状态的 `*Screen` 和给 Java 的 `*Embed` 入口。页面骨架用 `:core:designsystem` 的 `TabPage`。`MainActivity` 只画底部标签栏（颜色取 `HomeEmbed.palette`），并实现 `HomeActions` / `TaskActions` / `InboxActions` / `SettingsActions`：任务、粘贴等对话框仍是 View。每次任务变化整页重建，所以要跨重建保留的页面状态（日程的清单/月历和筛选、收件箱的草稿）存在 `MainActivity` 字段里，输入框的按键不触发重建。
+- `UiChecks` 靠无障碍文字定位：页签描述“今天”“日程”、加号“添加任务”、任务行“日程详情：…”、勾选圈“完成任务：…”“恢复任务：…”、分享文字后的“从文字提取日程”对话框。改界面时保留这些文字。页面要用普通竖向滚动（报告成 ScrollView）而不是 LazyColumn，测试才能滚动查找。选中的分段/筛选在无障碍里不可点击，测试用 `select()`。
 - 其他 Compose 页面（群白名单、监听的应用、任务识别方式、校园账号、科大邮箱、24 小时视图）是独立 Activity。界面方向和已定的设计决策见 `docs/modules/ui-design.md`。
 - 例外：统一身份认证登录页 `CasLoginActivity` 故意用普通 View 承载 WebView。放在 Compose 的 `AndroidView` 里时，学校页面输入框里每个字都插到最前面（“PB”变“BP”），系统浏览器里同一页面正常；不要改回 Compose。
 
@@ -92,7 +91,7 @@ SQLite（schema 3）是唯一的真相来源，日历和提醒失败不影响本
 
 ### 设置和密钥
 
-SharedPreferences：`settings`（通用设置和计数）、`group_allowlist`（白名单，会话键是“包名 + `\u001F` + 标题”）、`triage`（识别方式）、`mail`（邮箱地址、游标、处理过的邮件）、`wellbeing`（心情与休息的开关和签到缓存）。心情签到存在单独的 `wellbeing.db`，备注用自己的 Keystore 密钥加密（`WellbeingCipher`）；这个模块的句子集中在 `WellbeingCopy`，单元测试检查不出现感叹号和“应该”。API 密钥和邮箱专用密码用 `SecretStore`、统一身份认证的 `SOURCEID_TGC` 用 `CredentialVault`，都是 Android Keystore AES-GCM；旧的聊天云分析密钥 `model_key` 仍是明文。会被 instrumentation 切换的设置要用同步 `commit()`，`apply()` 在进程马上被杀时不落盘。
+SharedPreferences：`settings`（通用设置和计数）、`group_allowlist`（白名单，会话键是“包名 + `\u001F` + 标题”）、`triage`（识别方式）、`mail`（邮箱地址、游标、处理过的邮件）、`wellbeing`（心情与休息的开关和签到缓存）。心情签到存在单独的 `wellbeing.db`，备注用自己的 Keystore 密钥加密（`WellbeingCipher`）；这个模块的句子集中在 `WellbeingCopy`，单元测试检查不出现感叹号和“应该”。API 密钥和邮箱专用密码用 `SecretStore`、统一身份认证的 `SOURCEID_TGC` 用 `CredentialVault`，都是 Android Keystore AES-GCM。已删除功能留下的旧设置（聊天辅助的 `model_key` 等）由 `LegacySettings.clear` 在启动和升级后清掉。会被 instrumentation 切换的设置要用同步 `commit()`，`apply()` 在进程马上被杀时不落盘。
 
 ### 发布和应用内更新（见 `docs/modules/app-update.md`）
 

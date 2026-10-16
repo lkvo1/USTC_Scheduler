@@ -24,7 +24,6 @@ flowchart LR
         S3["教务系统<br/>课表 / 考试"]
         S4["BB 平台<br/>作业 / 公告"]
         S1["指定 QQ / 微信群<br/>通知监听"]
-        S2["聊天页<br/>无障碍读取"]
         S5["手动 / 分享 / 粘贴"]
     end
 
@@ -51,13 +50,13 @@ flowchart LR
         U4["设置<br/>账号 · 群白名单 · 模型"]
     end
 
-    LLM[("可选文本模型<br/>总结润色 / 回复草稿")]
+    LLM[("可选文本模型<br/>总结润色")]
 
     CAS --> S3
     CAS --> S4
     WM --> S3
     WM --> S4
-    S1 & S2 & S3 & S4 & S5 --> NORM
+    S1 & S3 & S4 & S5 --> NORM
     POLICY --> DB
     DB --> ACT
     DB --> UI
@@ -89,7 +88,6 @@ data class RawItem(
 | 来源 | 方式 | 说明 |
 | --- | --- | --- |
 | QQ/微信群通知 | `NotificationListenerService`（已有） | 新增群白名单：设置页列出最近出现过的会话标题，用户勾选要收集的群 |
-| 聊天页 | 无障碍服务（已有） | 继续用于聊天辅助；可以借鉴 Jev Chat 的“每个应用一个适配器”和 OCR 兜底 |
 | 教务系统 | CAS ticket 登录后调 JSON 接口 | 课表和教学周已有 pyustc 参考实现，考试接口要自己找 |
 | BB 平台 | CAS 登录后解析网页 | 需要实测，见 [pyustc 调研](../third%20party%20techniques/pyustc-ustc-services.md) |
 | 手动 | 表单、分享、选中文字（已有） | 科研课题、导师口头安排走这里 |

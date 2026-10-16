@@ -7,26 +7,16 @@
 ## 不需要手机的测试
 
 ```bash
-./gradlew :core:rules:test           # RuleParser、DailyPlanner（193 条）、ChatAnalyzer（14 条）、LiveCloudThrottle（23 条）
+./gradlew :core:rules:test           # RuleParser、DailyPlanner（CoreTest）
 ./gradlew :app:testDebugUnitTest     # Kotlin 单元测试（群白名单策略等）
 ./gradlew :app:lintDebug
 bash scripts/test-core.sh            # 不用 Gradle、只用 JDK 跑核心规则
-bash scripts/test-chat.sh            # 聊天规则、模型地址校验、实时节流
 python3 -m unittest discover -s tests/device -p 'test_*.py' -v   # 设备脚本自身的逻辑
 ```
 
-纯规则代码在 `core/rules/src/main/java`，它们的测试在 `core/rules/src/test/java`。`ModelClientEndpointTest` 依赖 `android.jar`，仍在 `tests/chat/`。
+纯规则代码在 `core/rules/src/main/java`，它们的测试在 `core/rules/src/test/java`。
 
-两个 shell 脚本在 Linux、macOS 和 Windows 的 Git Bash 上都能跑。设置了 `JAVA_HOME` 时，它们用 `$JAVA_HOME/bin` 下的 `javac` 和 `java`，避免 PATH 上的两个工具来自不同版本的 JDK。
-
-`test-chat.sh` 需要 API 35 的 `android.jar`，按 `local.properties`、SDK 环境变量、项目内 `.tools/android-sdk` 的顺序查找，也可以直接设 `ANDROID_JAR`。它不联网，也不用密钥。
-
-单独跑聊天规则测试：
-
-```bash
-javac -encoding UTF-8 -d /tmp/ustc-chat-tests core/rules/src/main/java/cn/edu/ustc/scheduler/ChatAnalyzer.java core/rules/src/test/java/cn/edu/ustc/scheduler/ChatAnalyzerTest.java
-java -cp /tmp/ustc-chat-tests cn.edu.ustc.scheduler.ChatAnalyzerTest
-```
+`test-core.sh` 在 Linux、macOS 和 Windows 的 Git Bash 上都能跑。设置了 `JAVA_HOME` 时，它用 `$JAVA_HOME/bin` 下的 `javac` 和 `java`，避免 PATH 上的两个工具来自不同版本的 JDK。
 
 源码改动后要重跑相关测试，并把实际输出保存到 `artifacts/`。
 
@@ -49,9 +39,9 @@ java -cp /tmp/ustc-chat-tests cn.edu.ustc.scheduler.ChatAnalyzerTest
    ```
 
 2. 在主应用里打开通知读取、自动提取、日历权限，确保应用能发通知。Android 13 以上也要给 fixture 通知权限。
-3. 手机解锁、亮屏。测试期间不要编辑任务，也不要复制别的内容（有的检查会临时用剪贴板）。
+3. 手机解锁、亮屏。测试期间不要编辑任务。
 
-fixture（包名 `cn.edu.ustc.scheduler.fixture`）是独立的测试应用，能发合成通知、显示合成聊天页。只有 debug 版主应用接受它，来源会标成“调试通知（模拟消息）”。它不冒充 QQ 或微信。
+fixture（包名 `cn.edu.ustc.scheduler.fixture`）是独立的测试应用，只发合成通知。只有 debug 版主应用接受它，来源会标成“调试通知（模拟消息）”。它不冒充 QQ 或微信。
 
 所有检查只创建带“自动测试”或“调试通知（模拟消息）”来源的合成任务，结束时按本轮 UUID 定向清理，不会批量删除其他任务。
 
@@ -77,7 +67,7 @@ fixture（包名 `cn.edu.ustc.scheduler.fixture`）是独立的测试应用，�
 在 Xiaomi Pad 8（HyperOS 3.0，Android 16 / API 36）上验证过（2026-10-12）：
 
 1. 开发者选项里要打开三项：USB 调试；USB 安装（`adb install` 要用，可能要求登录小米账号）；USB 调试（安全设置）（`ui` 阶段要模拟点击）。没开 USB 调试时，Windows 里平板只显示成 MTP 设备，`adb devices` 是空的。
-2. 每次 `adb install` 平板上都会弹安装确认，不点会报 `INSTALL_FAILED_USER_RESTRICTED: Install canceled by user`。主应用申请了通知读取和无障碍，可能比 fixture 多一层风险提示。
+2. 每次 `adb install` 平板上都会弹安装确认，不点会报 `INSTALL_FAILED_USER_RESTRICTED: Install canceled by user`。主应用申请了通知读取，可能比 fixture 多一层风险提示。
 3. 主应用要打开“后台弹出界面”：设置 → 应用设置 → 应用管理 → 蜗壳日程 → 权限。不开的话，`ui` 强制停止 App 后无法从后台打开主界面，会卡在“启动主界面”。logcat 里是 `MIUILOG- Permission Denied Activity`。可以用 `adb -s SERIAL shell appops get cn.edu.ustc.scheduler 10021` 查看状态，`allow` 才行。
 4. 覆盖安装（`adb install -r`）后几秒内，HyperOS 会把运行时权限清掉，日历和通知变回 false。装完先等几秒，再 `pm grant`，然后用 `dumpsys package cn.edu.ustc.scheduler | grep granted=` 确认生效。
 5. 横屏下 `ui` 阶段通过（2026-10-12 起，“待完成”筛选和“新建日程”会自动滚动到屏幕内）。竖屏没跑过。
@@ -98,14 +88,13 @@ adb -s SERIAL shell am instrument -w -e phase <阶段名> cn.edu.ustc.scheduler/
 | --- | --- | --- |
 | `platform_status` | 预检：解锁、亮屏、通知/日历/精确闹钟权限、安全锁状态 | 只读 |
 | `core` | SQLite 入库、去重、日历归属/标题/时间、提前提醒、改期、完成恢复、删除 | 不代替界面操作 |
-| `ui` | 真实点击：新建（日期/时间选择器默认值）、编辑、完成/恢复、二次确认删除、ACTION_SEND 提取、PROCESS_TEXT 无日期任务、分享进收件箱、本地分析并复制 | 剪贴板只在内存里暂存并恢复。节点不可访问时直接失败，不用固定坐标 |
+| `ui` | 真实点击：新建（日期/时间选择器默认值）、编辑、完成/恢复、二次确认删除、ACTION_SEND 提取、PROCESS_TEXT 无日期任务（分享和选中文字直接打开提取对话框） | 节点不可访问时直接失败，不用固定坐标 |
 | `alarm` | 约 10 秒后的任务由 AlarmManager 触发提醒 | |
 | `daily` | 直接发早晚广播，检查生成的通知 | 不验证真实时钟调度 |
 | `daily_clock` | 把早晚计划临时设为下一个整点，真实等待 | 只能在整点前 15 秒到 15 分钟内运行，见下文 |
 | `reminder_lifecycle` | 去重保持、完成取消、恢复后真实再提醒、早晚通知 PendingIntent | 不改系统通知权限 |
 | `reminder_snapshot` | 两个 TaskStore 实例的完成/删除与恢复/发送竞争 | 会实际等旧截止和新截止 |
 | `import_deletion` | 隔离库 schema 2→3 迁移和删除后抑制 | 只用隔离数据库 |
-| `model` | 64 条内存 HTTPS 契约 | 假密钥、假连接，不访问真实服务 |
 | `wellbeing` | 各写一条合成心情签到、合成担心和合成的路（第 99 条，页面不显示），经 Keystore 加密读回比对后删除，检查累计天数和待处理担心数恢复、心情页面已注册 | 2026-10-16 加入，还没在真机上跑过；不碰用户的记录和开关 |
 | `verify_requested_calendar` | 只读核验指定任务和标记（`-e task_id ... -e marker ...`，marker 至少 8 个字符） | 要求来源是真实 QQ/微信自动导入，不修改任何数据 |
 | `cleanup` | 删除指定任务（`-e task_ids ...`） | 只用于测试遗留 |
@@ -141,7 +130,7 @@ python3 scripts/test-notification-batch-device.py -s SERIAL
 python3 scripts/test-calendar-permissions-device.py -s SERIAL
 ```
 
-要求开始时两项日历权限都已授予。会临时撤销权限、检查本地删除和补偿队列，再恢复原权限、核对补同步并清理。撤权会杀掉应用进程，跑完要检查通知监听和无障碍服务是否还连着。
+要求开始时两项日历权限都已授予。会临时撤销权限、检查本地删除和补偿队列，再恢复原权限、核对补同步并清理。撤权会杀掉应用进程，跑完要检查通知监听是否还连着。
 
 ### 强停后重开
 
@@ -149,7 +138,7 @@ python3 scripts/test-calendar-permissions-device.py -s SERIAL
 python3 scripts/test-reopen-device.py -s SERIAL
 ```
 
-强行停止主应用，再打开，等本轮 UUID 的真实提醒。P780 强停会把系统无障碍服务关掉，跑完到设置里重新开启。
+强行停止主应用，再打开，等本轮 UUID 的真实提醒。
 
 ### 短时强制 Doze
 
@@ -230,40 +219,6 @@ debug 包里 fixture 默认绕过“监听的应用”的选择。脚本用 `lis
 5. 关掉“只收集勾选的群”，乙群再发一条，应该能导入。
 6. 恢复：取消勾选、切回全部、清空最近列表；用 `cleanup` 阶段按任务 ID 删除测试任务。
 
-## 浮层检查
-
-浮层检查以 fixture 为目标进程，避免在主应用进程里跑 instrumentation 打断无障碍服务。它用 `FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES` 获取 UiAutomation，保留主应用已经绑定的服务。
-
-运行前：“显示聊天辅助入口”已打开，无障碍服务已连接，两个云开关都关着。
-
-```bash
-adb -s SERIAL shell am instrument -r -w cn.edu.ustc.scheduler.fixture/.OverlayChecks
-```
-
-| 检查 | 通过条件 |
-| --- | --- |
-| 深层正文与入口 | 正文、草稿、密码在深度 29，可编辑节点的子节点在深度 30，P780 上共 40 个节点（MatePad Pro 上 39 个），正文 important=false。卡片包含合成正文并标注非 AI |
-| 草稿子树 | fixture 确实暴露了带哨兵的可编辑节点和子节点，卡片里都没有 |
-| 密码节点 | fixture 确实暴露了 `isPassword=true` 的非可编辑节点，卡片里没有它的哨兵 |
-| 片段固定 | 卡片展开后把消息改成新内容，等过轮询周期，卡片仍是原内容 |
-| 复制 | 剪贴板内容和卡片里的回复参考完全一致 |
-| 收起再展开 | 显示当前的新片段 |
-| 拖动 | 650ms 拖动后位置变化，入口没被关闭 |
-| 离页清理 | 切到主应用后浮层消失，且不再出现 |
-
-拖动步骤如果注入失败，按下事件没有后续，浮层会当成长按，把“显示聊天辅助入口”关掉，下一轮就会报入口超时。失败后先到设置页把它重新打开再重跑。MatePad Pro 上第一次运行全部通过，之后几次重跑都在拖动注入处失败，原因还没查清。
-
-剪贴板原内容只在内存里暂存，`finally` 里恢复（原来为空时清空，Android 26/27 写空文本）。测试进程被外部杀掉时 `finally` 不会执行，这时清理状态要按未验证处理。
-
-关屏与唤醒（只在无安全锁设备上跑）：
-
-```bash
-adb -s SERIAL shell am start -n cn.edu.ustc.scheduler/.MainActivity
-adb -s SERIAL shell am instrument -r -w cn.edu.ustc.scheduler.fixture/.ScreenLifecycleChecks
-```
-
-要求设备无安全锁、亮屏、未锁定，主应用在前台，否则拒绝运行。它关屏后确认 `isInteractive=false`，并在 WindowManager 里确认本应用的浮层窗口已经移除，唤醒后确认浮层恢复。遇到非安全锁屏会调用 `requestDismissKeyguard`，遇到安全锁则拒绝并报告。
-
 ## 跑坏了怎么恢复
 
 - Doze：脚本旁边有同名 `.json` 恢复记录。只有记录表明本轮强制了 idle 且没解除时，才执行 `adb -s SERIAL shell dumpsys deviceidle unforce`，再确认 `dumpsys deviceidle get force` 为 false、`get deep` 为 ACTIVE。不要解除别的任务设置的强制 idle。
@@ -271,9 +226,7 @@ adb -s SERIAL shell am instrument -r -w cn.edu.ustc.scheduler.fixture/.ScreenLif
 - 合成任务没清掉：只用日志或恢复记录里的 UUID，`adb -s SERIAL shell am instrument -r -w -e phase cleanup -e task_ids <UUID> cn.edu.ustc.scheduler/.DeviceChecks`，要看到 `PASS: cleanup` 和 code -1。找不到 UUID 就人工核对，不要批量删除。
 - 通知总开关：在系统设置的本应用页面核对并恢复，不能用 AppOp 查询代替。
 - 早晚时刻：用上面的 `daily_clock_restore`。
-- 服务连接：instrumentation 和强停可能断开通知监听或无障碍服务。只恢复测试前本来就开着的授权，不扩大授权范围。
-- 无障碍服务：主应用进程被杀（包括通知脚本最后的 `cleanup`）后，系统把服务当作崩溃，不再自动绑定。在系统设置里关掉再打开；用 adb 时先记下 `settings get secure enabled_accessibility_services` 的原值，去掉本应用再加回来，测完恢复原值。所以浮层检查最好排在主应用的 instrumentation 和通知脚本之前。
-- 不要用 `uiautomator dump` 判断无障碍状态。每次 dump 系统都会先解绑本应用的无障碍服务，约 1.3 秒后重绑，dump 读到的往往是“已授权但服务未连接”。看截图，或者看 `dumpsys activity services cn.edu.ustc.scheduler` 里有没有 `ChatAssistantService`。
+- 服务连接：instrumentation 和强停可能断开通知监听，打开主界面会自动重连，没连上再到系统设置里关掉再打开。只恢复测试前本来就开着的授权，不扩大授权范围。
 
 ## 真实 QQ/微信联调
 

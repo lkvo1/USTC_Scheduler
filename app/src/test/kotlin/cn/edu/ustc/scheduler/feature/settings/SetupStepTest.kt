@@ -7,11 +7,11 @@ import org.junit.Test
 class SetupStepTest {
     private val ready = SystemStatus(
         notificationAccess = true, listenerConnected = true, calendar = true, notifications = true,
-        exactAlarms = false, accessibilityEnabled = false, accessibilityConnected = false,
+        exactAlarms = false,
     )
 
     @Test fun nothingMissingWhenTheEssentialsAreOn() {
-        // Exact alarms and accessibility are optional and never block the setup card.
+        // Exact alarms are optional and never block the setup card.
         assertTrue(ready.missingSetup().isEmpty())
     }
 

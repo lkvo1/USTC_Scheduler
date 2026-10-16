@@ -45,8 +45,7 @@ import java.util.Locale
 /** Settings rows that still open Java dialogs or touch MainActivity state. */
 interface SettingsActions : SystemActions {
     fun chooseHour(evening: Boolean)
-    fun configureModel()
-    /** Saves a boolean in SharedPreferences("settings"); cloud_enabled also cancels a running request. */
+    /** Saves a boolean in SharedPreferences("settings"). */
     fun setToggle(key: String, value: Boolean)
     fun demo()
     fun cleanupDemo()
@@ -63,11 +62,6 @@ data class SettingsState(
     val importedCount: Int,
     val morningHour: Int,
     val eveningHour: Int,
-    val chatEnabled: Boolean,
-    val modelConfigured: Boolean,
-    val modelName: String,
-    val cloudEnabled: Boolean,
-    val cloudLive: Boolean,
     val system: SystemStatus,
     val huawei: Boolean,
     val version: String,
@@ -92,11 +86,6 @@ data class SettingsState(
                 importedCount = p.getInt("imported_count", 0),
                 morningHour = p.getInt("morning_hour", 8),
                 eveningHour = p.getInt("evening_hour", 21),
-                chatEnabled = p.getBoolean("chat_enabled", false),
-                modelConfigured = p.getString("model_endpoint", "").orEmpty().isNotEmpty(),
-                modelName = p.getString("model_name", "").orEmpty(),
-                cloudEnabled = p.getBoolean("cloud_enabled", false),
-                cloudLive = p.getBoolean("cloud_live_enabled", false),
                 system = SystemStatus.read(context),
                 huawei = SystemStatus.huaweiFamily,
                 version = BuildConfig.VERSION_NAME,
@@ -165,9 +154,6 @@ fun SettingsScreen(
     fun status(ok: Boolean) = if (ok) on else off
     // Switches flip at once; the value is saved through MainActivity without a full re-render.
     var autoImport by remember { mutableStateOf(state.autoImport) }
-    var chatEnabled by remember { mutableStateOf(state.chatEnabled) }
-    var cloudEnabled by remember { mutableStateOf(state.cloudEnabled) }
-    var cloudLive by remember { mutableStateOf(state.cloudLive) }
     var gentleOverdue by remember { mutableStateOf(state.wellbeing.gentleOverdue) }
     var checkIn by remember { mutableStateOf(state.wellbeing.checkIn) }
     var eveningQuestion by remember { mutableStateOf(state.wellbeing.eveningQuestion) }
@@ -253,49 +239,11 @@ fun SettingsScreen(
                 },
             ),
         )
-        GroupedSection(
-            header = "聊天辅助",
-            footer = "浮层只读取 QQ、微信当前可见的文字，不读输入框，不代发消息。默认在本机分析；开启云模型后才会上传，可能产生服务费用。",
-            rows = listOf(
-                {
-                    ToggleRow(
-                        "显示聊天辅助入口", checked = chatEnabled,
-                        onCheckedChange = { chatEnabled = it; actions.setToggle("chat_enabled", it) },
-                        subtitle = if (state.system.accessibilityEnabled) null else "还需要在下方开启无障碍服务",
-                    )
-                },
-                {
-                    NavigationRow(
-                        "云模型服务", onClick = { actions.configureModel() },
-                        value = if (state.modelConfigured) state.modelName.ifBlank { "已配置" } else "未配置",
-                    )
-                },
-                {
-                    ToggleRow(
-                        "启用云模型分析", checked = cloudEnabled, enabled = state.modelConfigured,
-                        onCheckedChange = { cloudEnabled = it; actions.setToggle("cloud_enabled", it) },
-                        subtitle = "允许把要分析的文字发到配置的 HTTPS 服务",
-                    )
-                },
-                {
-                    ToggleRow(
-                        "聊天界面实时云建议", checked = cloudLive, enabled = state.modelConfigured,
-                        onCheckedChange = { cloudLive = it; actions.setToggle("cloud_live_enabled", it) },
-                        subtitle = "可见消息变化时自动分析，每 30 秒最多一次",
-                    )
-                },
-            ),
-        )
         val sys = state.system
         val listen = when {
             !sys.notificationAccess -> off
             !sys.listenerConnected && sys.listenerReconnecting -> "连接中…" to colors.secondaryLabel
             !sys.listenerConnected -> "未连接" to colors.warning
-            else -> on
-        }
-        val accessibility = when {
-            !sys.accessibilityEnabled -> off
-            !sys.accessibilityConnected -> "未连接" to colors.warning
             else -> on
         }
         GroupedSection(
@@ -311,7 +259,6 @@ fun SettingsScreen(
                 add { StatusRow("通知提醒", status(sys.notifications), onClick = { actions.fixNotifications() }) }
                 // Exact alarms became a special permission in Android 12.
                 if (Build.VERSION.SDK_INT >= 31) add { StatusRow("准时提醒", status(sys.exactAlarms), onClick = { actions.openExactAlarm() }) }
-                add { StatusRow("无障碍服务", accessibility, onClick = { actions.openAccessibility() }) }
                 add { NavigationRow("后台运行与电池", onClick = { actions.openAppDetails() }) }
                 add { NavigationRow("QQ 通知设置", onClick = { actions.openAppNotifications(QQ) }) }
                 add { NavigationRow("微信通知设置", onClick = { actions.openAppNotifications(WECHAT) }) }
@@ -349,11 +296,9 @@ private object PreviewSettingsActions : SettingsActions {
     override fun fixCalendar() {}
     override fun fixNotifications() {}
     override fun openExactAlarm() {}
-    override fun openAccessibility() {}
     override fun openAppDetails() {}
     override fun openAppNotifications(packageName: String) {}
     override fun chooseHour(evening: Boolean) {}
-    override fun configureModel() {}
     override fun setToggle(key: String, value: Boolean) {}
     override fun demo() {}
     override fun cleanupDemo() {}
@@ -361,9 +306,8 @@ private object PreviewSettingsActions : SettingsActions {
 
 private fun previewState() = SettingsState(
     loggedIn = true, autoImport = true, listenApps = "QQ、微信", groups = "已选 3 个", triage = "关键词规则",
-    lastNotificationAt = 0, importedCount = 0, morningHour = 8, eveningHour = 21, chatEnabled = false,
-    modelConfigured = false, modelName = "", cloudEnabled = false, cloudLive = false,
-    system = SystemStatus(true, true, true, false, false, false, false), huawei = false, version = "0.7.0",
+    lastNotificationAt = 0, importedCount = 0, morningHour = 8, eveningHour = 21,
+    system = SystemStatus(true, true, true, false, false), huawei = false, version = "0.7.0",
     updateEnabled = true, newVersion = "0.7.1", mail = "已开启",
 )
 

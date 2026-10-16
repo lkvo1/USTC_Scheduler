@@ -8,7 +8,7 @@ observed UI controls on an unlocked device, not guessed coordinates or binder ID
 
 One continuous instrumentation session keeps the same MainActivity instance so
 onCreate cannot mask an onResume restoration bug. Unlock the phone first. This
-may interrupt notification/accessibility listener connections; check them after
+may interrupt the notification listener connection; check it after
 testing. Only a generated UUID task is created or deleted. Notification content
 stays on the phone, and raw device output is never printed or saved.
 """

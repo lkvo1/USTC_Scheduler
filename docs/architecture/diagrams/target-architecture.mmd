@@ -13,7 +13,6 @@ flowchart LR
         S3["教务系统<br/>课表 / 考试"]
         S4["BB 平台<br/>作业 / 公告"]
         S1["指定 QQ / 微信群<br/>通知监听"]
-        S2["聊天页<br/>无障碍读取"]
         S5["手动 / 分享 / 粘贴"]
     end
 
@@ -40,13 +39,13 @@ flowchart LR
         U4["设置<br/>账号 · 群白名单 · 模型"]
     end
 
-    LLM[("可选文本模型<br/>总结润色 / 回复草稿")]
+    LLM[("可选文本模型<br/>总结润色")]
 
     CAS --> S3
     CAS --> S4
     WM --> S3
     WM --> S4
-    S1 & S2 & S3 & S4 & S5 --> NORM
+    S1 & S3 & S4 & S5 --> NORM
     POLICY --> DB
     DB --> ACT
     DB --> UI

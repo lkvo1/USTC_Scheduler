@@ -1,4 +1,3 @@
 <resources>
     <string name="app_name">蜗壳日程</string>
-    <string name="chat_service_description">仅在微信和QQ内读取当前可见文字，提供沟通分析及回复参考。默认使用本地规则；主动点击云分析，或另行启用实时云建议后，会将当前可见文字发送到你配置的模型服务。不会代你发送消息。</string>
 </resources>

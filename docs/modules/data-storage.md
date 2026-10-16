@@ -94,7 +94,7 @@ interface TaskRepository {
 
 ### 凭据和密钥
 
-模型密钥、Jev 密钥、统一身份认证 TGC 用 Android Keystore 生成的 AES-GCM 密钥加密后存储。升级时把 `settings.model_key` 里的明文读出来加密，然后删掉明文。
+AI 接口和 Jev 的密钥、邮箱专用密码（`SecretStore`）、统一身份认证 TGC（`CredentialVault`）用 Android Keystore 生成的 AES-GCM 密钥加密后存储。原来聊天云分析的明文密钥 `settings.model_key` 随聊天辅助在 2026-10-16 删除，`LegacySettings.clear` 在打开应用和升级时把它从已安装的手机上删掉。
 
 ## 测试
 

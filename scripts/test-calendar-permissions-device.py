@@ -2,8 +2,8 @@
 """Test real calendar permission loss; always restore the initially granted permissions.
 
 Only the scheduler app's two calendar grants are changed. Requires both granted
-before starting. Instrumentation can disconnect its accessibility service; check
-and reconnect the previously enabled service after the device tests finish.
+before starting. Instrumentation can disconnect the notification listener; opening
+the app reconnects it, otherwise reconnect it in system settings afterwards.
 """
 import argparse
 import os

@@ -4,6 +4,7 @@ import android.app.AlarmManager;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import cn.edu.ustc.scheduler.feature.settings.LegacySettings;
 import cn.edu.ustc.scheduler.feature.wellbeing.WellbeingAlarms;
 
 import java.util.concurrent.ExecutorService;
@@ -25,6 +26,8 @@ public final class BootReceiver extends BroadcastReceiver {
         PendingResult result = goAsync();
         WORK.execute(() -> {
             try (TaskStore store = new TaskStore(app)) {
+                // An update from a version with the removed chat assistant drops its leftover settings.
+                if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) LegacySettings.clear(app);
                 store.rescheduleReminders();
                 ReminderScheduler.scheduleDaily(app);
                 WellbeingAlarms.schedule(app);

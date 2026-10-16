@@ -8,7 +8,7 @@
 
 1. 不推倒重来。每一步之后应用都能编译、安装、通过现有测试。
 2. 新功能直接写 Kotlin。旧 Java 类只在要大改它的时候才转成 Kotlin，不为转换而转换。
-3. 纯逻辑和 Android 分开。`RuleParser`、`DailyPlanner`、`ChatAnalyzer`、`LiveCloudThrottle` 不依赖 Android，放进纯 JVM 模块，电脑上几秒就能测完。
+3. 纯逻辑和 Android 分开。`RuleParser`、`DailyPlanner` 不依赖 Android，放进纯 JVM 模块，电脑上几秒就能测完。
 4. 界面层整体换成 Jetpack Compose。旧的 `MainActivity` 在新首页完成前继续可用，真机 UI 检查（`UiChecks`）在切换入口时一起改写。
 5. 模块只在边界清楚、能带来好处的地方拆。学生团队维护不了二十个 Gradle 模块，先从三个开始。
 
@@ -16,9 +16,9 @@
 
 | 用 Kotlin | 保留 Java |
 | --- | --- |
-| 全部 Compose 界面和设计系统 | `RuleParser`、`DailyPlanner`、`ChatAnalyzer`、`LiveCloudThrottle`、`Task`（`:core:rules`） |
+| 全部 Compose 界面和设计系统 | `RuleParser`、`DailyPlanner`、`Task`（`:core:rules`） |
 | 新功能：群白名单、统一身份认证、教务和 BB 同步、Jev 客户端、收件箱 | `TaskStore`、`CalendarBridge`、`ReminderScheduler`、`ReminderReceiver`、`BootReceiver`，等迁到 Room 时再改写 |
-| Room 实体和 DAO、Repository、WorkManager 任务 | `MessageListener`、`ChatAssistantService`，等对应模块重构时再改写 |
+| Room 实体和 DAO、Repository、WorkManager 任务 | `MessageListener`，等对应模块重构时再改写 |
 | 新的单元测试 | debug 真机检查类和 fixture（它们本身是测试资产，改写收益低） |
 
 ### 互相调用的约定
@@ -27,18 +27,18 @@
 - Kotlin 不暴露 `suspend` 函数给 Java。需要给 Java 用的地方另写一个阻塞版本或回调版本。
 - Java 类新增或修改的公开方法加 `androidx.annotation.NonNull` / `Nullable`，Kotlin 才能得到正确的空安全类型。
 - 包名保持 `cn.edu.ustc.scheduler`，新代码按功能分子包：`feature.groups`、`feature.home`、`source.cas`、`triage.jev`、`ui.theme` 等。
-- `:core:rules` 和 `:app` 用同一个包名。Java 的包级访问在两个模块之间仍然有效（不使用 JPMS），所以 `LiveCloudThrottle` 等类的包级字段不用改可见性。
+- `:core:rules` 和 `:app` 用同一个包名。Java 的包级访问在两个模块之间仍然有效（不使用 JPMS），跨模块用到的包级字段不用改可见性（2026-10-16 删掉 `LiveCloudThrottle` 后已经没有这种用法）。
 
 ## 模块划分
 
 ```mermaid
 flowchart TB
     app[":app<br/>Kotlin + Java<br/>Activity、Service、Receiver、Compose 页面"]
-    rules[":core:rules<br/>纯 Java，JVM 库<br/>Task、RuleParser、DailyPlanner、ChatAnalyzer、LiveCloudThrottle"]
+    rules[":core:rules<br/>纯 Java，JVM 库<br/>Task、RuleParser、DailyPlanner"]
     ds[":core:designsystem<br/>Kotlin + Compose<br/>主题、颜色、字体、通用组件"]
     fixture[":fixture<br/>Java，测试应用"]
     data[":core:data（以后）<br/>Room、Repository"]
-    net[":core:network（以后）<br/>OkHttp、ModelClient、JevClient"]
+    net[":core:network（以后）<br/>OkHttp、JevClient"]
     app --> rules
     app --> ds
     app -.-> data
@@ -82,13 +82,13 @@ flowchart TB
 | 步骤 | 内容 | 完成标准 | 状态 |
 | --- | --- | --- | --- |
 | K0 构建 | Kotlin DSL、版本目录、启用 AndroidX、Kotlin、Compose | `assembleDebug`、`lintDebug` 通过，APK 行为不变 | 本次完成 |
-| K1 规则模块 | `Task`、`RuleParser`、`DailyPlanner`、`ChatAnalyzer`、`LiveCloudThrottle` 移到 `:core:rules`；原有测试改成 Gradle 可运行，`scripts/test-core.sh`、`test-chat.sh` 跟着改路径 | `./gradlew :core:rules:test` 通过 193 + 14 + 23 条断言 | 本次完成 |
+| K1 规则模块 | `Task`、`RuleParser`、`DailyPlanner`、`ChatAnalyzer`、`LiveCloudThrottle` 移到 `:core:rules`；原有测试改成 Gradle 可运行，`scripts/test-core.sh`、`test-chat.sh` 跟着改路径 | `./gradlew :core:rules:test` 通过 193 + 14 + 23 条断言 | 本次完成；`ChatAnalyzer`、`LiveCloudThrottle` 和 `test-chat.sh` 在 2026-10-16 随聊天辅助删除 |
 | K2 设计系统 | `:core:designsystem`：颜色、字体、间距、圆角，大标题页、分组列表、开关行等组件，浅色和深色 | 组件有 Preview，被至少一个页面使用 | 本次完成第一版 |
 | K3 第一个 Kotlin 功能 | 群白名单：Kotlin 的策略和存储，Compose 设置页，Java 的 `MessageListener` 调用它 | 单元测试通过；真机上未勾选的群不产生任务 | 本次完成，2026-10-09 在 MatePad Pro 上用 fixture 验证 |
-| K4 数据层 | `:core:data`，Room 接管 schema 3 的数据库，`TaskStore` 改成 Kotlin Repository；模型密钥迁到 Keystore | 旧库升级后任务、指纹和删除队列不丢；`core`、`import_deletion` 真机阶段通过 | 待做 |
+| K4 数据层 | `:core:data`，Room 接管 schema 3 的数据库，`TaskStore` 改成 Kotlin Repository | 旧库升级后任务、指纹和删除队列不丢；`core`、`import_deletion` 真机阶段通过 | 待做 |
 | K5 新首页 | Compose 版首页、日程、设置，替换 `MainActivity` 的四个页面；改写 `UiChecks` | 新的 `ui` 真机阶段通过 | 基本完成：2026-10-12 四个页签（今天、日程、收件箱、设置）都换成 Compose（`feature.home` / `schedule` / `inbox` / `settings`），“沟通”并进收件箱；`UiChecks` 改成用加号新建、用 `select()` 切换筛选；Xiaomi Pad 8 上 `core`、`ui` 通过。剩下：底部标签栏和对话框仍是 View |
 | K6 网络和数据源 | `:core:network`，统一身份认证、教务、Jev 客户端 | 见各模块文档的完成标准 | 待做 |
-| K7 平台组件 | `MessageListener`、`ChatAssistantService`、提醒相关类按需改写为 Kotlin | 对应真机阶段通过 | 待做 |
+| K7 平台组件 | `MessageListener`、提醒相关类按需改写为 Kotlin | 对应真机阶段通过 | 待做 |
 
 每一步单独提交，提交说明写清楚跑过哪些测试。
 
@@ -100,8 +100,7 @@ K0 到 K3 的验证（2026-10-09，Windows，JDK 23，在纯英文路径的副�
 
 | 测试 | 迁移后 |
 | --- | --- |
-| `CoreTest`、`ChatAnalyzerTest`、`LiveCloudThrottleTest` | 移到 `core/rules/src/test/java`，由 JUnit 包一层，`./gradlew :core:rules:test` 运行；`scripts/test-core.sh` 仍可单独用 |
-| `ModelClientEndpointTest` | 依赖 `android.jar`，留在 `tests/chat/`，`scripts/test-chat.sh` 照旧运行 |
+| `CoreTest` | 移到 `core/rules/src/test/java`，由 JUnit 包一层，`./gradlew :core:rules:test` 运行；`scripts/test-core.sh` 仍可单独用。`ChatAnalyzerTest`、`LiveCloudThrottleTest`、`ModelClientEndpointTest` 在 2026-10-16 随聊天辅助删除 |
 | 新的 Kotlin 逻辑 | `app/src/test/kotlin`，JUnit 4，`./gradlew :app:testDebugUnitTest` |
 | 真机检查 | `DeviceChecks` 各阶段不变；K5 替换界面时同步改写 `UiChecks` |
 

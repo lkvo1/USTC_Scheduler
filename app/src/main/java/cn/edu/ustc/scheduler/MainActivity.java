@@ -3,7 +3,6 @@ package cn.edu.ustc.scheduler;
 import android.Manifest;
 import android.app.*;
 import android.content.*;
-import android.content.ClipboardManager;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
@@ -12,7 +11,6 @@ import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.*;
 import android.provider.Settings;
-import android.text.method.PasswordTransformationMethod;
 import android.view.*;
 import android.widget.*;
 import cn.edu.ustc.scheduler.feature.home.ChromePalette;
@@ -21,6 +19,7 @@ import cn.edu.ustc.scheduler.feature.home.HomeEmbed;
 import cn.edu.ustc.scheduler.feature.inbox.InboxActions;
 import cn.edu.ustc.scheduler.feature.inbox.InboxEmbed;
 import cn.edu.ustc.scheduler.feature.schedule.ScheduleEmbed;
+import cn.edu.ustc.scheduler.feature.settings.LegacySettings;
 import cn.edu.ustc.scheduler.feature.settings.SettingsActions;
 import cn.edu.ustc.scheduler.feature.settings.SettingsEmbed;
 import cn.edu.ustc.scheduler.feature.listen.ListenerConnection;
@@ -40,7 +39,7 @@ import java.util.concurrent.*;
 
 /**
  * Hosts the four tabs (今天, 日程, 收件箱, 设置) as Compose pages under a View-built bottom bar, and
- * owns the task dialogs, share intents, permission requests and the cloud chat analysis they call.
+ * owns the task dialogs, share intents and permission requests they call.
  */
 // ComponentActivity (still an Activity) so the Compose pages can be embedded.
 public class MainActivity extends androidx.activity.ComponentActivity {
@@ -50,12 +49,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     private TaskStore store;
     // tab: 0 今天, 1 日程, 2 收件箱, 3 设置. scheduleView/filter remember the 日程 page's 清单/月历 and filter.
     private int tab=0, scheduleView=0, filter=0;
-    private String chatDraft="", analysis="";
-    private boolean cloudBusy=false, registered=false;
+    // The 收件箱 paste box's text, kept across the page rebuilds.
+    private String inboxDraft="";
+    private boolean registered=false;
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
-    private final ExecutorService networkWorker=Executors.newSingleThreadExecutor();
-    private ModelClient.Request cloudRequest;
-    private long cloudGeneration=0;
     private final BroadcastReceiver changes=new BroadcastReceiver(){
         // The inbox is not rebuilt in the background: it would drop the half-typed text's cursor.
         @Override public void onReceive(Context c,Intent i){ if(tab!=2) render(); }
@@ -79,16 +76,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         @Override public void demo(){MainActivity.this.demo();}
     };
 
-    // 收件箱: the paste box and chat analysis.
+    // 收件箱: the paste box.
     private final InboxActions inboxActions=new InboxActions(){
-        @Override public void draftChanged(String text){if(!chatDraft.equals(text))cancelCloud();chatDraft=text;}
-        @Override public void analyzeLocal(String text){
-            chatDraft=text;
-            if(text.trim().isEmpty()){toast("先输入需要分析的文字");return;}
-            cancelCloud();analysis=ChatAnalyzer.analyze(text);hideKeyboard();render();
-        }
-        @Override public void analyzeCloud(String text){chatDraft=text;cloudAnalyze();}
-        @Override public void copyAnalysis(){((ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("沟通参考",analysis));toast("已复制");}
+        @Override public void draftChanged(String text){inboxDraft=text;}
         @Override public void extract(String text){importDialog(text,"粘贴通知");}
     };
 
@@ -104,12 +94,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             else open(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName()));
         }
         @Override public void openExactAlarm(){if(Build.VERSION.SDK_INT>=31)open(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,Uri.parse("package:"+getPackageName())));}
-        @Override public void openAccessibility(){open(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));}
         @Override public void openAppDetails(){open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName())));}
         @Override public void openAppNotifications(String packageName){open(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,packageName));}
         @Override public void chooseHour(boolean evening){MainActivity.this.chooseHour(evening);}
-        @Override public void configureModel(){modelDialog();}
-        @Override public void setToggle(String key,boolean value){prefs().edit().putBoolean(key,value).apply();if("cloud_enabled".equals(key))cancelCloud();}
+        @Override public void setToggle(String key,boolean value){prefs().edit().putBoolean(key,value).apply();}
         @Override public void demo(){MainActivity.this.demo();}
         @Override public void cleanupDemo(){
             new AlertDialog.Builder(MainActivity.this).setTitle("清理演示数据？").setMessage("只移除内置示例和调试通知产生的日程。").setNegativeButton("取消",null).setPositiveButton("清理",(d,w)->saveWork(()->{for(Task t:store.all())if("演示示例".equals(t.source)||"自动测试".equals(t.source)||t.source.startsWith("调试通知（模拟消息）"))store.delete(t.id,false);},"演示数据已清理")).show();
@@ -121,7 +109,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         store=new TaskStore(this);
         // Reopening after a user force-stop must recreate alarms from persisted tasks.
         worker.execute(()->store.rescheduleReminders());
-        if(state!=null){tab=state.getInt("tab");scheduleView=state.getInt("schedule_view");filter=state.getInt("filter");chatDraft=state.getString("chat","");analysis=state.getString("analysis","");}
+        if(state!=null){tab=state.getInt("tab");scheduleView=state.getInt("schedule_view");filter=state.getInt("filter");inboxDraft=state.getString("inbox_draft","");}
+        LegacySettings.clear(this);
         ReminderScheduler.scheduleDaily(this);
         WellbeingAlarms.schedule(this);
         ListenerConnection.ensure(this);
@@ -136,10 +125,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         CharSequence shared=Intent.ACTION_PROCESS_TEXT.equals(i.getAction()) ? i.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT) :
                 Intent.ACTION_SEND.equals(i.getAction()) ? i.getCharSequenceExtra(Intent.EXTRA_TEXT) : null;
         if(shared!=null&&!shared.toString().trim().isEmpty()){
-            final String text=shared.toString();
-            new AlertDialog.Builder(this).setTitle("接收分享的文字").setItems(new String[]{"提取日程与截止日期","分析这段沟通"},(d,n)->{
-                if(n==0)importDialog(text,"分享文字"); else {chatDraft=text;tab=2;analysis="";render();}
-            }).show();
+            importDialog(shared.toString(),"分享文字");
             i.removeExtra(Intent.EXTRA_TEXT);i.removeExtra(Intent.EXTRA_PROCESS_TEXT);
         }
         String taskId=i.getStringExtra("task_id");
@@ -151,7 +137,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         super.onResume();
         if(!registered){
             IntentFilter f=new IntentFilter("cn.edu.ustc.scheduler.TASKS_CHANGED");
-            f.addAction(ChatAssistantService.STATUS_CHANGED);
             if(Build.VERSION.SDK_INT>=33)registerReceiver(changes,f,Context.RECEIVER_NOT_EXPORTED);else registerLegacyChanges(f);
             registered=true;
         }
@@ -178,8 +163,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         // Only called below API 33. A signature permission protects the legacy receiver.
         registerReceiver(changes,filter,getPackageName()+".INTERNAL",null);
     }
-    @Override protected void onDestroy(){cancelCloud();networkWorker.shutdownNow();worker.execute(()->store.close());worker.shutdown();super.onDestroy();}
-    @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putInt("tab",tab);b.putInt("schedule_view",scheduleView);b.putInt("filter",filter);b.putString("chat",chatDraft);b.putString("analysis",analysis);}
+    @Override protected void onDestroy(){worker.execute(()->store.close());worker.shutdown();super.onDestroy();}
+    @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putInt("tab",tab);b.putInt("schedule_view",scheduleView);b.putInt("filter",filter);b.putString("inbox_draft",inboxDraft);}
 
     private void render(){
         ChromePalette chrome=HomeEmbed.palette(this);
@@ -189,7 +174,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         View page;
         if(tab==0)page=HomeEmbed.create(this,store.all(),homeActions,settingsActions);
         else if(tab==1)page=ScheduleEmbed.create(this,store.all(),homeActions,scheduleView,filter,(view,f)->{scheduleView=view;filter=f;});
-        else if(tab==2)page=InboxEmbed.create(this,chatDraft,analysis,cloudBusy,inboxActions);
+        else if(tab==2)page=InboxEmbed.create(this,inboxDraft,inboxActions);
         else page=SettingsEmbed.create(this,settingsActions);
         root.addView(page,new LinearLayout.LayoutParams(-1,0,1));
         View line=new View(this);line.setBackgroundColor(chrome.separator);root.addView(line,new LinearLayout.LayoutParams(-1,Math.max(1,dp(0.5f))));
@@ -291,38 +276,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
     private void demo(){importDialog("明天18:00前提交高等数学作业。\n后天晚上8点前提交物理实验报告。\n下周一下午3点参加社团筹备会议。","演示示例");}
 
-    private void cloudAnalyze(){
-        if(cloudBusy)return;
-        if(chatDraft.trim().isEmpty()){toast("先输入需要分析的文字");return;}
-        if(!prefs().getBoolean("cloud_enabled",false)){toast("先在设置中配置并开启云模型");return;}
-        cloudBusy=true;final String text=chatDraft;final long generation=++cloudGeneration;
-        final ModelClient.Request request=new ModelClient.Request(getApplicationContext(),text);cloudRequest=request;
-        hideKeyboard();render();networkWorker.execute(()->{
-            String result;try{result=request.execute();}catch(Exception e){result="云分析未完成："+e.getMessage()+"\n\n你仍可以使用本地分析。";}
-            final String finalResult=result;runOnUiThread(()->{if(isFinishing()||isDestroyed()||generation!=cloudGeneration)return;cloudBusy=false;cloudRequest=null;analysis=finalResult;render();});
-        });
-    }
-    private void cancelCloud(){cloudGeneration++;if(cloudRequest!=null)cloudRequest.cancel();cloudRequest=null;cloudBusy=false;}
-
     private void chooseHour(boolean evening){
         String[] hours=new String[24];for(int h=0;h<24;h++)hours[h]=String.format(Locale.CHINA,"%02d:00",h);
         String key=evening?"evening_hour":"morning_hour";
         new AlertDialog.Builder(this).setTitle(evening?"晚间复盘时间":"早间计划时间").setSingleChoiceItems(hours,prefs().getInt(key,evening?21:8),(d,n)->{prefs().edit().putInt(key,n).apply();ReminderScheduler.scheduleDaily(this);d.dismiss();render();}).setNegativeButton("取消",null).show();
     }
-    private void modelDialog(){
-        LinearLayout c=dialogColumn();c.addView(label("兼容 Chat Completions 的 HTTPS 接口。密钥只存放在此应用的私有存储中，不写入日志。",12,MUTED,false));
-        EditText endpoint=input("接口地址，例如 https://api.deepseek.com",prefs().getString("model_endpoint",""),false);endpoint.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);c.addView(endpoint);
-        EditText name=input("模型名称（按服务商文档填写）",prefs().getString("model_name",""),false);c.addView(name);
-        EditText key=input("API 密钥",prefs().getString("model_key",""),false);key.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);key.setTransformationMethod(PasswordTransformationMethod.getInstance());c.addView(key);
-        AlertDialog d=new AlertDialog.Builder(this).setTitle("模型服务配置").setView(c).setNegativeButton("取消",null).setNeutralButton("清除配置",(a,b)->{cancelCloud();prefs().edit().remove("model_endpoint").remove("model_name").remove("model_key").putBoolean("cloud_enabled",false).putBoolean("cloud_live_enabled",false).apply();render();}).setPositiveButton("保存",null).create();
-        d.setOnShowListener(x->d.getButton(-1).setOnClickListener(v->{String url=endpoint.getText().toString().trim();if(!url.startsWith("https://")||Uri.parse(url).getHost()==null){endpoint.setError("请填写有效的 HTTPS 地址");return;}if(name.getText().toString().trim().isEmpty()){name.setError("请填写模型名称");return;}
-            cancelCloud();prefs().edit().putString("model_endpoint",url).putString("model_name",name.getText().toString().trim()).putString("model_key",key.getText().toString().trim()).apply();d.dismiss();render();toast("配置已保存；开启云分析后可主动使用");}));d.show();
-    }
     @Override public void onRequestPermissionsResult(int r,String[] p,int[] grants){super.onRequestPermissionsResult(r,p,grants);if(r==12)refreshNotificationAccess();if(r==11&&CalendarBridge.hasPermission(this))saveWork(()->store.refreshIntegrations(),"日历已授权并同步");else render();}
 
     private void saveWork(Runnable action,String success){worker.execute(()->{try{action.run();runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()){render();toast(success);}});}catch(Exception e){runOnUiThread(()->{if(!isFinishing())toast("操作未完成，请重试");});}});}
     private void open(Intent i){try{startActivity(i);}catch(ActivityNotFoundException e){toast("这台手机没有对应的设置页面");}}
-    private void hideKeyboard(){View v=getCurrentFocus();if(v!=null)((android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(v.getWindowToken(),0);}
     private String format(long time){return Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("M月d日 HH:mm",Locale.CHINA));}
     private int dp(float v){return Math.round(v*getResources().getDisplayMetrics().density);}
     private LinearLayout column(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);return l;}
