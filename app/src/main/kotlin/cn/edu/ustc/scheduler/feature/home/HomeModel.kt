@@ -11,6 +11,7 @@ import cn.edu.ustc.scheduler.campus.SemesterInfo
 import cn.edu.ustc.scheduler.campus.Urgency
 import cn.edu.ustc.scheduler.campus.isSpan
 import cn.edu.ustc.scheduler.feature.campus.ExamTasks
+import cn.edu.ustc.scheduler.feature.wellbeing.Overdue
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -80,6 +81,8 @@ data class HomeState(
     val loggedIn: Boolean,
     /** No tasks at all, so the page offers the example import. */
     val noTasks: Boolean,
+    /** Past-deadline wording says when it was due rather than "已逾期" (docs/modules/wellbeing.md). */
+    val gentleOverdue: Boolean = false,
 )
 
 /**
@@ -103,6 +106,7 @@ object HomeModel {
         loggedIn: Boolean,
         now: LocalDateTime,
         zone: ZoneId = CAMPUS_ZONE,
+        gentleOverdue: Boolean = false,
     ): HomeState {
         val today = now.toLocalDate()
         val tomorrowDate = today.plusDays(1)
@@ -138,7 +142,7 @@ object HomeModel {
         return HomeState(
             today = today,
             dateLine = today.format(DATE_LINE) + (week?.let { " · 第${it}周" } ?: ""),
-            headline = headline(courseCount, examCount, activityCount, dueCount, overdueEarlier),
+            headline = headline(courseCount, examCount, activityCount, dueCount, overdueEarlier, gentleOverdue),
             next = nextLine(timeline),
             courseCount = courseCount + examCount,
             dueCount = dueCount,
@@ -154,17 +158,18 @@ object HomeModel {
             tomorrowExpanded = now.hour >= EVENING_HOUR,
             loggedIn = loggedIn,
             noTasks = tasks.isEmpty(),
+            gentleOverdue = gentleOverdue,
         )
     }
 
     /** "3 节课，2 项截止，1 项已逾期"; the same sentence can head the morning notification. */
-    fun headline(courses: Int, exams: Int, activities: Int, due: Int, overdue: Int): String {
+    fun headline(courses: Int, exams: Int, activities: Int, due: Int, overdue: Int, gentleOverdue: Boolean = false): String {
         val parts = listOfNotNull(
             exams.takeIf { it > 0 }?.let { "$it 场考试" },
             courses.takeIf { it > 0 }?.let { "$it 节课" },
             activities.takeIf { it > 0 }?.let { "$it 项第二课堂" },
             due.takeIf { it > 0 }?.let { "$it 项截止" },
-            overdue.takeIf { it > 0 }?.let { "$it 项已逾期" },
+            overdue.takeIf { it > 0 }?.let { if (gentleOverdue) Overdue.count(it) else "$it 项已逾期" },
         )
         return if (parts.isEmpty()) "今天没有课程和截止" else parts.joinToString("，")
     }

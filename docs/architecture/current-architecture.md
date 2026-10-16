@@ -102,6 +102,7 @@ flowchart LR
 | `LiveCloudThrottle` | `:core:rules` | Java | 实时云建议的稳定等待和间隔策略 |
 | `update.UpdateClient`、`UpdatePolicy`、`SignedManifest` | `:core:update` | Kotlin | 拉取并验签 `update.json`、判断是否强制更新、下载安装包并核对 SHA-256，见 [应用内更新](../modules/app-update.md) |
 | `feature.update.AppUpdater`、`UpdateDialogHost`、`UpdateInstaller` | `:app` | Kotlin + Compose | 启动时检查更新、更新弹窗、PackageInstaller 安装 |
+| `feature.wellbeing.*` | `:app` | Kotlin + Compose | 心情与休息（2026-10-16，未编译验证）：求助页、心情签到、一分钟呼吸和 5-4-3-2-1、心情记录；过了截止的任务换措辞并可直接改时间。纯逻辑在 `MoodModel`、`DistressSignals`、`Relax`、`Overdue`，页面都在 `WellbeingActivity`，见 [情绪支持与压力疏导](../modules/wellbeing.md) |
 
 ## 数据
 
@@ -152,6 +153,18 @@ int priority;   // 1 高，2 中，3 低
 | `skipped_version_code` | int | 0 | “跳过此版本”的版本号，比它新的版本照常弹窗 |
 
 下载的安装包放在 `cache/updates/`。
+
+### 心情与休息（`wellbeing.db` 和 SharedPreferences `wellbeing`，2026-10-16）
+
+`wellbeing.db` 和 `scheduler.db` 分开，版本 1 只有 `mood_entries` 表：`id`、`at`、`kind`（DAY / MOMENT）、`energy`、`pleasantness`（+1 / -1，只写了回答时为 0）、`words`、`reasons`（`\u001F` 分隔）、`note`（用 Keystore 别名 `wellbeing_v1` 的 AES-GCM 密钥加密）。“删除全部心情数据”删库、删密钥。
+
+| key | 类型 | 默认 | 用途 |
+| --- | --- | --- | --- |
+| `gentle_overdue` | boolean | true | 过了截止的任务写“昨天 23:59 截止”，点开先问怎么处理；早晚计划只写数量 |
+| `check_in` | boolean | false | 首页签到卡片和晚间复盘里的签到提醒 |
+| `evening_question` | boolean | false | 晚间复盘末尾的问题 |
+| `last_check_in_day`、`recorded_days` | long、int | 无、0 | 签到缓存，首页和通知据此判断，不在主线程开数据库 |
+| `last_help_suggested_at` | long | 0 | “最近几次都不太好”上次出现的时间，14 天冷却 |
 
 ## 主要流程
 

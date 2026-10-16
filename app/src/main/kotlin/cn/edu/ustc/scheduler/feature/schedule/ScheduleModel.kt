@@ -6,6 +6,7 @@ import cn.edu.ustc.scheduler.campus.CampusEvent
 import cn.edu.ustc.scheduler.campus.EventKind
 import cn.edu.ustc.scheduler.campus.Intensity
 import cn.edu.ustc.scheduler.campus.Urgency
+import cn.edu.ustc.scheduler.feature.wellbeing.Overdue
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -24,20 +25,29 @@ data class TaskItem(
     val done: Boolean,
     val urgency: Urgency,
     val overdue: Boolean,
-    /** "今天 18:00", "明天 09:45", "周三 23:59", "已逾期 · 10月11日 12:00", "截止时间待确认"… */
+    /** "今天 18:00", "明天 09:45", "周三 23:59", "已逾期 · 10月11日 12:00" (gently: "昨天 12:00 截止"), "截止时间待确认"… */
     val label: String,
 )
 
 data class TaskGroup(val title: String, val items: List<TaskItem>)
 
-/** Groups tasks by when they are due. Pure JVM so the grouping and labels are unit tested. */
+/**
+ * Groups tasks by when they are due. Pure JVM so the grouping and labels are unit tested. With
+ * [groups]' gentleOverdue the 已逾期 group is titled 过了截止 and says when each task was due.
+ */
 object ScheduleModel {
     private val TIME = DateTimeFormatter.ofPattern("HH:mm")
     private val WEEKDAY_TIME = DateTimeFormatter.ofPattern("EEE HH:mm", Locale.CHINA)
     private val DATE_TIME = DateTimeFormatter.ofPattern("M月d日 HH:mm", Locale.CHINA)
     private val DATE = DateTimeFormatter.ofPattern("M月d日", Locale.CHINA)
 
-    fun groups(tasks: List<Task>, filter: TaskFilter, now: LocalDateTime, zone: ZoneId = CAMPUS_ZONE): List<TaskGroup> {
+    fun groups(
+        tasks: List<Task>,
+        filter: TaskFilter,
+        now: LocalDateTime,
+        zone: ZoneId = CAMPUS_ZONE,
+        gentleOverdue: Boolean = false,
+    ): List<TaskGroup> {
         val today = now.toLocalDate()
         fun due(task: Task) = LocalDateTime.ofInstant(Instant.ofEpochMilli(task.dueAt), zone)
         val pending = tasks.filter { !it.completed }
@@ -49,7 +59,7 @@ object ScheduleModel {
         if (filter != TaskFilter.DONE) {
             for (task in pending) {
                 if (task.dueAt <= 0) {
-                    buckets.getValue("日期待确认") += item(task, null, now, today)
+                    buckets.getValue("日期待确认") += item(task, null, now, today, gentleOverdue = gentleOverdue)
                     continue
                 }
                 val d = due(task)
@@ -61,10 +71,12 @@ object ScheduleModel {
                     day.isBefore(today.plusDays(7)) -> "7 天内"
                     else -> "以后"
                 }
-                buckets.getValue(bucket) += item(task, d, now, today)
+                buckets.getValue(bucket) += item(task, d, now, today, gentleOverdue = gentleOverdue)
             }
         }
-        val groups = buckets.map { (title, items) -> TaskGroup(title, items) }.toMutableList()
+        val groups = buckets.map { (title, items) ->
+            TaskGroup(if (gentleOverdue && title == "已逾期") Overdue.GROUP_TITLE else title, items)
+        }.toMutableList()
         if (filter != TaskFilter.PENDING) {
             val done = tasks.filter { it.completed }
                 .sortedByDescending { if (it.completedAt > 0) it.completedAt else it.createdAt }
@@ -81,6 +93,7 @@ object ScheduleModel {
         today: LocalDate,
         completedAt: Long = 0,
         zone: ZoneId = CAMPUS_ZONE,
+        gentleOverdue: Boolean = false,
     ): TaskItem {
         val overdue = !task.completed && due != null && !due.isAfter(now)
         val urgency = when {
@@ -90,6 +103,7 @@ object ScheduleModel {
         val label = when {
             task.completed && completedAt > 0 -> "完成于 " + LocalDateTime.ofInstant(Instant.ofEpochMilli(completedAt), zone).format(DATE)
             due == null -> "截止时间待确认"
+            overdue && gentleOverdue -> Overdue.label(due, today)
             overdue -> "已逾期 · " + due.format(DATE_TIME)
             else -> dueLabel(due, today)
         }

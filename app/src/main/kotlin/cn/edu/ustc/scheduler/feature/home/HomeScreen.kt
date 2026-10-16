@@ -62,6 +62,12 @@ import cn.edu.ustc.scheduler.feature.settings.SystemActions
 import cn.edu.ustc.scheduler.feature.settings.SystemStatus
 import cn.edu.ustc.scheduler.feature.settings.fix
 import cn.edu.ustc.scheduler.feature.settings.missingSetup
+import cn.edu.ustc.scheduler.feature.wellbeing.CheckInCard
+import cn.edu.ustc.scheduler.feature.wellbeing.CheckInPrompt
+import cn.edu.ustc.scheduler.feature.wellbeing.Overdue
+import cn.edu.ustc.scheduler.feature.wellbeing.WellbeingActivity
+import cn.edu.ustc.scheduler.feature.wellbeing.WellbeingNotices
+import cn.edu.ustc.scheduler.feature.wellbeing.WellbeingSettings
 import cn.edu.ustc.scheduler.ui.components.CardHeader
 import cn.edu.ustc.scheduler.ui.components.CheckCircle
 import cn.edu.ustc.scheduler.ui.components.FloatingAddButton
@@ -111,6 +117,8 @@ object HomeEmbed {
         val snapshot = tasks.toList()
         // Read on each render; MainActivity re-renders on resume, i.e. after returning from system settings.
         val missing = SystemStatus.read(activity).missingSetup()
+        val gentle = WellbeingSettings.gentleOverdue(activity)
+        val checkIn = WellbeingNotices.homePrompt(activity, LocalDate.now(CAMPUS_ZONE))
         setContent {
             UstcTheme {
                 val campus by CampusRepository.state.collectAsState()
@@ -123,7 +131,7 @@ object HomeEmbed {
                     }
                 }
                 val state = remember(campus, now) {
-                    HomeModel.build(snapshot, campus.snapshot?.events.orEmpty(), campus.snapshot?.semester, campus.loggedIn, now)
+                    HomeModel.build(snapshot, campus.snapshot?.events.orEmpty(), campus.snapshot?.semester, campus.loggedIn, now, gentleOverdue = gentle)
                 }
                 HomeScreen(
                     state = state,
@@ -133,6 +141,8 @@ object HomeEmbed {
                     onLogin = { activity.startActivity(Intent(activity, CasLoginActivity::class.java)) },
                     missingSetup = missing,
                     onFixSetup = { step -> system.fix(step) },
+                    checkIn = checkIn,
+                    onCheckIn = { activity.startActivity(WellbeingActivity.checkInIntent(activity, evening = false)) },
                 )
             }
         }
@@ -171,6 +181,8 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
     missingSetup: List<SetupStep> = emptyList(),
     onFixSetup: (SetupStep) -> Unit = {},
+    checkIn: CheckInPrompt? = null,
+    onCheckIn: () -> Unit = {},
 ) {
     Box(modifier.fillMaxSize()) {
         // Bottom room so the add button never hides the last card.
@@ -181,6 +193,7 @@ fun HomeScreen(
             TimelineCard(state, now, actions, onOpenDay, onLogin)
             TodoCard(state, actions)
             TomorrowCard(state, actions, onOpenDay)
+            if (checkIn != null) CheckInCard(checkIn, onCheckIn)
         }
         FloatingAddButton(onClick = { actions.add() }, modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp))
     }
@@ -292,6 +305,7 @@ private fun TimelineCard(
                 TimelineRow(
                     entry = entry,
                     now = now,
+                    gentle = state.gentleOverdue,
                     first = index == 0 && state.nowIndex != 0,
                     last = index == last && state.nowIndex != state.timeline.size,
                     onClick = { if (entry.taskId != null) actions.openTask(entry.taskId) else onOpenDay(state.today) },
@@ -303,7 +317,7 @@ private fun TimelineCard(
 }
 
 @Composable
-private fun TimelineRow(entry: TimelineEntry, now: LocalDateTime, first: Boolean, last: Boolean, onClick: () -> Unit) {
+private fun TimelineRow(entry: TimelineEntry, now: LocalDateTime, gentle: Boolean, first: Boolean, last: Boolean, onClick: () -> Unit) {
     val colors = UstcTheme.colors
     val faded = entry.status == EntryStatus.PAST || entry.status == EntryStatus.DONE
     val subtitle = when {
@@ -338,16 +352,16 @@ private fun TimelineRow(entry: TimelineEntry, now: LocalDateTime, first: Boolean
                 Text(subtitle, style = UstcTheme.typography.caption, color = colors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        Trailing(entry, now)
+        Trailing(entry, now, gentle)
     }
 }
 
 @Composable
-private fun Trailing(entry: TimelineEntry, now: LocalDateTime) {
+private fun Trailing(entry: TimelineEntry, now: LocalDateTime, gentle: Boolean) {
     val colors = UstcTheme.colors
     val (text, color) = when (entry.status) {
         EntryStatus.ONGOING -> "进行中" to colors.accent
-        EntryStatus.OVERDUE -> "已逾期" to colors.urgent
+        EntryStatus.OVERDUE -> (if (gentle) "已过截止" else "已逾期") to colors.urgent
         EntryStatus.DONE -> (if (entry.kind == EntryKind.DEADLINE) "已完成" else "") to colors.secondaryLabel
         EntryStatus.UPCOMING -> if (entry.kind == EntryKind.DEADLINE) countdown(entry.end, now) to urgencyColor(colors, entry.urgency) else "" to colors.secondaryLabel
         EntryStatus.PAST -> "" to colors.secondaryLabel
@@ -437,7 +451,7 @@ private fun TodoCard(state: HomeState, actions: HomeActions) {
                         Text(item.source, style = UstcTheme.typography.caption, color = colors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Text(
-                        dueLabel(item, state.today), style = UstcTheme.typography.caption,
+                        dueLabel(item, state.today, state.gentleOverdue), style = UstcTheme.typography.caption,
                         color = if (item.overdue) colors.urgent else colors.secondaryLabel,
                         modifier = Modifier.padding(start = 8.dp, end = 4.dp),
                     )
@@ -504,9 +518,10 @@ private fun countdown(due: LocalDateTime, now: LocalDateTime): String {
     return if (minutes < 60) "还剩 ${maxOf(1, minutes)} 分钟" else "还剩 ${minutes / 60} 小时"
 }
 
-private fun dueLabel(item: TodoItem, today: LocalDate): String {
+private fun dueLabel(item: TodoItem, today: LocalDate, gentle: Boolean): String {
     val day = item.due.toLocalDate()
     return when {
+        item.overdue && gentle -> Overdue.label(item.due, today)
         item.overdue -> "已逾期 · " + item.due.format(MONTH_DAY)
         day == today.plusDays(1) -> "明天 " + item.due.format(TIME)
         day.isBefore(today.plusDays(7)) -> item.due.format(WEEKDAY_TIME)

@@ -165,6 +165,12 @@ public final class CoreTest {
         contains(morning, "待确认日期", "unknown deadlines are visible");
         contains(morning, "剩余 4 项", "pending count");
         check(!morning.contains("做完的作业"), "completed is absent in morning plan");
+        String gentle = DailyPlanner.summary(tasks, now, false, true);
+        contains(gentle, "有 1 项过了截止", "gentle overdue is counted");
+        check(!gentle.contains("逾期实验"), "gentle overdue is not listed one by one");
+        check(!gentle.contains("已逾期"), "gentle overdue avoids the blaming word");
+        contains(gentle, "今日截止", "gentle keeps the other sections");
+        eq(morning, DailyPlanner.summary(tasks, now, false, false), "default wording unchanged");
         String evening = DailyPlanner.summary(tasks, now, true);
         contains(evening, "今日已完成（1项）", "daily completion count");
         contains(evening, "做完的作业", "completed today is shown");

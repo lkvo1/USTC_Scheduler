@@ -2,6 +2,9 @@ package cn.edu.ustc.scheduler;
 
 import android.Manifest;
 import android.app.Notification;
+import cn.edu.ustc.scheduler.feature.campus.ExamTasks;
+import cn.edu.ustc.scheduler.feature.wellbeing.WellbeingNotices;
+import cn.edu.ustc.scheduler.feature.wellbeing.WellbeingSettings;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
@@ -41,8 +44,10 @@ public final class ReminderReceiver extends BroadcastReceiver {
                 } else {
                     boolean evening = ReminderScheduler.ACTION_EVENING.equals(action);
                     List<Task> tasks = store.all();
+                    long now = System.currentTimeMillis();
                     String text = "根据本机蜗壳日程任务生成 · 本地规则\n\n"
-                            + DailyPlanner.summary(tasks, System.currentTimeMillis(), evening);
+                            + DailyPlanner.summary(tasks, now, evening, WellbeingSettings.gentleOverdue(app))
+                            + (evening ? WellbeingNotices.eveningLines(app, now) : "");
                     post(app, CHANNEL_DAILY, evening ? "daily:evening" : "daily:morning", 2,
                             evening ? "晚间复盘与明日计划" : "今日任务与优先级", text, null);
                 }
@@ -66,7 +71,9 @@ public final class ReminderReceiver extends BroadcastReceiver {
                     .format(new Date(task.dueAt));
             String text = "截止：" + time + "\n来源：" + task.source
                     + (task.notes.isEmpty() ? "" : "\n" + task.notes);
-            if (post(app, CHANNEL_TASKS, "task:" + task.id, 1, task.title, text, task.id)) {
+            // Exams get a shortcut to the breathing page.
+            Notification.Action relax = ExamTasks.SOURCE.equals(task.source) ? WellbeingNotices.relaxAction(app) : null;
+            if (post(app, CHANNEL_TASKS, "task:" + task.id, 1, task.title, text, task.id, relax)) {
                 ReminderScheduler.settings(app).edit().putLong("reminded_due_" + task.id, task.dueAt)
                         .putLong("last_reminder_at", System.currentTimeMillis()).apply();
             }
@@ -88,6 +95,11 @@ public final class ReminderReceiver extends BroadcastReceiver {
 
     private static boolean post(Context context, String channelId, String tag, int id,
                                 String title, String text, String taskId) {
+        return post(context, channelId, tag, id, title, text, taskId, null);
+    }
+
+    private static boolean post(Context context, String channelId, String tag, int id,
+                                String title, String text, String taskId, Notification.Action action) {
         if (!canNotify(context)) {
             // Also remember denial observed while the activity is in the background.
             ReminderScheduler.settings(context).edit().putBoolean(NOTIFICATION_ACCESS_LAST_SEEN, false).apply();
@@ -114,15 +126,16 @@ public final class ReminderReceiver extends BroadcastReceiver {
                 .setSmallIcon(android.R.drawable.ic_popup_reminder)
                 .setContentTitle("蜗壳日程").setContentText("打开应用查看任务提醒")
                 .setContentIntent(open).setAutoCancel(true).build();
-        Notification notification = new Notification.Builder(context, channelId)
+        Notification.Builder builder = new Notification.Builder(context, channelId)
                 .setSmallIcon(android.R.drawable.ic_popup_reminder)
                 .setContentTitle(title).setContentText(bounded.replace('\n', ' '))
                 .setStyle(new Notification.BigTextStyle().bigText(bounded))
                 .setCategory(CHANNEL_TASKS.equals(channelId) ? Notification.CATEGORY_REMINDER : Notification.CATEGORY_STATUS)
                 .setContentIntent(open).setAutoCancel(true)
                 .setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(publicVersion)
-                .setShowWhen(true).setWhen(System.currentTimeMillis()).build();
-        manager.notify(tag, id, notification);
+                .setShowWhen(true).setWhen(System.currentTimeMillis());
+        if (action != null) builder.addAction(action);
+        manager.notify(tag, id, builder.build());
         return true;
     }
 

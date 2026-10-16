@@ -1,0 +1,53 @@
+package cn.edu.ustc.scheduler
+
+import android.content.Context
+import cn.edu.ustc.scheduler.feature.wellbeing.DistressSignals
+import cn.edu.ustc.scheduler.feature.wellbeing.MoodEntry
+import cn.edu.ustc.scheduler.feature.wellbeing.Quadrant
+import cn.edu.ustc.scheduler.feature.wellbeing.Reason
+import cn.edu.ustc.scheduler.feature.wellbeing.WellbeingActivity
+import cn.edu.ustc.scheduler.feature.wellbeing.WellbeingPage
+import cn.edu.ustc.scheduler.feature.wellbeing.WellbeingSettings
+import cn.edu.ustc.scheduler.feature.wellbeing.WellbeingStore
+import java.util.UUID
+
+/**
+ * Phase `wellbeing`: writes one synthetic check-in, reads it back through the Keystore cipher and
+ * deletes it by id. The user's own entries and switches are not touched; the cached day count is
+ * recomputed after the delete.
+ */
+object WellbeingChecks {
+    @JvmStatic
+    fun run(context: Context): String {
+        val out = StringBuilder()
+        val marker = "自动测试 " + UUID.randomUUID()
+        val daysBefore = WellbeingSettings.recordedDays(context)
+        val entry = MoodEntry(
+            at = System.currentTimeMillis(),
+            energy = Quadrant.LOW_PLEASANT.energy,
+            pleasantness = Quadrant.LOW_PLEASANT.pleasantness,
+            words = listOf("平静"),
+            reasons = listOf(Reason.SLEEP),
+            note = marker,
+        )
+        WellbeingStore(context).use { store ->
+            try {
+                store.saveMood(entry)
+                val back = store.moods().firstOrNull { it.id == entry.id }
+                check(back != null) { "合成签到没有写入" }
+                check(back.note == marker) { "备注加密后读回不一致" }
+                check(back.quadrant == Quadrant.LOW_PLEASANT && back.words == listOf("平静") && back.reasons == listOf(Reason.SLEEP)) { "签到字段读回不一致" }
+                out.append("PASS: wellbeing store round trip\n")
+            } finally {
+                store.deleteMood(entry.id)
+            }
+            check(store.moods().none { it.id == entry.id }) { "合成签到没有删掉" }
+        }
+        check(WellbeingSettings.recordedDays(context) == daysBefore) { "删除后累计天数没有恢复" }
+        check(DistressSignals.matches("不想活了") && !DistressSignals.matches("有点累")) { "危险信号匹配不对" }
+        val page = WellbeingActivity.intent(context, WellbeingPage.HELP).resolveActivity(context.packageManager)
+        check(page != null) { "找人聊聊页面没有注册" }
+        out.append("PASS: wellbeing\n")
+        return out.toString()
+    }
+}

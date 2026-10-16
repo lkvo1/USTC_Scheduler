@@ -89,7 +89,7 @@ SQLite（schema 3）是唯一的真相来源，日历和提醒失败不影响本
 
 ### 设置和密钥
 
-SharedPreferences：`settings`（通用设置和计数）、`group_allowlist`（白名单，会话键是“包名 + `\u001F` + 标题”）、`triage`（识别方式）。API 密钥用 `SecretStore`、统一身份认证的 `SOURCEID_TGC` 用 `CredentialVault`，都是 Android Keystore AES-GCM；旧的聊天云分析密钥 `model_key` 仍是明文。会被 instrumentation 切换的设置要用同步 `commit()`，`apply()` 在进程马上被杀时不落盘。
+SharedPreferences：`settings`（通用设置和计数）、`group_allowlist`（白名单，会话键是“包名 + `\u001F` + 标题”）、`triage`（识别方式）、`wellbeing`（心情与休息的开关和签到缓存）。心情签到存在单独的 `wellbeing.db`，备注用自己的 Keystore 密钥加密（`WellbeingCipher`）；这个模块的句子集中在 `WellbeingCopy`，单元测试检查不出现感叹号和“应该”。API 密钥用 `SecretStore`、统一身份认证的 `SOURCEID_TGC` 用 `CredentialVault`，都是 Android Keystore AES-GCM；旧的聊天云分析密钥 `model_key` 仍是明文。会被 instrumentation 切换的设置要用同步 `commit()`，`apply()` 在进程马上被杀时不落盘。
 
 ### 发布和应用内更新（见 `docs/modules/app-update.md`）
 

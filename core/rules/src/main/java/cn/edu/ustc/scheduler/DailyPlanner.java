@@ -29,6 +29,14 @@ public final class DailyPlanner {
     }
 
     public static String summary(List<Task> tasks, long now, boolean evening) {
+        return summary(tasks, now, evening, false);
+    }
+
+    /**
+     * With {@code gentleOverdue}, overdue tasks are counted rather than listed one by one, and the
+     * wording asks what to do with them instead of blaming (docs/modules/wellbeing.md).
+     */
+    public static String summary(List<Task> tasks, long now, boolean evening, boolean gentleOverdue) {
         LocalDate today = date(now);
         List<Task> pending = sorted(tasks, now);
         List<Task> overdue = new ArrayList<>();
@@ -55,13 +63,13 @@ public final class DailyPlanner {
             completedToday.sort(Comparator.comparingLong(t -> t.completedAt));
             append(out, "今日已完成（" + completedToday.size() + "项）", completedToday, now, false);
             if (completedToday.isEmpty()) out.append("今天尚无标记完成的任务；如已做完，可回到清单勾选。\n");
-            append(out, "已逾期，优先处理", overdue, now, true);
+            appendOverdue(out, overdue, now, gentleOverdue);
             append(out, "今晚仍需关注", dueToday, now, true);
             append(out, "明日计划", dueTomorrow, now, true);
             if (dueTomorrow.isEmpty()) out.append("明天暂无已记录的截止任务，可从后续安排中选择一项推进。\n");
             append(out, "后续安排", later, now, true);
         } else {
-            append(out, "已逾期，优先处理", overdue, now, true);
+            appendOverdue(out, overdue, now, gentleOverdue);
             append(out, "今日截止", dueToday, now, true);
             append(out, "明日截止，可提前准备", dueTomorrow, now, true);
             append(out, "后续安排", later, now, true);
@@ -72,6 +80,15 @@ public final class DailyPlanner {
         if (!unknown.isEmpty()) out.append("以上任务尚未设定可靠的截止时间，建议先补充日期。\n");
         if (!pending.isEmpty()) out.append("\n剩余 ").append(pending.size()).append(" 项；完成后请勾选，晚间复盘会据此更新。");
         return out.toString().trim();
+    }
+
+    private static void appendOverdue(StringBuilder out, List<Task> overdue, long now, boolean gentle) {
+        if (!gentle) {
+            append(out, "已逾期，优先处理", overdue, now, true);
+            return;
+        }
+        if (overdue.isEmpty()) return;
+        out.append('\n').append("有 ").append(overdue.size()).append(" 项过了截止。打开蜗壳改个时间，或者标成已交。\n");
     }
 
     private static void append(StringBuilder out, String heading, List<Task> items, long now, boolean includeDue) {
