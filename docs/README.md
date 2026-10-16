@@ -18,7 +18,10 @@ docs/
 │   ├── jev-chat.md              聊天辅助（Jev Chat）
 │   ├── ustc-sources.md          校园账号与数据源
 │   ├── mail.md                  邮箱日程：IMAP 只读科大邮箱，邮件交给任务识别
-│   └── data-storage.md          数据与存储
+│   ├── data-storage.md          数据与存储
+│   ├── teaching-assistant.md    助教管理
+│   ├── app-update.md            应用内更新
+│   └── wellbeing.md             情绪支持与压力疏导
 ├── third party techniques/      第三方技术调研
 │   ├── jev-decision-model.md    Jev 判断模型和 Jev Chat Jarvis，接入设计
 │   ├── pyustc-ustc-services.md  pyustc 与统一身份认证、教务系统接口

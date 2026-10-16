@@ -83,7 +83,7 @@ USTC 邮箱 --IMAP--> 最近 N 天的邮件 --> Claude API（强制工具调用�
 
 学校的 [Foxmail 设置说明](https://mail.ustc.edu.cn/notice/foxmail/) 写了：IMAP 服务器 `mail.ustc.edu.cn`，SSL，993；登录名是完整地址（学生 `@mail.ustc.edu.cn`，教工 `@ustc.edu.cn`）；密码填网页版“设置 → 安全设置 → 客户端专用密码”生成的 16 位专用密码，只在生成时显示一次，最多 6 个，显示时每 4 位一个空格、输入时不带空格。网页版帮助的“客户端设置”页（`/coremail/help/clientoption.jsp?locale=zh_CN`）另有特别提醒：一旦开启二次验证，或者生成过客户端专用密码（即便已经移除），客户端都要用专用密码才能登录。另外，一篇较早的安全文章说学校对连续输错密码的地址禁止 POP/IMAP/SMTP 登录、时间逐步变长，现在是否仍这样没有核实；实现上按会封禁处理，密码被拒后不自动重试。
 
-网页版登录页有统一身份认证入口：`mail.ustc.edu.cn/coremail/ustc/cas/casCoremailLogin.jsp` 302 到 `passport.ustc.edu.cn/login?service=…`，后者再 302 到 `id.ustc.edu.cn/cas/login`，和应用已经保存的统一身份认证凭据是同一个 CAS。所以“复用校园账号、不要专用密码”在登录这一步是走得通的，但之后要用 Coremail 网页版的私有 JSON 接口读邮件，搜不到公开文档，没有账号也无法核对，所以还是按 IMAP 实现。
+网页版的登录表单是邮箱自己的账号和密码（字段 `uid`、`password`、`domain`，域名可选 `ustc.edu.cn`、`mail.ustc.edu.cn`、`ah.edu.cn`）。页面上另有一个“扫码登录”链接，指向 `passport.ustc.edu.cn/login?service=https://mail.ustc.edu.cn/coremail/ustc/cas/casCoremailLogin.jsp&qrcode=true`。邮箱不是用统一身份认证（`id.ustc.edu.cn`）登录的，应用保存的校园登录凭据用不上。（10-15 的初稿把这个链接当成了统一身份认证登录，依据只是 `passport.ustc.edu.cn` 把一个不带 `qrcode` 的请求 302 到了 `id.ustc.edu.cn`，10-16 经用户指出后更正。）
 
 ## 待验证
 

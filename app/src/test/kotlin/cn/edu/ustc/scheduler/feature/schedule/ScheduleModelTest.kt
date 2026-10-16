@@ -50,6 +50,17 @@ class ScheduleModelTest {
         assertEquals("截止时间待确认", labels["没有日期"])
     }
 
+    @Test fun gentleWordingRenamesTheOverdueGroupAndSaysWhenItWasDue() {
+        val groups = ScheduleModel.groups(mixed, TaskFilter.PENDING, now, gentleOverdue = true)
+        assertEquals("过了截止", groups.first().title)
+        assertEquals("昨天 12:00 截止", groups.first().items.single().label)
+        // Everything else reads the same.
+        assertEquals(
+            ScheduleModel.groups(mixed, TaskFilter.PENDING, now).drop(1),
+            groups.drop(1),
+        )
+    }
+
     @Test fun urgencyFollowsTheCalendarRules() {
         val items = ScheduleModel.groups(mixed, TaskFilter.PENDING, now).flatMap { it.items }.associateBy { it.title }
         assertEquals(Urgency.URGENT, items.getValue("昨天的作业").urgency)

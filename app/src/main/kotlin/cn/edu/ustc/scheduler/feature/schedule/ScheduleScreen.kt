@@ -42,6 +42,7 @@ import cn.edu.ustc.scheduler.feature.mail.MailRepository
 import cn.edu.ustc.scheduler.feature.campus.CampusState
 import cn.edu.ustc.scheduler.feature.campus.CasLoginActivity
 import cn.edu.ustc.scheduler.feature.campus.DayScheduleActivity
+import cn.edu.ustc.scheduler.feature.wellbeing.WellbeingSettings
 import cn.edu.ustc.scheduler.ui.components.CardHeader
 import cn.edu.ustc.scheduler.ui.components.CheckCircle
 import cn.edu.ustc.scheduler.ui.components.FilterChips
@@ -85,6 +86,7 @@ object ScheduleEmbed {
         CampusRepository.refresh(activity, force = false)
         MailRepository.refresh(activity, force = false)
         val snapshot = tasks.toList()
+        val gentle = WellbeingSettings.gentleOverdue(activity)
         setContent {
             UstcTheme {
                 val campus by CampusRepository.state.collectAsState()
@@ -107,6 +109,7 @@ object ScheduleEmbed {
                     onLogin = { activity.startActivity(Intent(activity, CasLoginActivity::class.java)) },
                     onRefresh = { CampusRepository.refresh(activity, force = true) },
                     onOpenAccount = { activity.startActivity(Intent(activity, CampusAccountActivity::class.java)) },
+                    gentleOverdue = gentle,
                 )
             }
         }
@@ -126,6 +129,7 @@ fun ScheduleScreen(
     onLogin: () -> Unit,
     onRefresh: () -> Unit,
     onOpenAccount: () -> Unit,
+    gentleOverdue: Boolean = false,
 ) {
     var view by remember { mutableIntStateOf(initialView.coerceIn(0, 1)) }
     var filter by remember { mutableIntStateOf(initialFilter.coerceIn(0, TaskFilter.entries.lastIndex)) }
@@ -134,7 +138,7 @@ fun ScheduleScreen(
             SegmentedControl(listOf("清单", "月历"), selected = view, onSelect = { view = it; listener.changed(view, filter) })
             if (view == 0) {
                 FilterChips(TaskFilter.entries.map { it.label }, selected = filter, onSelect = { filter = it; listener.changed(view, filter) })
-                val groups = remember(tasks, filter, now) { ScheduleModel.groups(tasks, TaskFilter.entries[filter], now) }
+                val groups = remember(tasks, filter, now) { ScheduleModel.groups(tasks, TaskFilter.entries[filter], now, gentleOverdue = gentleOverdue) }
                 if (groups.isEmpty()) {
                     EmptyList(TaskFilter.entries[filter], actions)
                 } else {

@@ -25,6 +25,12 @@ import cn.edu.ustc.scheduler.feature.settings.SettingsActions;
 import cn.edu.ustc.scheduler.feature.settings.SettingsEmbed;
 import cn.edu.ustc.scheduler.feature.listen.ListenerConnection;
 import cn.edu.ustc.scheduler.feature.update.AppUpdater;
+import cn.edu.ustc.scheduler.feature.wellbeing.Overdue;
+import cn.edu.ustc.scheduler.feature.wellbeing.RescheduleChoice;
+import cn.edu.ustc.scheduler.feature.wellbeing.WellbeingActivity;
+import cn.edu.ustc.scheduler.feature.wellbeing.WellbeingAlarms;
+import cn.edu.ustc.scheduler.feature.wellbeing.WellbeingNotices;
+import cn.edu.ustc.scheduler.feature.wellbeing.WellbeingSettings;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import java.time.*;
@@ -60,7 +66,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     private final HomeActions homeActions=new HomeActions(){
         @Override public void add(){new AlertDialog.Builder(MainActivity.this).setTitle("添加").setItems(new String[]{"记录任务","粘贴通知"},(d,n)->{if(n==0)editTask(null);else importDialog("","粘贴通知");}).show();}
         @Override public void paste(){importDialog("","粘贴通知");}
-        @Override public void openTask(String id){Task t=store.get(id);if(t!=null)detail(t);}
+        @Override public void openTask(String id){
+            Task t=store.get(id);if(t==null)return;
+            // A task past its deadline first asks what to do with it (docs/modules/wellbeing.md).
+            if(Overdue.isOverdue(t.dueAt,t.completed,System.currentTimeMillis())&&WellbeingSettings.gentleOverdue(MainActivity.this))overdueDialog(t);else detail(t);
+        }
         @Override public void toggleTask(String id,boolean done){saveWork(()->store.setCompleted(id,done),done?"完成一项，做得不错":"已恢复待办");}
         @Override public void setTime(String id){Task t=store.get(id);if(t!=null)editTask(t);}
         @Override public void dismiss(String id){Task t=store.get(id);if(t!=null)confirmDelete(t);}
@@ -113,6 +123,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         worker.execute(()->store.rescheduleReminders());
         if(state!=null){tab=state.getInt("tab");scheduleView=state.getInt("schedule_view");filter=state.getInt("filter");chatDraft=state.getString("chat","");analysis=state.getString("analysis","");}
         ReminderScheduler.scheduleDaily(this);
+        WellbeingAlarms.schedule(this);
         ListenerConnection.ensure(this);
         render();
         handleShare(getIntent());
@@ -205,12 +216,43 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         bars.setAppearanceLightNavigationBars(!chrome.dark);
     }
 
-    private void showPlan(boolean evening){new AlertDialog.Builder(this).setTitle(evening?"完成复盘与明日计划":"今日任务与优先级").setMessage(DailyPlanner.summary(store.all(),System.currentTimeMillis(),evening)).setPositiveButton("知道了",null).show();}
+    private void showPlan(boolean evening){
+        long now=System.currentTimeMillis();
+        AlertDialog.Builder b=new AlertDialog.Builder(this).setTitle(evening?"完成复盘与明日计划":"今日任务与优先级")
+                .setMessage(DailyPlanner.summary(store.all(),now,evening,WellbeingSettings.gentleOverdue(this))+(evening?WellbeingNotices.eveningLines(this,now):""))
+                .setPositiveButton("知道了",null);
+        if(evening&&WellbeingNotices.offersCheckIn(this))b.setNeutralButton("记一下今天",(d,w)->startActivity(WellbeingActivity.checkInIntent(this,true)));
+        b.show();
+    }
+
+    /** 改到… / 已经交了 / 不做了 for a task past its deadline; "查看详情" opens the usual dialog. */
+    private void overdueDialog(Task t){
+        final List<RescheduleChoice> choices=Overdue.choices(t.dueAt,System.currentTimeMillis());
+        List<String> items=new ArrayList<>();
+        for(RescheduleChoice c:choices)items.add("改到"+c.getLabel());
+        items.add("改到别的时间…");items.add("已经交了");items.add("不做了");items.add("查看详情");
+        final int base=choices.size();
+        new AlertDialog.Builder(this).setTitle(t.title+" · "+Overdue.label(t.dueAt,System.currentTimeMillis())).setItems(items.toArray(new String[0]),(d,n)->{
+            if(n<base){RescheduleChoice c=choices.get(n);t.dueAt=c.getDueAt();saveWork(()->store.save(t),"已改到"+c.getLabel());}
+            else if(n==base)editTask(t);
+            else if(n==base+1)saveWork(()->store.setCompleted(t.id,true),"已标成已交");
+            else if(n==base+2)confirmDelete(t);
+            else detail(t);
+        }).setNegativeButton("取消",null).show();
+    }
 
     private void detail(Task t){
         String text="来源："+t.source+"\n截止："+(t.dueAt==0?"待确认":format(t.dueAt))+"\n日历："+(t.calendarEventId>0?"已同步系统日历":"尚未同步")+
                 (t.notes==null||t.notes.isEmpty()?"":"\n\n"+t.notes)+(t.originalText==null||t.originalText.isEmpty()?"":"\n\n原始文字\n"+t.originalText);
-        new AlertDialog.Builder(this).setTitle(t.title).setMessage(text).setPositiveButton("编辑",(d,w)->editTask(t)).setNeutralButton("删除",(d,w)->confirmDelete(t)).setNegativeButton("关闭",null).show();
+        AlertDialog.Builder b=new AlertDialog.Builder(this).setTitle(t.title).setMessage(text).setPositiveButton("编辑",(d,w)->editTask(t)).setNeutralButton("删除",(d,w)->confirmDelete(t)).setNegativeButton("关闭",null);
+        // 先做一小步 (docs/modules/wellbeing.md): a link under the text, so the three buttons the UI checks tap stay as they are.
+        final AlertDialog[] shown=new AlertDialog[1];
+        if(!t.completed){
+            LinearLayout extra=dialogColumn();
+            extra.addView(link("先做一小步 ›",v->{if(shown[0]!=null)shown[0].dismiss();startActivity(WellbeingActivity.firstStepIntent(this,t.id));}));
+            b.setView(extra);
+        }
+        shown[0]=b.show();
     }
     private void confirmDelete(Task t){
         AlertDialog.Builder b=new AlertDialog.Builder(this).setTitle("删除这项日程？").setNegativeButton("保留",null).setPositiveButton("删除",(x,y)->saveWork(()->store.delete(t.id),"已删除"));

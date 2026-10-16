@@ -104,6 +104,7 @@ flowchart LR
 | `LiveCloudThrottle` | `:core:rules` | Java | 实时云建议的稳定等待和间隔策略 |
 | `update.UpdateClient`、`UpdatePolicy`、`SignedManifest` | `:core:update` | Kotlin | 拉取并验签 `update.json`、判断是否强制更新、下载安装包并核对 SHA-256，见 [应用内更新](../modules/app-update.md) |
 | `feature.update.AppUpdater`、`UpdateDialogHost`、`UpdateInstaller` | `:app` | Kotlin + Compose | 启动时检查更新、更新弹窗、PackageInstaller 安装 |
+| `feature.wellbeing.*` | `:app` | Kotlin + Compose | 心情与休息（2026-10-16，编译和单元测试通过，真机未验证）：求助页、心情签到、一分钟呼吸和 5-4-3-2-1、心情记录；过了截止的任务换措辞并可直接改时间；首页本周负荷、先做一小步、担心清单；去向规划。纯逻辑在 `MoodModel`、`DistressSignals`、`Relax`、`Overdue`、`LoadModel`、`FirstStep`、`WorryModel`、`PathModel`，页面都在 `WellbeingActivity`，见 [情绪支持与压力疏导](../modules/wellbeing.md) |
 
 ## 数据
 
@@ -158,6 +159,20 @@ int priority;   // 1 高，2 中，3 低
 ### 邮箱（SharedPreferences `mail`，2026-10-15）
 
 地址、游标（`uid_validity`、`last_uid`）、上次同步时间和错误、`auth_failed`、处理过的邮件键（最多 500 个）和最近 30 封的识别记录，字段见 [邮箱日程](../modules/mail.md)。专用密码在 `SecretStore` 的 `mail_password`。
+
+### 心情与休息（`wellbeing.db` 和 SharedPreferences `wellbeing`，2026-10-16）
+
+`wellbeing.db` 和 `scheduler.db` 分开。版本 1 是 `mood_entries` 表，版本 2 加了 `worries` 表（`id`、`created_at`、`text` 加密、`state`、`task_id`、`resolved_at`），版本 3 加了 `path_plans`（按 `slot` 存，标题和问题加密，四个 0 到 10 的数）和 `path_experiments`（`task_id`、`slot`、`created_at`）。`mood_entries`：`id`、`at`、`kind`（DAY / MOMENT）、`energy`、`pleasantness`（+1 / -1，只写了回答时为 0）、`words`、`reasons`（`\u001F` 分隔）、`note`（用 Keystore 别名 `wellbeing_v1` 的 AES-GCM 密钥加密）。“删除全部心情数据”删库、删密钥。
+
+| key | 类型 | 默认 | 用途 |
+| --- | --- | --- | --- |
+| `gentle_overdue` | boolean | true | 过了截止的任务写“昨天 23:59 截止”，点开先问怎么处理；早晚计划只写数量 |
+| `check_in` | boolean | false | 首页签到卡片和晚间复盘里的签到提醒 |
+| `evening_question` | boolean | false | 晚间复盘末尾的问题 |
+| `last_check_in_day`、`recorded_days` | long、int | 无、0 | 签到缓存，首页和通知据此判断，不在主线程开数据库 |
+| `last_help_suggested_at` | long | 0 | “最近几次都不太好”上次出现的时间，14 天冷却 |
+| `week_load` | boolean | false | 首页的本周负荷卡片 |
+| `worry_reminder`、`worry_day`、`worry_hour` | boolean、int、int | false、7、20 | 每周担心时间的提醒（默认周日 20:00），由 `WellbeingAlarms` 排不精确闹钟，通知渠道 `wellbeing`（LOW） |
 
 ## 主要流程
 

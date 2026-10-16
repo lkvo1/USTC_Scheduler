@@ -27,6 +27,10 @@ import cn.edu.ustc.scheduler.feature.mail.MailRepository
 import cn.edu.ustc.scheduler.feature.triage.TriageService
 import cn.edu.ustc.scheduler.feature.triage.TriageSettingsActivity
 import cn.edu.ustc.scheduler.feature.update.AppUpdater
+import cn.edu.ustc.scheduler.feature.wellbeing.WellbeingActivity
+import cn.edu.ustc.scheduler.feature.wellbeing.WellbeingCopy
+import cn.edu.ustc.scheduler.feature.wellbeing.WellbeingPage
+import cn.edu.ustc.scheduler.feature.wellbeing.WellbeingSettings
 import cn.edu.ustc.scheduler.ui.components.ActionRow
 import cn.edu.ustc.scheduler.ui.components.GroupedSection
 import cn.edu.ustc.scheduler.ui.components.InfoRow
@@ -73,6 +77,7 @@ data class SettingsState(
     val newVersion: String? = null,
     /** The mailbox row's value, e.g. "未设置" or "已开启". */
     val mail: String = "",
+    val wellbeing: WellbeingState = WellbeingState(),
 ) {
     companion object {
         fun read(context: Context): SettingsState {
@@ -98,8 +103,28 @@ data class SettingsState(
                 updateEnabled = AppUpdater.enabled,
                 newVersion = AppUpdater.availableVersion,
                 mail = MailRepository.summary(context),
+                wellbeing = WellbeingState.read(context),
             )
         }
+    }
+}
+
+/** The 心情与休息 group's switches, from SharedPreferences("wellbeing"). */
+data class WellbeingState(
+    val gentleOverdue: Boolean = true,
+    val checkIn: Boolean = false,
+    val eveningQuestion: Boolean = false,
+    val weekLoad: Boolean = false,
+    val recordedDays: Int = 0,
+) {
+    companion object {
+        fun read(context: Context) = WellbeingState(
+            gentleOverdue = WellbeingSettings.gentleOverdue(context),
+            checkIn = WellbeingSettings.enabled(context, WellbeingSettings.CHECK_IN),
+            eveningQuestion = WellbeingSettings.enabled(context, WellbeingSettings.EVENING_QUESTION),
+            weekLoad = WellbeingSettings.enabled(context, WellbeingSettings.WEEK_LOAD),
+            recordedDays = WellbeingSettings.recordedDays(context),
+        )
     }
 }
 
@@ -114,6 +139,8 @@ object SettingsEmbed {
                     state, actions,
                     open = { target -> activity.startActivity(Intent(activity, target)) },
                     checkUpdate = { AppUpdater.checkNow(activity) },
+                    openWellbeing = { page -> activity.startActivity(WellbeingActivity.intent(activity, page)) },
+                    setWellbeing = { key, value -> WellbeingSettings.set(activity, key, value) },
                 )
             }
         }
@@ -124,7 +151,14 @@ private const val QQ = "com.tencent.mobileqq"
 private const val WECHAT = "com.tencent.mm"
 
 @Composable
-fun SettingsScreen(state: SettingsState, actions: SettingsActions, open: (Class<*>) -> Unit, checkUpdate: () -> Unit = {}) {
+fun SettingsScreen(
+    state: SettingsState,
+    actions: SettingsActions,
+    open: (Class<*>) -> Unit,
+    checkUpdate: () -> Unit = {},
+    openWellbeing: (WellbeingPage) -> Unit = {},
+    setWellbeing: (String, Boolean) -> Unit = { _, _ -> },
+) {
     val colors = UstcTheme.colors
     val on = "已开启" to colors.accent
     val off = "去开启" to colors.warning
@@ -134,6 +168,10 @@ fun SettingsScreen(state: SettingsState, actions: SettingsActions, open: (Class<
     var chatEnabled by remember { mutableStateOf(state.chatEnabled) }
     var cloudEnabled by remember { mutableStateOf(state.cloudEnabled) }
     var cloudLive by remember { mutableStateOf(state.cloudLive) }
+    var gentleOverdue by remember { mutableStateOf(state.wellbeing.gentleOverdue) }
+    var checkIn by remember { mutableStateOf(state.wellbeing.checkIn) }
+    var eveningQuestion by remember { mutableStateOf(state.wellbeing.eveningQuestion) }
+    var weekLoad by remember { mutableStateOf(state.wellbeing.weekLoad) }
 
     TabPage(title = "设置", horizontalPadding = 0.dp) {
         GroupedSection(
@@ -168,6 +206,51 @@ fun SettingsScreen(state: SettingsState, actions: SettingsActions, open: (Class<
             rows = listOf(
                 { NavigationRow("早间计划", onClick = { actions.chooseHour(false) }, value = hour(state.morningHour)) },
                 { NavigationRow("晚间复盘", onClick = { actions.chooseHour(true) }, value = hour(state.eveningHour)) },
+            ),
+        )
+        GroupedSection(
+            header = "心情与休息",
+            footer = WellbeingCopy.NOT_COUNSELING + WellbeingCopy.PRIVACY,
+            rows = listOf(
+                { NavigationRow("需要找人聊聊", onClick = { openWellbeing(WellbeingPage.HELP) }, subtitle = "科大心理中心、12356 心理援助热线") },
+                { NavigationRow("一分钟放松", onClick = { openWellbeing(WellbeingPage.BREATHING) }, subtitle = "跟着圆圈呼吸") },
+                { NavigationRow("5-4-3-2-1 着陆练习", onClick = { openWellbeing(WellbeingPage.GROUNDING) }, subtitle = "慌的时候把注意力放回身边") },
+                {
+                    ToggleRow(
+                        "心情签到", checked = checkIn,
+                        onCheckedChange = { checkIn = it; setWellbeing(WellbeingSettings.CHECK_IN, it) },
+                        subtitle = "首页和晚间复盘问一句今天感觉怎么样，两下点完",
+                    )
+                },
+                {
+                    ToggleRow(
+                        "晚间复盘多问一个问题", checked = eveningQuestion,
+                        onCheckedChange = { eveningQuestion = it; setWellbeing(WellbeingSettings.EVENING_QUESTION, it) },
+                        subtitle = "例如“今天做成了哪件事，哪怕很小？”",
+                    )
+                },
+                {
+                    ToggleRow(
+                        "首页显示本周有多满", checked = weekLoad,
+                        onCheckedChange = { weekLoad = it; setWellbeing(WellbeingSettings.WEEK_LOAD, it) },
+                        subtitle = "按课、考试和截止数一数，只和你自己过去四周比",
+                    )
+                },
+                { NavigationRow("担心清单", onClick = { openWellbeing(WellbeingPage.WORRIES) }, subtitle = "先记下来，每周过一遍") },
+                { NavigationRow("去向规划", onClick = { openWellbeing(WellbeingPage.PATHS) }, subtitle = "写下三种五年，这个月做一个小实验") },
+                {
+                    ToggleRow(
+                        "过了截止的任务换个说法", checked = gentleOverdue,
+                        onCheckedChange = { gentleOverdue = it; setWellbeing(WellbeingSettings.GENTLE_OVERDUE, it) },
+                        subtitle = "写“昨天 23:59 截止”，不写“已逾期”；点开可以直接改时间",
+                    )
+                },
+                {
+                    NavigationRow(
+                        "心情记录", onClick = { openWellbeing(WellbeingPage.HISTORY) },
+                        value = if (state.wellbeing.recordedDays > 0) "${state.wellbeing.recordedDays} 天" else null,
+                    )
+                },
             ),
         )
         GroupedSection(

@@ -164,6 +164,19 @@ class LlmJudgeTest {
         assertEquals("AI 判断不是任务", result.explanation)
     } }
 
+    @Test fun requestCarriesACustomSystemInstruction() {
+        val judge = LlmJudge(JsonHttp(), ZONE)
+        val openai = judge.request(LlmConfig(LlmProtocol.OPENAI, "https://x.example/v1", "m", "k"), "拆一下", "只输出步骤").third
+        assertEquals("只输出步骤", openai.getJSONArray("messages").getJSONObject(0).getString("content"))
+        val anthropic = judge.request(LlmConfig(LlmProtocol.ANTHROPIC, "https://x.example", "m", "k"), "拆一下", "只输出步骤").third
+        assertEquals("只输出步骤", anthropic.getString("system"))
+        val gemini = judge.request(LlmConfig(LlmProtocol.GEMINI, "https://x.example", "m", "k"), "拆一下", "只输出步骤").third
+        assertEquals("只输出步骤", gemini.getJSONObject("systemInstruction").getJSONArray("parts").getJSONObject(0).getString("text"))
+        // Triage keeps its own instruction.
+        val default = judge.request(LlmConfig(LlmProtocol.ANTHROPIC, "https://x.example", "m", "k"), "通知").third
+        assertEquals(LlmJudge.SYSTEM, default.getString("system"))
+    }
+
     @Test fun dateOnlyAndMissingDates() {
         val judge = LlmJudge(JsonHttp(), ZONE)
         val result = judge.parse(

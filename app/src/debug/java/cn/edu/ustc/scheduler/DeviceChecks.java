@@ -93,6 +93,8 @@ public class DeviceChecks extends Instrumentation {
                 out.append(CampusProbeChecks.run(c));
             }else if("tam_sync".equals(phase)){
                 out.append(TamSyncChecks.run(c));
+            }else if("wellbeing".equals(phase)){
+                out.append(WellbeingChecks.run(c));
             }else if("model".equals(phase)){
                 out.append(ModelClientChecks.run(c));
             }else if("ui".equals(phase)){

@@ -57,6 +57,14 @@ class HomeModelTest {
         assertEquals(2, state.dueCount)
     }
 
+    @Test fun gentleWordingCountsPastDeadlinesWithoutBlame() {
+        val tasks = listOf(task("预习报告", at(18, 0)), task("上周的作业", day.minusDays(2).atTime(12, 0)))
+        val state = HomeModel.build(tasks, courses, null, loggedIn = true, now = at(10, 20), gentleOverdue = true)
+        assertEquals("3 节课，1 项截止，1 项过了截止", state.headline)
+        assertTrue(state.gentleOverdue)
+        assertFalse(build(tasks, courses, at(10, 20)).gentleOverdue)
+    }
+
     @Test fun emptyDaySaysSoAndOffersTheExample() {
         val state = HomeModel.build(emptyList(), emptyList(), null, loggedIn = false, now = at(9, 0))
         assertEquals("今天没有课程和截止", state.headline)
