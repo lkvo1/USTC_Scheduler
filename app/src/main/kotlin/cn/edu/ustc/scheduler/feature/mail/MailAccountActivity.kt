@@ -1,5 +1,6 @@
 package cn.edu.ustc.scheduler.feature.mail
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -20,6 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import cn.edu.ustc.scheduler.feature.campus.ValueRow
 import cn.edu.ustc.scheduler.feature.triage.Field
 import cn.edu.ustc.scheduler.feature.triage.TriageService
@@ -52,6 +54,7 @@ class MailAccountActivity : ComponentActivity() {
                     onSave = { address, password -> MailRepository.save(this, address, password) },
                     onSync = { MailRepository.refresh(this, force = true) },
                     onClear = { MailRepository.clear(this) },
+                    onOpenWebMail = { runCatching { startActivity(Intent(Intent.ACTION_VIEW, WEB_MAIL.toUri())) } },
                 )
             }
         }
@@ -66,23 +69,24 @@ fun MailAccountScreen(
     onSave: (address: String, password: String) -> String?,
     onSync: () -> Unit,
     onClear: () -> Unit,
+    onOpenWebMail: () -> Unit = {},
 ) {
     var address by remember(state.address) { mutableStateOf(state.address) }
     var password by remember { mutableStateOf("") }
     var formError by remember { mutableStateOf<String?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
+    var passwordHelp by remember { mutableStateOf(false) }
     LargeTitleScaffold(title = "科大邮箱", onBack = onBack, backLabel = "设置") {
         item(key = "account") {
             GroupedSection(
                 header = "账号",
-                footer = "密码要用客户端专用密码：在浏览器登录 mail.ustc.edu.cn，进入“设置 → 安全设置 → 客户端专用密码”生成，" +
-                    "16 位，只显示一次，填写时不用输空格。开启过二次验证或生成过专用密码的账号，只能用专用密码登录。" +
-                    "密码用 Android Keystore 加密保存在本机。连续登录失败可能被学校邮件系统暂时禁止，所以密码被拒后不会自动重试。",
+                footer = "密码要用网页版生成的客户端专用密码，不是登录网页版的密码。密码用 Android Keystore 加密保存在本机。" +
+                    "连续登录失败可能被学校邮件系统暂时禁止，所以密码被拒后不会自动重试。",
                 rows = listOf(
                     {
                         Field(
                             "邮箱地址", address, { address = it; formError = null },
-                            placeholder = "学号@mail.ustc.edu.cn", keyboard = KeyboardType.Email,
+                            placeholder = "用户名@mail.ustc.edu.cn", keyboard = KeyboardType.Email,
                         )
                     },
                     {
@@ -92,6 +96,7 @@ fun MailAccountScreen(
                             secret = true, error = formError,
                         )
                     },
+                    { ActionRow("怎么获取客户端专用密码", onClick = { passwordHelp = true }) },
                     {
                         ActionRow(if (state.configured) "保存并同步" else "保存并开始同步", onClick = {
                             formError = onSave(address, password)
@@ -141,6 +146,15 @@ fun MailAccountScreen(
             }
         }
     }
+    if (passwordHelp) {
+        AlertDialog(
+            onDismissRequest = { passwordHelp = false },
+            title = { Text("获取客户端专用密码") },
+            text = { Text(PASSWORD_STEPS) },
+            confirmButton = { TextButton(onClick = { passwordHelp = false; onOpenWebMail() }) { Text("打开邮箱网页版") } },
+            dismissButton = { TextButton(onClick = { passwordHelp = false }) { Text("知道了") } },
+        )
+    }
     if (confirmClear) {
         AlertDialog(
             onDismissRequest = { confirmClear = false },
@@ -167,5 +181,15 @@ internal fun logDetail(entry: MailLogEntry): String = listOf(
     time(entry.sentAt),
     if (entry.count > 0) "提取 ${entry.count} 项" else entry.explanation.ifBlank { "没有任务" },
 ).filter { it.isNotBlank() }.joinToString(" · ")
+
+private const val WEB_MAIL = "https://mail.ustc.edu.cn/"
+
+/** From the school's Foxmail guide (mail.ustc.edu.cn/notice/foxmail/) and the web mail's client-settings help. */
+private const val PASSWORD_STEPS =
+    "1. 用浏览器打开 mail.ustc.edu.cn，用邮箱账号和密码登录。\n" +
+        "2. 点左下角的“设置”，进入“安全设置 → 客户端专用密码”。\n" +
+        "3. 点“生成专用密码”，复制生成的 16 位密码。它只在生成时显示一次，最多可以生成 6 个。\n" +
+        "4. 回到这里粘贴到“客户端专用密码”，不用输空格。\n\n" +
+        "开启过二次验证或生成过专用密码的账号，邮件客户端只能用专用密码登录，原来的邮箱密码用不了。"
 
 private fun time(millis: Long): String = SimpleDateFormat("M月d日 HH:mm", Locale.CHINA).format(Date(millis))

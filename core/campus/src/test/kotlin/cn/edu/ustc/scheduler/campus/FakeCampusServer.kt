@@ -23,11 +23,18 @@ class FakeCampusServer(
     var bbColumnsFail: Boolean = false,
     var examFails: Boolean = false,
     var timetableFails: Boolean = false,
+    /** Account accepted by the password login; a success issues [validTgc]. */
+    var casUser: String = "PB21000000",
+    var casPassword: String = "correct horse",
+    /** The login page asks for an SMS code instead of signing in. */
+    var loginNeedsSms: Boolean = false,
 ) : AutoCloseable {
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
     val base: String get() = "http://127.0.0.1:${server.address.port}"
     val requests = ArrayList<String>()
     private var youngToken = "TOKEN-0123456789abcdefFEDCBA9876543210"
+    /** Password logins seen, with the decrypted password replaced by whether it matched. */
+    val logins = ArrayList<String>()
 
     init {
         server.createContext("/") { exchange ->
@@ -48,8 +55,12 @@ class FakeCampusServer(
         requests += x.requestMethod + " " + path + (x.requestURI.rawQuery?.let { "?$it" } ?: "")
         val cookies = x.requestHeaders["Cookie"].orEmpty().joinToString("; ")
         when {
+            path == "/cas/login" && x.requestMethod == "POST" -> passwordLogin(x, cookies)
             path == "/cas/login" -> {
-                if (!cookies.contains("SOURCEID_TGC=$validTgc")) return send(x, 200, "<html>login form</html>")
+                if (!cookies.contains("SOURCEID_TGC=$validTgc")) {
+                    x.responseHeaders.add("Set-Cookie", "SESSION=login-flow; Path=/cas/; HttpOnly")
+                    return send(x, 200, loginPage(error = ""))
+                }
                 val service = query["service"] ?: return redirect(x, "/cas/loggedin")
                 if (service.contains("refused")) return send(x, 200, "<html><title>服务未授权</title></html>")
                 // Like jw.ustc.edu.cn since 2026: an access gateway must sign in through CAS first.
@@ -276,6 +287,47 @@ class FakeCampusServer(
         if (!cookies.contains("SESSION=jw-session")) redirect(x, "/login") else block()
     }
 
+    /** Like id.ustc.edu.cn: AES-ECB password under the page's key, TGC on the redirect, errors in `<p>` fields. */
+    private fun passwordLogin(x: HttpExchange, cookies: String) {
+        val form = parse(String(x.requestBody.readBytes(), Charsets.UTF_8))
+        if (!cookies.contains("SESSION=login-flow") || form["execution"] != LOGIN_FLOW || form["croypto"] != LOGIN_KEY ||
+            form["type"] != "UsernamePassword" || form["_eventId"] != "submit"
+        ) return send(x, 400, "bad login form")
+        val cipher = javax.crypto.Cipher.getInstance("AES/ECB/PKCS5Padding")
+        cipher.init(javax.crypto.Cipher.DECRYPT_MODE, javax.crypto.spec.SecretKeySpec(java.util.Base64.getDecoder().decode(LOGIN_KEY), "AES"))
+        val password = String(cipher.doFinal(java.util.Base64.getDecoder().decode(form["password"])), Charsets.UTF_8)
+        val captcha = String(cipher.doFinal(java.util.Base64.getDecoder().decode(form["captcha_payload"])), Charsets.UTF_8)
+        val ok = form["username"] == casUser && password == casPassword && captcha == "{}"
+        logins += "${form["username"]}:${if (ok) "ok" else "wrong"}"
+        when {
+            // Like the real page: HTTP 401, the reason in a div, login-error-code left empty.
+            !ok -> send(x, 401, loginPage(error = "用户名或密码错误"))
+            loginNeedsSms -> send(x, 200, loginPage(error = "", type = "SmsCode"))
+            else -> {
+                x.responseHeaders.add("Set-Cookie", "SOURCEID_TGC=$validTgc; Path=/cas/; HttpOnly")
+                redirect(x, "$base/gate/cas-success")
+            }
+        }
+    }
+
+    private fun loginPage(error: String, type: String = "UsernamePassword") = """<html><body>
+      <p id="current-login-type">$type</p>
+      <p id="login-croypto">$LOGIN_KEY</p>
+      <p id="sso-second"></p>
+      <p id="captchaId"></p>
+      <p id="login-page-flowkey">$LOGIN_FLOW</p>
+      <p id="captcha-url"></p>
+      <p id="login-error-code"></p>
+      <div
+        class="alert alert-danger"
+        id="login-error-msg"
+      >
+        <span
+          >$error</span
+        >
+      </div>
+    </body></html>"""
+
     private fun redirectRaw(x: HttpExchange, rawLocation: String) {
         x.responseHeaders.add("Location", rawLocation)
         x.sendResponseHeaders(302, -1)
@@ -299,6 +351,8 @@ class FakeCampusServer(
     }
 
     companion object {
+        const val LOGIN_KEY = "MDEyMzQ1Njc4OWFiY2RlZg=="
+        const val LOGIN_FLOW = "flow-1_eyJhbGciOiJIUzUxMiJ9"
         /** Shaped like the #exams table Life@USTC and DailyNic read; the rows are made up. */
         const val EXAM_PAGE = """<html><body><div id="table-content">
             <table id="exams" class="table">

@@ -15,6 +15,8 @@ import cn.edu.ustc.scheduler.campus.CampusSnapshot
 import cn.edu.ustc.scheduler.campus.CampusSnapshots
 import cn.edu.ustc.scheduler.campus.CampusSync
 import cn.edu.ustc.scheduler.campus.CasClient
+import cn.edu.ustc.scheduler.campus.CasLogin
+import cn.edu.ustc.scheduler.campus.CasLoginResult
 import cn.edu.ustc.scheduler.campus.EventKind
 import cn.edu.ustc.scheduler.campus.Exam
 import cn.edu.ustc.scheduler.campus.NeedLoginException
@@ -41,6 +43,12 @@ data class CampusState(
     val tamSyncing: Boolean = false,
     val tamError: String? = null,
     val tamProgress: String? = null,
+    /** A student ID and password are saved for signing in again when the credential expires. */
+    val autoLogin: Boolean = false,
+    /** Checking a password the user is saving. */
+    val autoLoginBusy: Boolean = false,
+    /** Why saving the password or the last automatic sign-in did not work. */
+    val autoLoginError: String? = null,
 )
 
 /**
@@ -52,6 +60,9 @@ object CampusRepository {
     private const val STALE_MILLIS = 12 * 60 * 60 * 1000L
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "campus-sync").apply { isDaemon = true } }
     private val tamWorker = Executors.newSingleThreadExecutor { Thread(it, "tam-sync").apply { isDaemon = true } }
+    private val loginWorker = Executors.newSingleThreadExecutor { Thread(it, "campus-login").apply { isDaemon = true } }
+    /** Serializes password sign-ins, so the two sync workers never log in twice for one expiry. */
+    private val loginLock = Any()
     private val mutableState = MutableStateFlow(CampusState())
     @Volatile private var loaded = false
     private val accountLock = Any()
@@ -65,7 +76,11 @@ object CampusRepository {
             if (!loaded) {
                 val app = context.applicationContext
                 val snapshot = cacheFile(app).takeIf { it.isFile }?.let { SnapshotCodec.decode(it.readText()) }
-                mutableState.value = CampusState(loggedIn = CredentialVault(app).hasTgc(), snapshot = snapshot)
+                val vault = CredentialVault(app)
+                mutableState.value = CampusState(
+                    loggedIn = vault.hasTgc(), snapshot = snapshot,
+                    autoLogin = vault.hasAccount(), autoLoginError = prefs(app).getString("auto_login_error", null),
+                )
                 loaded = true
             }
         }
@@ -79,10 +94,13 @@ object CampusRepository {
         synchronized(accountLock) {
             accountGeneration++
             tamGeneration++
-            CredentialVault(app).saveTgc(tgc)
+            val vault = CredentialVault(app)
+            vault.saveTgc(tgc)
+            // A sign-in by the user is the cue to try automatic sign-in again after a failure.
+            prefs(app).edit(commit = true) { remove("auto_login_blocked"); remove("auto_login_error") }
             // The WebView can log in as a different account; never reuse its predecessor's cache.
             cacheFile(app).delete()
-            mutableState.value = CampusState(loggedIn = true)
+            mutableState.value = CampusState(loggedIn = true, autoLogin = vault.hasAccount())
         }
         refresh(app, force = true)
     }
@@ -92,7 +110,11 @@ object CampusRepository {
         synchronized(accountLock) {
             accountGeneration++
             tamGeneration++
-            CredentialVault(app).clear()
+            CredentialVault(app).apply {
+                clear()
+                clearAccount()
+            }
+            prefs(app).edit(commit = true) { remove("auto_login_blocked"); remove("auto_login_error") }
             cacheFile(app).delete()
             CookieManager.getInstance().removeAllCookies(null)
             mutableState.value = CampusState()
@@ -133,7 +155,7 @@ object CampusRepository {
         val tgc = synchronized(accountLock) {
             if (generation != accountGeneration) return
             CredentialVault(app).loadTgc()
-        }
+        } ?: relogin(app, null, generation)
         if (tgc == null) {
             synchronized(accountLock) {
                 if (generation == accountGeneration) mutableState.update { it.copy(loggedIn = false, syncing = false, needLogin = true) }
@@ -142,9 +164,14 @@ object CampusRepository {
         }
         try {
             val userAgent = userAgent(app)
-            val snapshot = CampusSync(userAgent = userAgent).run(
-                tgc, mutableState.value.snapshot, LocalDate.now(CAMPUS_ZONE), System.currentTimeMillis(), bbEnabled(app), false,
+            fun run(credential: String) = CampusSync(userAgent = userAgent).run(
+                credential, mutableState.value.snapshot, LocalDate.now(CAMPUS_ZONE), System.currentTimeMillis(), bbEnabled(app), false,
             )
+            val snapshot = try {
+                run(tgc)
+            } catch (e: NeedLoginException) {
+                run(relogin(app, tgc, generation) ?: throw e)
+            }
             synchronized(accountLock) {
                 // Logout or a new login invalidates in-flight results before they can enter storage.
                 if (generation != accountGeneration) return
@@ -170,7 +197,7 @@ object CampusRepository {
         val tgc = synchronized(accountLock) {
             if (!currentTamRequest(app, generation, requestGeneration)) return
             CredentialVault(app).loadTgc()
-        }
+        } ?: relogin(app, null, generation)
         if (tgc == null) {
             finishTamFailure(app, generation, requestGeneration, "校园账号需要重新登录", needLogin = true, missingCredential = true)
             return
@@ -178,8 +205,8 @@ object CampusRepository {
         try {
             // Cookie jars are confined to their source's worker; only the encrypted CAS credential is shared.
             val http = CampusHttp(userAgent(app))
-            val cas = CasClient(http, tgc)
-            if (!cas.isValid()) throw NeedLoginException()
+            var cas = CasClient(http, tgc)
+            if (!cas.isValid()) cas = CasClient(http, relogin(app, tgc, generation) ?: throw NeedLoginException())
             val result = TamClient(http, cas, onProgress = { progress ->
                 synchronized(accountLock) {
                     if (currentTamRequest(app, generation, requestGeneration)) {
@@ -226,6 +253,90 @@ object CampusRepository {
             runCatching { writeCache(app, merged) }
             mutableState.update { it.copy(snapshot = merged, tamSyncing = false, tamError = message, tamProgress = null,
                 needLogin = it.needLogin || needLogin, loggedIn = it.loggedIn && !missingCredential) }
+        }
+    }
+
+    /**
+     * Saves a student ID and password for automatic sign-in, but only after they sign in once
+     * here; that sign-in also becomes the current credential. The outcome lands in [state]
+     * (autoLoginBusy, autoLogin, autoLoginError).
+     */
+    fun saveAccount(context: Context, username: String, password: String) {
+        val app = context.applicationContext
+        synchronized(accountLock) {
+            load(app)
+            if (mutableState.value.autoLoginBusy) return
+            if (username.isBlank() || password.isEmpty()) {
+                mutableState.update { it.copy(autoLoginError = "请填写学号和密码") }
+                return
+            }
+            mutableState.update { it.copy(autoLoginBusy = true, autoLoginError = null) }
+        }
+        loginWorker.execute {
+            val attempt = synchronized(loginLock) { runCatching { CasLogin(CampusHttp(userAgent(app))).login(username, password) } }
+            val result = attempt.getOrNull()
+            if (result is CasLoginResult.Success) {
+                CredentialVault(app).saveAccount(CasLogin.normalizeUsername(username), password)
+                onLoggedIn(app, result.tgc)
+                return@execute
+            }
+            val message = when (result) {
+                is CasLoginResult.Rejected -> "统一身份认证没有接受这组学号和密码：${result.message}"
+                is CasLoginResult.NeedsInteraction -> "学校这次要求验证码或短信验证，没法自动登录：${result.message}。请先用网页登录。"
+                else -> "没有连上统一身份认证：" + (attempt.exceptionOrNull()?.message ?: "网络错误")
+            }
+            mutableState.update { it.copy(autoLoginBusy = false, autoLoginError = message) }
+        }
+    }
+
+    /** Forgets the saved student ID and password; the current credential stays. */
+    fun clearAccount(context: Context) {
+        val app = context.applicationContext
+        synchronized(accountLock) {
+            CredentialVault(app).clearAccount()
+            prefs(app).edit(commit = true) { remove("auto_login_blocked"); remove("auto_login_error") }
+            mutableState.update { it.copy(autoLogin = false, autoLoginError = null) }
+        }
+    }
+
+    /**
+     * Signs in again with the saved password after [stale] stopped working, returning the new
+     * credential or null. Sign-ins are serialized; one that finds a different credential already
+     * saved (the other worker renewed it, or the user signed in) uses that instead. A refused
+     * password or a captcha/SMS step blocks automatic sign-in until the user signs in or saves
+     * the password again, so the same password is never tried twice: USTC locks accounts after
+     * repeated failures. A network failure does not block; the next sync may try again.
+     */
+    private fun relogin(app: Context, stale: String?, generation: Long): String? {
+        synchronized(loginLock) {
+            val vault = CredentialVault(app)
+            synchronized(accountLock) {
+                if (generation != accountGeneration) return null
+                vault.loadTgc()?.takeIf { it != stale }?.let { return it }
+            }
+            if (prefs(app).getBoolean("auto_login_blocked", false)) return null
+            val (username, password) = vault.loadAccount() ?: return null
+            val attempt = runCatching { CasLogin(CampusHttp(userAgent(app))).login(username, password) }
+            synchronized(accountLock) {
+                if (generation != accountGeneration) return null
+                val failure = when (val result = attempt.getOrNull()) {
+                    is CasLoginResult.Success -> {
+                        vault.saveTgc(result.tgc)
+                        prefs(app).edit(commit = true) { remove("auto_login_error") }
+                        mutableState.update { it.copy(loggedIn = true, needLogin = false, autoLoginError = null) }
+                        return result.tgc
+                    }
+                    is CasLoginResult.Rejected -> "自动登录被拒绝（${result.message}），请手动登录或重新保存密码"
+                    is CasLoginResult.NeedsInteraction -> "自动登录时学校要求验证码或短信验证（${result.message}），请手动登录一次"
+                    null -> {
+                        mutableState.update { it.copy(autoLoginError = "自动登录没有完成：" + (attempt.exceptionOrNull()?.message ?: "网络错误")) }
+                        return null
+                    }
+                }
+                prefs(app).edit(commit = true) { putBoolean("auto_login_blocked", true); putString("auto_login_error", failure) }
+                mutableState.update { it.copy(autoLoginError = failure) }
+                return null
+            }
         }
     }
 

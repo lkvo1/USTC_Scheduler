@@ -74,6 +74,7 @@ flowchart LR
 | `MessageListener` | `:app` | Java | NotificationListenerService，只收“监听的应用”里选中的应用（默认 QQ、微信，debug 另收 fixture），遵守群白名单，交给 `TriageService` 判断 |
 | `feature.listen.ListenApps`、`ListenAppsActivity` | `:app` | Kotlin + Compose | 监听哪些应用；应用名作为来源标签 |
 | `campus.BbClient` | `:core:campus` | Kotlin | BB 登录（校外网关、统一身份认证）、日程表作业、提交状态 |
+| `campus.CasLogin` | `:core:campus` | Kotlin | 用学号密码登录统一身份认证（AES 加密密码后提交），给“过期后自动重新登录”用，见 [校园账号与数据源](../modules/ustc-sources.md) |
 | `triage.TriageEngine`、`KeywordJudge`、`LlmJudge`、`JevJudge`、`JsonHttp` | `:core:triage` | Kotlin | 通知任务识别：关键词规则、AI 接口（OpenAI 兼容 / Anthropic / Gemini）、Jev（OpenRouter 或 TypeSafe 兼容网关） |
 | `feature.triage.TriageService`、`TriageSettingsActivity`、`SecretStore` | `:app` | Kotlin + Compose | 识别设置、识别记录、加密保存 API 密钥和邮箱专用密码 |
 | `mail.MailClient`、`ImapSession`、`Mime`、`MailText`、`TlsConnector` | `:core:mail` | Kotlin | 只读 IMAP：登录、`EXAMINE INBOX`、按 UID 增量搜索、只取正文部分；MIME 解码和正文清理，见 [邮箱日程](../modules/mail.md) |

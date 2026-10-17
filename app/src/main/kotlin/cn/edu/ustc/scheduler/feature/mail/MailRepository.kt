@@ -87,7 +87,7 @@ object MailRepository {
      */
     fun save(context: Context, addressInput: String, passwordInput: String): String? {
         val app = context.applicationContext
-        val address = MailAccount.normalizeAddress(addressInput) ?: return "请填写科大邮箱地址，例如 学号@mail.ustc.edu.cn"
+        val address = MailAccount.normalizeAddress(addressInput) ?: return "请填写完整的科大邮箱地址，例如 用户名@mail.ustc.edu.cn"
         val password = MailImport.password(passwordInput)
         synchronized(lock) {
             load(app)

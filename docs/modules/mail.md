@@ -20,7 +20,7 @@
 | `mail.TlsConnector` | `:core:mail` | 993 端口直接 TLS，打开主机名校验；应用另外传入 `HttpsURLConnection.getDefaultHostnameVerifier()` 再查一次 |
 | `feature.mail.MailRepository` | `:app` | 账号、单线程同步、导入、错误和“密码被拒”状态，`StateFlow<MailState>` |
 | `feature.mail.MailImport` | `:app` | 不依赖 Android 的规则：来源标签、任务备注、专用密码去空格、记住的邮件键 |
-| `feature.mail.MailAccountActivity` | `:app` | 设置里的“科大邮箱”页 |
+| `feature.mail.MailAccountActivity` | `:app` | 设置里的“科大邮箱”页；“怎么获取客户端专用密码”弹窗列出网页版里的步骤，可以直接打开 mail.ustc.edu.cn |
 
 没有用 JavaMail（`com.sun.mail:android-mail`）。需要的命令只有六条，自己实现和 `CampusHttp`、`CookieJar` 一样可以对着假服务器测；不用新增依赖和 APK 体积，也省去 R8 规则。
 
@@ -62,7 +62,7 @@ SharedPreferences `mail`：
 
 | key | 类型 | 用途 |
 | --- | --- | --- |
-| `address` | String | 规范化后的邮箱地址；只填学号时补 `@mail.ustc.edu.cn`，只接受 `ustc.edu.cn` 及其子域 |
+| `address` | String | 规范化后的邮箱地址；只填用户名时补 `@mail.ustc.edu.cn`，只接受 `ustc.edu.cn` 及其子域 |
 | `uid_validity`、`last_uid` | long | 游标 |
 | `synced_at` | long | 上次成功同步的时间 |
 | `error` | String | 上次失败的说明 |

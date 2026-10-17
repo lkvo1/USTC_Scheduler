@@ -53,8 +53,8 @@ class CampusHttp(
     fun get(url: String, headers: Map<String, String> = emptyMap(), followRedirects: Boolean = true): HttpResult =
         request("GET", url, headers, null, followRedirects)
 
-    fun postForm(url: String, form: Map<String, String>, headers: Map<String, String> = emptyMap()): HttpResult =
-        request("POST", url, headers + ("Content-Type" to "application/x-www-form-urlencoded"), formBody(form), true)
+    fun postForm(url: String, form: Map<String, String>, headers: Map<String, String> = emptyMap(), followRedirects: Boolean = true): HttpResult =
+        request("POST", url, headers + ("Content-Type" to "application/x-www-form-urlencoded"), formBody(form), followRedirects)
 
     fun postJson(url: String, json: String, headers: Map<String, String> = emptyMap()): HttpResult =
         request("POST", url, headers + ("Content-Type" to "application/json;charset=UTF-8"), json, true)

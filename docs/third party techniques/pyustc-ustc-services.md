@@ -47,6 +47,8 @@ pyustc 是 Python 写的，不能直接放进 APK。可选方案：
 
 建议以 A 为主：登录交给 WebView，应用只保存 `SOURCEID_TGC`（用 Android Keystore 加密）。之后的 ticket 换取和教务接口调用用 Kotlin/Java 的 HTTP 客户端实现，pyustc 作为对照参考。B 可以作为可选的“记住密码自动续期”，默认关闭。开发时在电脑上用 pyustc 跑同样的接口，对比返回数据，方便排查安卓端的问题。
 
+2026-10-17：B 已实现为账号页的“过期后自动重新登录”（`CasLogin`，见 [校园账号与数据源](../modules/ustc-sources.md)）。当天核对：登录页仍有 `login-croypto` 和 `login-page-flowkey`；用不存在的学号提交，学校回 HTTP 401，错误不在 `<p>` 字段里，而在 `<div id="login-error-msg"><span>用户名或密码错误</span></div>`，`login-error-code` 是空的。
+
 ## 还需要调研的数据源
 
 | 数据 | 可能的来源 | 状态 |

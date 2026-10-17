@@ -29,7 +29,7 @@ class MailAccount(
         const val DEFAULT_PORT = 993
         private val USTC_ADDRESS = Regex("^[a-z0-9._%+-]+@(?:[a-z0-9-]+\\.)*ustc\\.edu\\.cn$")
 
-        /** "PB21000000" → "pb21000000@mail.ustc.edu.cn"; null for anything outside ustc.edu.cn. */
+        /** "zhangsan" → "zhangsan@mail.ustc.edu.cn"; null for anything outside ustc.edu.cn. */
         fun normalizeAddress(input: String): String? {
             val trimmed = input.trim().lowercase(Locale.ROOT)
             if (trimmed.isEmpty()) return null

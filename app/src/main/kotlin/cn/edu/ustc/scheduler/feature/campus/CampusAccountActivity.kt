@@ -21,11 +21,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import cn.edu.ustc.scheduler.campus.BbAssignment
 import cn.edu.ustc.scheduler.campus.BbDueSource
 import cn.edu.ustc.scheduler.campus.CampusSnapshot
 import cn.edu.ustc.scheduler.campus.SourceStatus
+import cn.edu.ustc.scheduler.feature.triage.Field
 import cn.edu.ustc.scheduler.ui.components.ActionRow
 import cn.edu.ustc.scheduler.ui.components.GroupedSection
 import cn.edu.ustc.scheduler.ui.components.LargeTitleScaffold
@@ -56,6 +58,8 @@ class CampusAccountActivity : ComponentActivity() {
                     onSync = { CampusRepository.refresh(this, force = true) },
                     onLogout = { CampusRepository.logout(this) },
                     onTeachingAssistant = { startActivity(Intent(this, TeachingAssistantActivity::class.java)) },
+                    onSaveAccount = { username, password -> CampusRepository.saveAccount(this, username, password) },
+                    onClearAccount = { CampusRepository.clearAccount(this) },
                 )
             }
         }
@@ -72,18 +76,63 @@ fun CampusAccountScreen(
     bbEnabled: Boolean = true,
     onBbChange: (Boolean) -> Unit = {},
     onTeachingAssistant: () -> Unit = {},
+    onSaveAccount: (username: String, password: String) -> Unit = { _, _ -> },
+    onClearAccount: () -> Unit = {},
 ) {
     var confirmLogout by remember { mutableStateOf(false) }
+    var username by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
     LargeTitleScaffold(title = "校园账号", onBack = onBack, backLabel = "设置") {
         item(key = "account") {
             GroupedSection(
                 header = "统一身份认证",
-                footer = "密码只在学校的登录页里输入，蜗壳不读取、不保存。登录凭据加密保存在本机，用来同步课程、活动、BB 作业及你开启的助教管理数据。",
+                footer = "登录凭据加密保存在本机，用来同步课程、活动、BB 作业及你开启的助教管理数据。" +
+                    if (state.autoLogin) "你开启了下面的自动重新登录，学号和密码也加密保存在本机。"
+                    else "密码只在学校的登录页里输入，蜗壳不读取、不保存。",
                 rows = buildList {
                     add { ValueRow("状态", accountStatus(state)) }
                     add { ActionRow(if (state.loggedIn) "重新登录" else "登录", onClick = onLogin) }
                     add { ActionRow("助教管理", onClick = onTeachingAssistant) }
                     if (state.loggedIn) add { ActionRow("退出登录并清除校园数据", onClick = { confirmLogout = true }, destructive = true) }
+                },
+            )
+        }
+        item(key = "autoLogin") {
+            GroupedSection(
+                header = "过期后自动重新登录",
+                footer = "可选。学校的登录凭据过一段时间就会失效，开启后，蜗壳在凭据失效时用学号和密码在后台重新登录，不用再打开登录页。" +
+                    "学号和密码用 Android Keystore 加密保存在本机，只发给统一身份认证（id.ustc.edu.cn）。" +
+                    "遇到密码错误、验证码或短信验证时会停下来，等你手动登录一次或重新保存密码，不会反复尝试，以免账号被锁。",
+                rows = buildList {
+                    if (state.autoLogin) {
+                        add { ValueRow("状态", if (state.autoLoginError == null) "已开启" else "已暂停", warn = state.autoLoginError != null) }
+                        state.autoLoginError?.let { error -> add { ValueRow("原因", error, warn = true) } }
+                    }
+                    if (!state.autoLogin || state.autoLoginError != null) {
+                        add { Field("学号", username, { username = it }, placeholder = "例如 PB21000000") }
+                        add {
+                            Field(
+                                "统一身份认证密码", password, { password = it }, secret = true, keyboard = KeyboardType.Password,
+                                error = state.autoLoginError?.takeIf { !state.autoLogin },
+                            )
+                        }
+                        add {
+                            ActionRow(
+                                when {
+                                    state.autoLoginBusy -> "正在验证…"
+                                    state.autoLogin -> "验证并更新密码"
+                                    else -> "验证并开启"
+                                },
+                                onClick = {
+                                    if (!state.autoLoginBusy) {
+                                        onSaveAccount(username, password)
+                                        password = ""
+                                    }
+                                },
+                            )
+                        }
+                    }
+                    if (state.autoLogin) add { ActionRow("关闭并删除保存的密码", onClick = onClearAccount, destructive = true) }
                 },
             )
         }
@@ -138,7 +187,7 @@ fun CampusAccountScreen(
         AlertDialog(
             onDismissRequest = { confirmLogout = false },
             title = { Text("退出校园账号？") },
-            text = { Text("会删除本机保存的登录凭据和已同步的课表、第二课堂数据。手动记录的任务不受影响。") },
+            text = { Text("会删除本机保存的登录凭据（包括自动重新登录用的学号和密码）和已同步的课表、第二课堂数据。手动记录的任务不受影响。") },
             confirmButton = { TextButton(onClick = { confirmLogout = false; onLogout() }) { Text("退出", color = UstcTheme.colors.urgent) } },
             dismissButton = { TextButton(onClick = { confirmLogout = false }) { Text("取消") } },
         )
