@@ -260,6 +260,25 @@ class TriageEngineTest {
         assertEquals(1, api.seen.size)
     } }
 
+    @Test fun pastedTextSkipsPrefilterAndKeepsUndatedTasks() { FakeApi().use { api ->
+        val config = TriageConfig(mode = TriageMode.LLM, llm = LlmConfig(LlmProtocol.OPENAI, api.base, "m", "k"))
+        // A clock time is not a date, and 体测 is not an action word, so a notification stops at the prefilter.
+        assertTrue(engine().judge(config, "20点中区体育馆体测", "QQ · 班群", NOW).skippedByPrefilter)
+        assertTrue(api.seen.isEmpty())
+        val pasted = engine().judge(config.forPastedText(), "20点中区体育馆体测", "粘贴通知", NOW)
+        assertTrue(pasted.isTask)
+        assertEquals(TriageMode.LLM, pasted.decidedBy)
+        assertEquals(1, api.seen.size)
+        assertTrue(config.forPastedText().fallbackToKeywords)
+
+        assertFalse(engine().judge(TriageConfig(), "请提交实验报告", "QQ · 班群", NOW).isTask)
+        assertEquals(0L, engine().judge(TriageConfig().forPastedText(), "请提交实验报告", "粘贴通知", NOW).tasks.single().dueAt)
+        api.status = 401
+        val fallback = engine().judge(config.forPastedText(), "请提交实验报告", "粘贴通知", NOW)
+        assertTrue(fallback.fallback)
+        assertEquals(0L, fallback.tasks.single().dueAt)
+    } }
+
     @Test fun unconfiguredFallsBack() {
         val result = engine().judge(TriageConfig(mode = TriageMode.JEV), "明天18:00前提交实验报告", "QQ · 群", NOW)
         assertTrue(result.fallback)

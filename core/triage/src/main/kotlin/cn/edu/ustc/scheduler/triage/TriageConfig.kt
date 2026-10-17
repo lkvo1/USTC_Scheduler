@@ -81,4 +81,10 @@ data class TriageConfig(
     val fallbackToKeywords: Boolean = true,
     /** Monday of teaching week 1 from the campus sync, so “第8周周三” resolves; null when unknown. */
     val firstTeachingMonday: java.time.LocalDate? = null,
-)
+) {
+    /**
+     * The same mode, model and fallback for text the user pasted or shared on purpose: the cloud
+     * judge always sees it (no prefilter), and an action without a date is kept as “待确认”.
+     */
+    fun forPastedText(): TriageConfig = copy(prefilter = false, keyword = keyword.copy(requireDate = false))
+}

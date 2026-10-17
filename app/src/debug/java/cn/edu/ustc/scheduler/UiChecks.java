@@ -56,6 +56,7 @@ public final class UiChecks {
         TaskStore store;
         int oldAccessibilityFlags;
         boolean flagsChanged;
+        boolean triageSwitched;
         String step = "初始化";
 
         CheckRun(Instrumentation instrumentation) {
@@ -79,11 +80,22 @@ public final class UiChecks {
                 automation.setServiceInfo(info);
                 flagsChanged = true;
                 manualFormFlow();
+                step = "临时改用关键词规则";
+                triageSwitched = true;
+                TriageDebugChecks.useKeywordRules(context);
                 shareFlow();
                 selectedTextFlow();
             } catch (Exception error) {
                 failure = new Exception("UI 回归失败 [" + step + "]：" + safeReason(error), error);
             } finally {
+                if (triageSwitched) {
+                    try {
+                        TriageDebugChecks.restore(context);
+                    } catch (RuntimeException restoreError) {
+                        if (failure == null) failure = new Exception("UI 回归未能恢复任务识别方式；可再跑 triage_restore 阶段", restoreError);
+                        else failure.addSuppressed(restoreError);
+                    }
+                }
                 try {
                     cleanup();
                 } catch (Exception cleanupError) {

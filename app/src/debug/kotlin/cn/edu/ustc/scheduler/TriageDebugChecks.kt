@@ -125,6 +125,18 @@ object TriageDebugChecks {
         return "PASS: triage_backup mode=${config.mode} llmKey=${config.llm.apiKey.isNotEmpty()} jevKey=${config.jev.apiKey.isNotEmpty()}\n"
     }
 
+    /**
+     * For UI checks of the paste dialog, which follows 任务识别方式: default keyword rules keep the
+     * expected titles and times exact and send nothing to the user's AI. A backup left by an
+     * interrupted run already holds the user's settings, so it is kept rather than overwritten.
+     * Undo with [restore].
+     */
+    @JvmStatic
+    fun useKeywordRules(context: Context) {
+        if (!context.getSharedPreferences(BACKUP_FILE, Context.MODE_PRIVATE).getBoolean("present", false)) backup(context)
+        TriageService.save(context, TriageService.load(context).copy(mode = TriageMode.KEYWORD, keyword = KeywordConfig()))
+    }
+
     @JvmStatic
     fun restore(context: Context): String {
         val p = context.getSharedPreferences(BACKUP_FILE, Context.MODE_PRIVATE)

@@ -45,7 +45,7 @@ flowchart LR
     QQN --> ML -->|importNotification| TS
     ML -->|shouldImport| GA
     MA -->|设置页| GA
-    SHARE --> MA -->|importText / save| TS
+    SHARE --> MA -->|"judgePasted → importParsedText / save"| TS
     TS --> RP
     TS --> CB --> CP
     TS --> RS --> AM --> RR --> NB
@@ -212,7 +212,8 @@ sequenceDiagram
 ### TaskStore 接口
 
 - `all()`、`get(id)`、`save(task)`、`delete(id)`、`setCompleted(id, done)`。
-- `importText(text, source)`：用户主动导入，不查忽略表，也不打自动导入标记。
+- `importText(text, source)`：用户主动导入，不查忽略表，也不打自动导入标记；用内置关键词规则解析。
+- `importParsedText(parsed, text, source)`：同样是用户主动导入，但任务已经由 `TriageService.judgePasted` 按“任务识别方式”提取好（粘贴框、分享和选中文字用它，保存的就是预览里的任务）。
 - `importNotification(text, source, receivedAt)`：自动通知导入，遵守 `ignored_imports`。
 - `delete(id)` 会把自动导入任务的指纹记进忽略表；`delete(id, false)` 只给测试和演示清理用，不新增忽略记录。
 - `refreshIntegrations()`：拿到日历或精确闹钟权限后调用，补写未同步的日历事件、重试待删除事件、重排提醒。

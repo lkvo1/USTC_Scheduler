@@ -23,6 +23,9 @@ import cn.edu.ustc.scheduler.feature.settings.LegacySettings;
 import cn.edu.ustc.scheduler.feature.settings.SettingsActions;
 import cn.edu.ustc.scheduler.feature.settings.SettingsEmbed;
 import cn.edu.ustc.scheduler.feature.listen.ListenerConnection;
+import cn.edu.ustc.scheduler.feature.triage.TriageService;
+import cn.edu.ustc.scheduler.triage.TriageMode;
+import cn.edu.ustc.scheduler.triage.TriageResult;
 import cn.edu.ustc.scheduler.feature.update.AppUpdater;
 import cn.edu.ustc.scheduler.feature.wellbeing.Overdue;
 import cn.edu.ustc.scheduler.feature.wellbeing.RescheduleChoice;
@@ -53,6 +56,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     private String inboxDraft="";
     private boolean registered=false;
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
+    // Paste extraction may wait on an AI API; kept off the save thread.
+    private final ExecutorService judging=Executors.newSingleThreadExecutor();
     private final BroadcastReceiver changes=new BroadcastReceiver(){
         // The inbox is not rebuilt in the background: it would drop the half-typed text's cursor.
         @Override public void onReceive(Context c,Intent i){ if(tab!=2) render(); }
@@ -163,7 +168,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         // Only called below API 33. A signature permission protects the legacy receiver.
         registerReceiver(changes,filter,getPackageName()+".INTERNAL",null);
     }
-    @Override protected void onDestroy(){worker.execute(()->store.close());worker.shutdown();super.onDestroy();}
+    @Override protected void onDestroy(){judging.shutdownNow();worker.execute(()->store.close());worker.shutdown();super.onDestroy();}
     @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putInt("tab",tab);b.putInt("schedule_view",scheduleView);b.putInt("filter",filter);b.putString("inbox_draft",inboxDraft);}
 
     private void render(){
@@ -268,11 +273,26 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         EditText text=input("例如：明天下午3点前提交实验报告",initial,true);text.setMinLines(4);c.addView(text);
         AlertDialog d=new AlertDialog.Builder(this).setTitle("从文字提取日程").setView(c).setNegativeButton("取消",null).setPositiveButton("提取并预览",null).create();
         d.setOnShowListener(x->d.getButton(-1).setOnClickListener(v->{String raw=text.getText().toString().trim();if(raw.isEmpty()){text.setError("先输入一段文字");return;}
-            List<Task> found=RuleParser.extract(raw,source,System.currentTimeMillis());
-            if(found.isEmpty()){text.setError("没有识别到任务，请补充提交、截止或活动安排等信息");return;}
-            StringBuilder preview=new StringBuilder();for(Task t:found){preview.append("• ").append(t.title).append("\n").append(t.dueAt==0?"待确认截止时间":format(t.dueAt)).append("\n");if(t.notes!=null&&!t.notes.isEmpty())preview.append(t.notes).append("\n");preview.append("\n");}
-            new AlertDialog.Builder(this).setTitle("识别到 "+found.size()+" 项日程").setMessage(preview.toString()).setNegativeButton("返回修改",null).setPositiveButton("保存日程",(a,b)->{d.dismiss();saveWork(()->store.importText(raw,source),"已保存，重复内容会自动合并");}).show();
+            // Judged with the saved 任务识别方式 like a notification; an AI call can take seconds, so it gets its own thread and saves are not held up.
+            Button extract=d.getButton(-1);extract.setEnabled(false);extract.setText("正在识别…");
+            Context app=getApplicationContext();
+            judging.execute(()->{TriageResult result;try{result=TriageService.judgePasted(app,raw,source);}catch(Exception e){result=null;}
+                TriageResult judged=result;
+                runOnUiThread(()->{if(isFinishing()||isDestroyed()||!d.isShowing())return;
+                    extract.setEnabled(true);extract.setText("提取并预览");
+                    if(judged==null||judged.getTasks().isEmpty()){text.setError(noTaskMessage(judged));return;}
+                    List<Task> found=judged.getTasks();
+                    StringBuilder preview=new StringBuilder();for(Task t:found){preview.append("• ").append(t.title).append("\n").append(t.dueAt==0?"待确认截止时间":format(t.dueAt)).append("\n");if(t.notes!=null&&!t.notes.isEmpty())preview.append(t.notes).append("\n");preview.append("\n");}
+                    new AlertDialog.Builder(this).setTitle("识别到 "+found.size()+" 项日程").setMessage(preview.toString()).setNegativeButton("返回修改",null).setPositiveButton("保存日程",(a,b)->{d.dismiss();saveWork(()->store.importParsedText(found,raw,source),"已保存，重复内容会自动合并");}).show();
+                });
+            });
         }));d.show();
+    }
+    /** The old hint when the keyword rules found nothing; otherwise the AI or Jev judge's own reason. */
+    private static String noTaskMessage(TriageResult r){
+        if(r==null)return "识别没有完成，请重试";
+        if(r.getDecidedBy()==TriageMode.KEYWORD&&!r.getFallback())return "没有识别到任务，请补充提交、截止或活动安排等信息";
+        return "没有识别到任务："+r.getExplanation();
     }
     private void demo(){importDialog("明天18:00前提交高等数学作业。\n后天晚上8点前提交物理实验报告。\n下周一下午3点参加社团筹备会议。","演示示例");}
 

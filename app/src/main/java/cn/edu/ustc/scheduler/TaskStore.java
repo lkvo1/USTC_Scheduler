@@ -174,6 +174,16 @@ public final class TaskStore extends SQLiteOpenHelper {
         synchronized (WRITE_LOCK) { return importLocked(text, source, receivedAt, false); }
     }
 
+    /**
+     * Explicit user import of tasks a judge already extracted from pasted or shared text, so the
+     * saved tasks are exactly the previewed ones. Like {@link #importText}, deleted text may return.
+     */
+    public synchronized List<Task> importParsedText(List<Task> parsed, String text, String source) {
+        if (parsed == null || text == null || text.trim().isEmpty()) return new ArrayList<>();
+        String boundedText = text.length() > 32000 ? text.substring(0, 32000) : text;
+        synchronized (WRITE_LOCK) { return insertLocked(parsed, boundedText, source, false); }
+    }
+
     /** Automatic listener import; relative dates use the original message's timestamp. */
     public synchronized List<Task> importNotification(String text, String source, long receivedAt) {
         if (!notificationSource(source)) return new ArrayList<>();

@@ -89,6 +89,17 @@ object TriageService {
         return result
     }
 
+    /**
+     * Text pasted or shared into “从文字提取日程”, judged with the saved settings as
+     * [TriageConfig.forPastedText] adjusts them, and recorded like a notification. Blocking.
+     */
+    @JvmStatic
+    fun judgePasted(context: Context, text: String, source: String): TriageResult {
+        val result = engine.judge(load(context).forPastedText(), text, source, System.currentTimeMillis())
+        record(context, source, result)
+        return result
+    }
+
     /** Same as [judge] but with unsaved settings and nothing recorded, for the "试一试" box. */
     fun preview(config: TriageConfig, text: String, source: String): TriageResult =
         engine.judge(config, text, source, System.currentTimeMillis())
