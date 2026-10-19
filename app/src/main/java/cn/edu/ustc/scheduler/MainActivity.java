@@ -5,6 +5,7 @@ import android.app.*;
 import android.content.*;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
+import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
@@ -23,6 +24,8 @@ import cn.edu.ustc.scheduler.feature.settings.LegacySettings;
 import cn.edu.ustc.scheduler.feature.settings.SettingsActions;
 import cn.edu.ustc.scheduler.feature.settings.SettingsEmbed;
 import cn.edu.ustc.scheduler.feature.listen.ListenerConnection;
+import cn.edu.ustc.scheduler.feature.shell.ShellEmbed;
+import cn.edu.ustc.scheduler.ui.components.Feedback;
 import cn.edu.ustc.scheduler.feature.triage.TriageService;
 import cn.edu.ustc.scheduler.triage.TriageMode;
 import cn.edu.ustc.scheduler.triage.TriageResult;
@@ -34,7 +37,10 @@ import cn.edu.ustc.scheduler.feature.wellbeing.WellbeingActivity;
 import cn.edu.ustc.scheduler.feature.wellbeing.WellbeingAlarms;
 import cn.edu.ustc.scheduler.feature.wellbeing.WellbeingNotices;
 import cn.edu.ustc.scheduler.feature.wellbeing.WellbeingSettings;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import java.time.*;
 import java.time.format.DateTimeFormatter;
@@ -42,12 +48,13 @@ import java.util.*;
 import java.util.concurrent.*;
 
 /**
- * Hosts the four tabs (今天, 日程, 收件箱, 设置) as Compose pages under a View-built bottom bar, and
- * owns the task dialogs, share intents and permission requests they call.
+ * Hosts the four tabs (今天, 日程, 收件箱, 设置) as Compose pages beside the Material navigation
+ * (bottom bar on phones, rail from 600dp), and owns the task dialogs, share intents and permission
+ * requests they call. Confirmations go to [Feedback] snackbars.
  */
 // ComponentActivity (still an Activity) so the Compose pages can be embedded.
 public class MainActivity extends androidx.activity.ComponentActivity {
-    private LinearLayout root, nav;
+    private FrameLayout root;
     private TaskStore store;
     // tab: 0 今天, 1 日程, 2 收件箱, 3 设置. scheduleView/filter remember the 日程 page's 清单/月历 and filter.
     private int tab=0, scheduleView=0, filter=0;
@@ -65,7 +72,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
 
     // 今天 and 日程 call back here for the task dialogs.
     private final HomeActions homeActions=new HomeActions(){
-        @Override public void add(){new AlertDialog.Builder(MainActivity.this).setTitle("添加").setItems(new String[]{"记录任务","粘贴通知"},(d,n)->{if(n==0)editTask(null);else importDialog("","粘贴通知");}).show();}
+        @Override public void record(){editTask(null);}
         @Override public void paste(){importDialog("","粘贴通知");}
         @Override public void openTask(String id){
             Task t=store.get(id);if(t==null)return;
@@ -172,36 +179,57 @@ public class MainActivity extends androidx.activity.ComponentActivity {
 
     private void render(){
         ChromePalette chrome=HomeEmbed.palette(this);
-        root=column();root.setBackgroundColor(chrome.background);root.setFitsSystemWindows(true);
+        boolean wide=getResources().getConfiguration().screenWidthDp>=ShellEmbed.RAIL_WIDTH_DP;
+        root=new FrameLayout(this);root.setBackgroundColor(chrome.background);
         setContentView(root);
-        applySystemBars(chrome);
+        LinearLayout frame=wide?row():column();
+        // Baseline alignment would first measure the weighted page with an unbounded height, which a scrolling Compose page rejects.
+        frame.setBaselineAligned(false);
+        root.addView(frame,new FrameLayout.LayoutParams(-1,-1));
+        applySystemBars(chrome,wide);
         View page;
         if(tab==0)page=HomeEmbed.create(this,store.all(),homeActions,settingsActions);
         else if(tab==1)page=ScheduleEmbed.create(this,store.all(),homeActions,scheduleView,filter,(view,f)->{scheduleView=view;filter=f;});
         else if(tab==2)page=InboxEmbed.create(this,inboxDraft,inboxActions);
         else page=SettingsEmbed.create(this,settingsActions);
-        root.addView(page,new LinearLayout.LayoutParams(-1,0,1));
-        View line=new View(this);line.setBackgroundColor(chrome.separator);root.addView(line,new LinearLayout.LayoutParams(-1,Math.max(1,dp(0.5f))));
-        nav=row();nav.setPadding(dp(10),dp(6),dp(10),dp(8));nav.setBackgroundColor(chrome.surface);
-        // The device UI checks find tabs by these descriptions; keep them when changing the bar.
-        String[] titles={"今天","日程","收件箱","设置"};
-        int[] icons={R.drawable.ic_tab_today,R.drawable.ic_tab_schedule,R.drawable.ic_tab_inbox,R.drawable.ic_tab_settings};
-        for(int n=0;n<4;n++){
-            final int index=n;LinearLayout item=column();item.setGravity(Gravity.CENTER);item.setPadding(0,dp(5),0,dp(5));
-            int color=tab==n?chrome.accent:chrome.secondaryLabel;
-            ImageView icon=new ImageView(this);icon.setImageResource(icons[n]);icon.setImageTintList(ColorStateList.valueOf(color));
-            item.addView(icon,new LinearLayout.LayoutParams(dp(24),dp(24)));
-            TextView caption=label(titles[n],11,color,tab==n);caption.setGravity(Gravity.CENTER);caption.setPadding(0,dp(2),0,0);item.addView(caption);
-            item.setContentDescription(titles[n]);item.setOnClickListener(v->{tab=index;render();});
-            nav.addView(item,new LinearLayout.LayoutParams(0,dp(56),1));
+        View nav=ShellEmbed.navigation(this,tab,wide,index->{tab=index;render();});
+        if(wide){
+            frame.addView(nav,new LinearLayout.LayoutParams(-2,-1));
+            frame.addView(page,new LinearLayout.LayoutParams(0,-1,1));
+        }else{
+            frame.addView(page,new LinearLayout.LayoutParams(-1,0,1));
+            frame.addView(nav,new LinearLayout.LayoutParams(-1,-2));
         }
-        root.addView(nav);
+        // Snackbars float above the bottom bar and, on 今天 and 日程, above the add button.
+        boolean fab=tab==0||tab==1;
+        View feedback=ShellEmbed.feedback(this,(wide?8:88)+(fab?72:0));
+        root.addView(feedback,new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));
+        // The window is edge to edge (forced from Android 15), so status and navigation bar colors are
+        // drawn here: moss behind the status bar, the bar's own color behind the system navigation.
+        View statusScrim=new View(this);statusScrim.setBackgroundColor(chrome.shell);
+        View navScrim=new View(this);navScrim.setBackgroundColor(wide?chrome.background:chrome.surface);
+        root.addView(statusScrim,new FrameLayout.LayoutParams(-1,0,Gravity.TOP));
+        root.addView(navScrim,new FrameLayout.LayoutParams(-1,0,Gravity.BOTTOM));
+        ViewCompat.setOnApplyWindowInsetsListener(root,(v,insets)->{
+            Insets bars=insets.getInsets(WindowInsetsCompat.Type.systemBars()|WindowInsetsCompat.Type.displayCutout());
+            Insets ime=insets.getInsets(WindowInsetsCompat.Type.ime());
+            FrameLayout.LayoutParams content=(FrameLayout.LayoutParams)frame.getLayoutParams();
+            content.setMargins(bars.left,bars.top,bars.right,Math.max(bars.bottom,ime.bottom));frame.setLayoutParams(content);
+            FrameLayout.LayoutParams top=(FrameLayout.LayoutParams)statusScrim.getLayoutParams();top.height=bars.top;statusScrim.setLayoutParams(top);
+            FrameLayout.LayoutParams bottom=(FrameLayout.LayoutParams)navScrim.getLayoutParams();bottom.height=bars.bottom;navScrim.setLayoutParams(bottom);
+            FrameLayout.LayoutParams note=(FrameLayout.LayoutParams)feedback.getLayoutParams();note.bottomMargin=Math.max(bars.bottom,ime.bottom);feedback.setLayoutParams(note);
+            return WindowInsetsCompat.CONSUMED;
+        });
+        ViewCompat.requestApplyInsets(root);
     }
-    private void applySystemBars(ChromePalette chrome){
-        getWindow().setStatusBarColor(chrome.background);
-        getWindow().setNavigationBarColor(chrome.surface);
+    private void applySystemBars(ChromePalette chrome,boolean wide){
+        // Draw behind the bars on every version; render() paints the moss and bar colors itself.
+        WindowCompat.setDecorFitsSystemWindows(getWindow(),false);
+        getWindow().setStatusBarColor(Color.TRANSPARENT);
+        getWindow().setNavigationBarColor(Color.TRANSPARENT);
+        if(Build.VERSION.SDK_INT>=29)getWindow().setNavigationBarContrastEnforced(false);
         WindowInsetsControllerCompat bars=WindowCompat.getInsetsController(getWindow(),root);
-        bars.setAppearanceLightStatusBars(!chrome.dark);
+        bars.setAppearanceLightStatusBars(false);
         bars.setAppearanceLightNavigationBars(!chrome.dark);
     }
 
@@ -328,5 +356,5 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     /** Paints a shown dialog's confirm button red when it deletes something, as the Compose dialogs do. */
     private void destructive(AlertDialog d){Button confirm=d.getButton(DialogInterface.BUTTON_POSITIVE);if(confirm!=null)confirm.setTextColor(palette().urgent);}
     private void gap(LinearLayout p,int height){View v=new View(this);p.addView(v,new LinearLayout.LayoutParams(1,dp(height)));}
-    private void toast(String text){Toast.makeText(this,text,Toast.LENGTH_SHORT).show();}
+    private void toast(String text){Feedback.show(text);}
 }

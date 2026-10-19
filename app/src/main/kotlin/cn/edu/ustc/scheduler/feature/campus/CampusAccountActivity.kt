@@ -4,7 +4,6 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -30,7 +29,7 @@ import cn.edu.ustc.scheduler.campus.SourceStatus
 import cn.edu.ustc.scheduler.feature.triage.Field
 import cn.edu.ustc.scheduler.ui.components.ActionRow
 import cn.edu.ustc.scheduler.ui.components.GroupedSection
-import cn.edu.ustc.scheduler.ui.components.LargeTitleScaffold
+import cn.edu.ustc.scheduler.ui.components.SubpageScaffold
 import cn.edu.ustc.scheduler.ui.components.ToggleRow
 import cn.edu.ustc.scheduler.ui.theme.UstcDimens
 import cn.edu.ustc.scheduler.ui.theme.UstcTheme
@@ -38,12 +37,13 @@ import java.text.SimpleDateFormat
 import java.time.format.DateTimeFormatter
 import java.util.Date
 import java.util.Locale
+import cn.edu.ustc.scheduler.feature.shell.enableShellEdgeToEdge
 
 /** Settings page for the campus account: sign-in state, per-source sync results, sign-out. */
 class CampusAccountActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableShellEdgeToEdge()
         CampusRepository.load(this)
         setContent {
             UstcTheme {
@@ -82,7 +82,7 @@ fun CampusAccountScreen(
     var confirmLogout by remember { mutableStateOf(false) }
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    LargeTitleScaffold(title = "校园账号", onBack = onBack) {
+    SubpageScaffold(title = "校园账号", onBack = onBack) {
         item(key = "account") {
             GroupedSection(
                 header = "统一身份认证",
@@ -216,8 +216,8 @@ private fun SourceRow(source: SourceStatus) = ValueRow(sourceName(source.id), so
 private fun BbAssignmentRow(a: BbAssignment) {
     val colors = UstcTheme.colors
     Column(Modifier.fillMaxWidth().heightIn(min = UstcDimens.rowMinHeight).padding(horizontal = 16.dp, vertical = 10.dp)) {
-        Text(a.title, style = UstcTheme.typography.body, color = colors.label)
-        Text(bbDetail(a), style = UstcTheme.typography.footnote, color = colors.secondaryLabel)
+        Text(a.title, style = UstcTheme.typography.bodyLarge, color = colors.onSurface)
+        Text(bbDetail(a), style = UstcTheme.typography.bodySmall, color = colors.onSurfaceVariant)
     }
 }
 
@@ -244,9 +244,9 @@ internal fun ValueRow(title: String, value: String, warn: Boolean = false) {
         Modifier.fillMaxWidth().heightIn(min = UstcDimens.rowMinHeight).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title, style = UstcTheme.typography.body, color = colors.label, modifier = Modifier.padding(end = 12.dp))
+        Text(title, style = UstcTheme.typography.bodyLarge, color = colors.onSurface, modifier = Modifier.padding(end = 12.dp))
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-            Text(value, style = UstcTheme.typography.subheadline, color = if (warn) colors.urgent else colors.secondaryLabel)
+            Text(value, style = UstcTheme.typography.bodyMedium, color = if (warn) colors.urgent else colors.onSurfaceVariant)
         }
     }
 }

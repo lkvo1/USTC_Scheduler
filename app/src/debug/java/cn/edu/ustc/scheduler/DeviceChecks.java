@@ -43,6 +43,11 @@ public class DeviceChecks extends Instrumentation {
                 long now=System.currentTimeMillis();long[] offsets={3600_000L,10*3600_000L,3*86400_000L};String[] names={"一小时后截止","十小时后截止","三天后截止"};
                 for(int n=0;n<3;n++){Task task=new Task();task.title="自动测试 · "+names[n];task.source="自动测试";task.dueAt=now+offsets[n];store.save(task);out.append("SEED ").append(task.id).append('\n');}
                 out.append("PASS: seed_calendar\n");
+            }else if("seed_screens".equals(phase)){
+                // Synthetic tasks (and, on a device without a campus login, a synthetic timetable) for design screenshots.
+                out.append(ScreenSeedChecks.seed(c,store));
+            }else if("unseed_screens".equals(phase)){
+                out.append(ScreenSeedChecks.unseed(c));
             }else if("seed_reboot".equals(phase)){
                 String id=args.getString("task_ids","");
                 check(UUID.fromString(id).toString().equals(id),"仅接受一个规范UUID");

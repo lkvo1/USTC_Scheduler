@@ -98,6 +98,8 @@ adb -s SERIAL shell am instrument -w -e phase <阶段名> cn.edu.ustc.scheduler/
 | `wellbeing` | 各写一条合成心情签到、合成担心和合成的路（第 99 条，页面不显示），经 Keystore 加密读回比对后删除，检查累计天数和待处理担心数恢复、心情页面已注册 | 2026-10-16 加入，还没在真机上跑过；不碰用户的记录和开关 |
 | `verify_requested_calendar` | 只读核验指定任务和标记（`-e task_id ... -e marker ...`，marker 至少 8 个字符） | 要求来源是真实 QQ/微信自动导入，不修改任何数据 |
 | `cleanup` | 删除指定任务（`-e task_ids ...`） | 只用于测试遗留 |
+| `seed_screens` | 截图用的合成数据：7 个任务（来源“自动测试”，今天的、明天的、三天后的、一项没日期、一项今天已完成），输出 `SEED <id>`；设备上没有校园登录、也没有缓存快照时，再写一份合成课表（学期名“合成学期（截图用）”，今明两天各 3 节课和 1 场讲座） | 2026-10-19 加入，给界面截图用，主要在模拟器上跑。任务用 `cleanup` 按输出的 id 删除；写入快照后要强停应用再打开才会读到 |
+| `unseed_screens` | 删除 `seed_screens` 写的合成课表 | 只删学期名是合成学期的快照，真实快照不动 |
 | `snapshot` | 输出本机任务标题 | 会暴露个人数据，只在必要时用，不作为常规日志 |
 
 用 Python 包装运行并写报告：
@@ -105,6 +107,20 @@ adb -s SERIAL shell am instrument -w -e phase <阶段名> cn.edu.ustc.scheduler/
 ```bash
 python3 scripts/test-device.py -s SERIAL --phases ui reminder_lifecycle import_deletion --report artifacts/device-xxx.log
 ```
+
+## 模拟器
+
+2026-10-19 起这台电脑装了模拟器（`D:\DevTools\Android\Sdk\emulator`）和 Android 15 的 AOSP x86_64 镜像，手写了两个虚拟设备：`ustc_phone`（1080×2400，420dpi）和 `ustc_tablet`（2560×1600，320dpi，横屏）。WHPX 硬件加速可用。
+
+```bash
+D:/DevTools/Android/Sdk/emulator/emulator.exe -avd ustc_phone -port 5554 -no-snapshot -no-audio -no-boot-anim
+```
+
+- 镜像是 userdebug，`adb root` 后 `setprop persist.sys.timezone Asia/Shanghai`、`setprop persist.sys.locale zh-CN` 再 `stop; start`；时区没生效时用 `service call alarm 3 s16 Asia/Shanghai`。
+- 装完 debug 包后授予通知、日历权限，`cmd notification allow_listener cn.edu.ustc.scheduler/cn.edu.ustc.scheduler.MessageListener`，`appops set cn.edu.ustc.scheduler SCHEDULE_EXACT_ALARM allow`，再跑 `seed_screens`。
+- Git Bash 里 `adb shell ... /sdcard/...` 要加 `MSYS_NO_PATHCONV=1`，否则路径会被改写。
+- 模拟器自带的日历小部件（`com.android.calendar`）会因空字段崩溃，和本应用无关。
+- 模拟器只说明布局和颜色；手势、刷新率和后台行为仍要真机验证。
 
 ## 电脑端脚本
 

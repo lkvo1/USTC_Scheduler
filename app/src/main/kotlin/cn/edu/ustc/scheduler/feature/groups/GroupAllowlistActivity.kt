@@ -3,7 +3,6 @@ package cn.edu.ustc.scheduler.feature.groups
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -13,18 +12,19 @@ import androidx.compose.ui.tooling.preview.Preview
 import cn.edu.ustc.scheduler.ui.components.ActionRow
 import cn.edu.ustc.scheduler.ui.components.EmptyState
 import cn.edu.ustc.scheduler.ui.components.GroupedSection
-import cn.edu.ustc.scheduler.ui.components.LargeTitleScaffold
+import cn.edu.ustc.scheduler.ui.components.SubpageScaffold
 import cn.edu.ustc.scheduler.ui.components.ToggleRow
 import cn.edu.ustc.scheduler.ui.theme.UstcTheme
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import cn.edu.ustc.scheduler.feature.shell.enableShellEdgeToEdge
 
 /** Settings page where the user picks which QQ/WeChat chats feed task extraction. */
 class GroupAllowlistActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableShellEdgeToEdge()
         val store = GroupAllowlistStore(this)
         setContent {
             UstcTheme {
@@ -70,7 +70,7 @@ fun GroupAllowlistScreen(
 ) {
     val selectedOnly = state.mode == CollectMode.SELECTED
     val byApp = state.recent.groupBy { it.key.packageName }.toSortedMap(compareBy { appOrder(it) })
-    LargeTitleScaffold(title = "选择要收集的群", onBack = onBack) {
+    SubpageScaffold(title = "选择要收集的群", onBack = onBack) {
         item(key = "mode") {
             GroupedSection(
                 footer = if (selectedOnly) {

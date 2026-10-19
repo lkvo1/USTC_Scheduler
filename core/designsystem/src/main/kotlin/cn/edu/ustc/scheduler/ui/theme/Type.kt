@@ -6,18 +6,34 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-/** iOS-style type ramp in sp, so it follows the system font scale. */
+/**
+ * Material 3 type roles in sp, so text follows the system font scale. Sizes sit a step above
+ * Material's Latin defaults where Chinese needs it (body 17 / 15 / 13): Han characters are dense
+ * and read small at 14sp. The face is the system sans (Roboto with Noto Sans CJK or the vendor
+ * CJK face). [numerals] is for times and dates in columns, with tabular figures.
+ */
 @Immutable
 data class UstcTypography(
-    val largeTitle: TextStyle = TextStyle(fontSize = 34.sp, lineHeight = 41.sp, fontWeight = FontWeight.Bold),
-    val title2: TextStyle = TextStyle(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold),
+    /** The Today header's date. */
+    val displaySmall: TextStyle = TextStyle(fontSize = 34.sp, lineHeight = 42.sp, fontWeight = FontWeight.Bold),
+    val headlineLarge: TextStyle = TextStyle(fontSize = 30.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold),
+    val headlineMedium: TextStyle = TextStyle(fontSize = 26.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold),
     /** Dialog titles. */
-    val title3: TextStyle = TextStyle(fontSize = 20.sp, lineHeight = 25.sp, fontWeight = FontWeight.SemiBold),
-    val headline: TextStyle = TextStyle(fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold),
-    val body: TextStyle = TextStyle(fontSize = 17.sp, lineHeight = 22.sp),
-    val subheadline: TextStyle = TextStyle(fontSize = 15.sp, lineHeight = 20.sp),
-    val footnote: TextStyle = TextStyle(fontSize = 13.sp, lineHeight = 18.sp),
-    val caption: TextStyle = TextStyle(fontSize = 12.sp, lineHeight = 16.sp),
+    val headlineSmall: TextStyle = TextStyle(fontSize = 22.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold),
+    /** Section headings and top app bar titles. */
+    val titleLarge: TextStyle = TextStyle(fontSize = 21.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold),
+    /** Emphasized list text. */
+    val titleMedium: TextStyle = TextStyle(fontSize = 17.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold),
+    val titleSmall: TextStyle = TextStyle(fontSize = 15.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold),
+    val bodyLarge: TextStyle = TextStyle(fontSize = 17.sp, lineHeight = 24.sp),
+    val bodyMedium: TextStyle = TextStyle(fontSize = 15.sp, lineHeight = 22.sp),
+    val bodySmall: TextStyle = TextStyle(fontSize = 13.sp, lineHeight = 18.sp),
+    /** Buttons. */
+    val labelLarge: TextStyle = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold),
+    val labelMedium: TextStyle = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium),
+    val labelSmall: TextStyle = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium),
+    /** Times in a column ("09:45"): tabular figures so the digits line up. */
+    val numerals: TextStyle = TextStyle(fontSize = 15.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"),
 )
 
 internal val LocalUstcTypography = staticCompositionLocalOf { UstcTypography() }

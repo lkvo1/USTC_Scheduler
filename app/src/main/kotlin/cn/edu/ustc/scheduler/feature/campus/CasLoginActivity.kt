@@ -55,12 +55,12 @@ class CasLoginActivity : ComponentActivity() {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(palette.background)
         }
-        val header = FrameLayout(this)
-        // The same drawn back arrow as the Compose pages (PageHeader), in a 48dp target.
+        // The moss Material top app bar of the Compose pages (ShellTopBar): back arrow and title.
+        val header = FrameLayout(this).apply { setBackgroundColor(palette.shell) }
         header.addView(
             ImageView(this).apply {
                 setImageResource(cn.edu.ustc.scheduler.designsystem.R.drawable.ustc_ic_back)
-                imageTintList = ColorStateList.valueOf(palette.label)
+                imageTintList = ColorStateList.valueOf(palette.onShell)
                 scaleType = ImageView.ScaleType.CENTER
                 contentDescription = "返回"
                 val ripple = TypedValue().also { theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, it, true) }
@@ -74,13 +74,14 @@ class CasLoginActivity : ComponentActivity() {
         header.addView(
             TextView(this).apply {
                 text = "统一身份认证"
-                textSize = 17f
+                textSize = 21f
                 setTypeface(typeface, Typeface.BOLD)
-                setTextColor(palette.label)
+                setTextColor(palette.onShell)
             },
-            FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER),
+            FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.START or Gravity.CENTER_VERTICAL).apply { marginStart = dp(64) },
         )
-        root.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, dp(48)))
+        root.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { height = WRAP_CONTENT })
+        header.minimumHeight = dp(64)
         status = TextView(this).apply {
             text = "请在统一身份认证页面登录。密码只在学校页面里输入，蜗壳不会读取或保存。"
             textSize = 13f
@@ -117,14 +118,20 @@ class CasLoginActivity : ComponentActivity() {
         // Edge to edge (enforced from Android 15): pad for the system bars, and for the keyboard so
         // the page shrinks above it instead of being covered.
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        // The page's ground shows under a transparent navigation bar, without the system scrim.
+        window.navigationBarColor = android.graphics.Color.TRANSPARENT
+        if (android.os.Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
         WindowCompat.getInsetsController(window, root).apply {
-            isAppearanceLightStatusBars = !palette.dark
+            isAppearanceLightStatusBars = false
             isAppearanceLightNavigationBars = !palette.dark
         }
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
-            view.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
+            // The moss bar reaches under the status bar; the rest of the page starts below it.
+            view.setPadding(bars.left, 0, bars.right, maxOf(bars.bottom, ime.bottom))
+            header.setPadding(0, bars.top, 0, 0)
+            header.minimumHeight = dp(64) + bars.top
             WindowInsetsCompat.CONSUMED
         }
 

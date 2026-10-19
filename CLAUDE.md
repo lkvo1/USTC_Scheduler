@@ -55,7 +55,7 @@ python3 -m unittest discover -s tests/device -p 'test_*.py' -v   # 真机脚本�
 | `:core:campus` | 纯 Kotlin/JVM | `CasClient`、`EamsClient`（课表、考试安排 `ExamParser`）、`YoungClient`（第二课堂）、`BbClient`、`CampusSync`、自写 `CookieJar` |
 | `:core:triage` | 纯 Kotlin/JVM，`api` 依赖 `:core:rules` | `TriageEngine` 与 `KeywordJudge` / `LlmJudge`（OpenAI 兼容、Anthropic、Gemini）/ `JevJudge` |
 | `:core:mail` | 纯 Kotlin/JVM | 只读 IMAP 读科大邮箱（Coremail）：`MailClient`、`ImapSession`、`Mime`（编码词、GBK、`BODYSTRUCTURE`）、`MailText`（正文清理） |
-| `:core:designsystem` | Android 库，Compose | iOS 风格主题和组件（`LargeTitleScaffold`、`GroupedSection`、`ToggleRow`…） |
+| `:core:designsystem` | Android 库，Compose | Material 3 主题（“蜗壳 · 生长纹”配色）和组件（`TabPage`、`SubpageScaffold`、`GroupedSection`、`ToggleRow`、`Feedback`…） |
 | `:core:update` | 纯 Kotlin/JVM | 应用内更新：签名清单 `update.json`（ECDSA P-256）、强制规则 `UpdatePolicy`、`UpdateClient` 拉取和下载校验 |
 | `:tools:update-publisher` | Kotlin JVM 应用 | 发布用桌面工具（`keygen` / `package` / `check`），不进 APK |
 | `:fixture` | Android 应用，Java | 发合成通知的测试应用 |
@@ -67,9 +67,10 @@ python3 -m unittest discover -s tests/device -p 'test_*.py' -v   # 真机脚本�
 - 新功能和界面一律 Kotlin + Compose，放在 `app/src/main/kotlin/.../feature/<功能>/`。旧 Java 类（`MainActivity`、`TaskStore`、`CalendarBridge`、`ReminderScheduler`、`ReminderReceiver`、`BootReceiver`、`MessageListener`）只在要大改时才转 Kotlin，不为转换而转换。
 - 给 Java 调的 Kotlin 入口用 `object` + `@JvmStatic`；不向 Java 暴露 `suspend` 函数，需要时另写阻塞或回调版本。
 - `:core:rules` 和 `:app` 用同一个包名，跨模块也能用 Java 包级访问（目前没有用到）。把 `:core:rules` 的类改成 Kotlin 时要注意可见性。
-- 四个页签都是整页 Compose：今天 `feature/home`、日程 `feature/schedule`、收件箱 `feature/inbox`、设置 `feature/settings`。每个包里有纯逻辑（`HomeModel`、`ScheduleModel`、`SystemStatus.missingSetup`，都有 JVM 单元测试）、无状态的 `*Screen` 和给 Java 的 `*Embed` 入口。页面骨架用 `:core:designsystem` 的 `TabPage`。`MainActivity` 只画底部标签栏（颜色取 `HomeEmbed.palette`），并实现 `HomeActions` / `TaskActions` / `InboxActions` / `SettingsActions`：任务、粘贴等对话框仍是 View。每次任务变化整页重建，所以要跨重建保留的页面状态（日程的清单/月历和筛选、收件箱的草稿）存在 `MainActivity` 字段里，输入框的按键不触发重建。
+- 四个页签都是整页 Compose：今天 `feature/home`、日程 `feature/schedule`、收件箱 `feature/inbox`、设置 `feature/settings`。每个包里有纯逻辑（`HomeModel`、`ScheduleModel`、`SystemStatus.missingSetup`，都有 JVM 单元测试）、无状态的 `*Screen` 和给 Java 的 `*Embed` 入口。页面骨架用 `:core:designsystem` 的 `TabPage`（苔绿顶区）。`MainActivity` 只放导航（`feature/shell` 的 `ShellEmbed`：手机底部导航栏，600dp 起侧边导航栏）和 Snackbar 消息层（`Feedback`），并实现 `HomeActions` / `TaskActions` / `InboxActions` / `SettingsActions`：任务、粘贴等对话框仍是 View。每次任务变化整页重建，所以要跨重建保留的页面状态（日程的清单/月历和筛选、收件箱的草稿）存在 `MainActivity` 字段里，输入框的按键不触发重建。
 - `UiChecks` 靠无障碍文字定位：页签描述“今天”“日程”、加号“添加任务”、任务行“日程详情：…”、勾选圈“完成任务：…”“恢复任务：…”、分享文字后的“从文字提取日程”对话框。改界面时保留这些文字。页面要用普通竖向滚动（报告成 ScrollView）而不是 LazyColumn，测试才能滚动查找。选中的分段/筛选在无障碍里不可点击，测试用 `select()`。
 - 其他 Compose 页面（群白名单、监听的应用、任务识别方式、校园账号、科大邮箱、24 小时视图）是独立 Activity。界面方向和已定的设计决策见 `docs/modules/ui-design.md`。
+- 界面按 [impeccable](https://impeccable.style/) 做（技能装在 `.claude/skills/impeccable`）：产品事实在 `PRODUCT.md`，设计系统在 `DESIGN.md`，今天页等主界面的方向说明在 `.impeccable/surfaces/`。改界面前先读 `DESIGN.md`；新页面沿用“蜗壳 · 生长纹”，不要退回卡片堆叠和 iOS 式排版。这台电脑上 impeccable 的下载走不了代理，技能包要用 curl 下载后通过 `IMPECCABLE_BUNDLE_PATH` 安装。
 - 例外：统一身份认证登录页 `CasLoginActivity` 故意用普通 View 承载 WebView。放在 Compose 的 `AndroidView` 里时，学校页面输入框里每个字都插到最前面（“PB”变“BP”），系统浏览器里同一页面正常；不要改回 Compose。
 
 ### 数据流

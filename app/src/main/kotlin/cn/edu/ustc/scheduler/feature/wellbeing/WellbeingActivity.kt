@@ -8,10 +8,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,6 +25,8 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.util.concurrent.Executors
+import cn.edu.ustc.scheduler.ui.components.Feedback
+import cn.edu.ustc.scheduler.feature.shell.enableShellEdgeToEdge
 
 /** The pages of the 心情与休息 group; each opens as its own [WellbeingActivity]. */
 enum class WellbeingPage { HELP, CHECK_IN, BREATHING, GROUNDING, HISTORY, FIRST_STEP, WORRIES, PATHS }
@@ -49,7 +49,7 @@ class WellbeingActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableShellEdgeToEdge()
         page = intent.getStringExtra(EXTRA_PAGE)?.let { runCatching { WellbeingPage.valueOf(it) }.getOrNull() } ?: WellbeingPage.HELP
         if (page == WellbeingPage.CHECK_IN && WellbeingSettings.enabled(this, WellbeingSettings.EVENING_QUESTION)) {
             val now = LocalDateTime.now(CAMPUS_ZONE)
@@ -174,7 +174,7 @@ class WellbeingActivity : ComponentActivity() {
                     WellbeingStore.deleteEverything(app)
                     runOnUiThread {
                         history = emptyList()
-                        Toast.makeText(this, "已删除", Toast.LENGTH_SHORT).show()
+                        Feedback.show("已删除")
                     }
                 }
             }
@@ -495,7 +495,7 @@ class WellbeingActivity : ComponentActivity() {
         override fun help() = open(WellbeingPage.HELP)
     }
 
-    private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
+    private fun toast(text: String) = Feedback.show(text)
 
     private fun contact(contact: HelpContact) {
         val target = when (contact.kind) {
@@ -507,7 +507,7 @@ class WellbeingActivity : ComponentActivity() {
         try {
             startActivity(target)
         } catch (_: ActivityNotFoundException) {
-            Toast.makeText(this, "这台手机打不开它，可以记下：" + contact.value, Toast.LENGTH_LONG).show()
+            Feedback.show("这台手机打不开它，可以记下：" + contact.value)
         }
     }
 

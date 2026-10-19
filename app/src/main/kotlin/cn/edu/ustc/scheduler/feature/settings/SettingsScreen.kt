@@ -149,7 +149,7 @@ fun SettingsScreen(
     setWellbeing: (String, Boolean) -> Unit = { _, _ -> },
 ) {
     val colors = UstcTheme.colors
-    val on = "已开启" to colors.accent
+    val on = "已开启" to colors.primary
     val off = "去开启" to colors.warning
     fun status(ok: Boolean) = if (ok) on else off
     // Switches flip at once; the value is saved through MainActivity without a full re-render.
@@ -242,7 +242,7 @@ fun SettingsScreen(
         val sys = state.system
         val listen = when {
             !sys.notificationAccess -> off
-            !sys.listenerConnected && sys.listenerReconnecting -> "连接中…" to colors.secondaryLabel
+            !sys.listenerConnected && sys.listenerReconnecting -> "连接中…" to colors.onSurfaceVariant
             !sys.listenerConnected -> "未连接" to colors.warning
             else -> on
         }
@@ -273,7 +273,7 @@ fun SettingsScreen(
                     add {
                         NavigationRow(
                             "检查更新", onClick = checkUpdate,
-                            value = state.newVersion?.let { "新版本 $it" }, valueColor = colors.accent,
+                            value = state.newVersion?.let { "新版本 $it" }, valueColor = colors.primary,
                         )
                     }
                 }

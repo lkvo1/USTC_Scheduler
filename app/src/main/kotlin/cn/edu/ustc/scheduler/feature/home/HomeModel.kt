@@ -47,6 +47,8 @@ data class TodoItem(
     val due: LocalDateTime,
     val urgency: Urgency,
     val overdue: Boolean,
+    /** Ticked off today: it stays in the list, struck through, until the day ends. */
+    val done: Boolean = false,
 )
 
 /** A pending task without a usable date; the user either sets a time or drops it. */
@@ -62,8 +64,14 @@ data class ConfirmItem(
 data class HomeState(
     val today: LocalDate,
     val dateLine: String,
+    /** "10月21日 周三", the header's large line. */
+    val dayTitle: String,
+    /** Teaching week from the campus sync, or null before it is known. */
+    val week: Int?,
     val headline: String,
     val next: String?,
+    /** The class or deadline in progress, else the next one today; the header leads with it. */
+    val nextEntry: TimelineEntry?,
     val courseCount: Int,
     val dueCount: Int,
     val confirmCount: Int,
@@ -97,6 +105,7 @@ object HomeModel {
     // RuleParser adds this note when a text names a day but no time and 23:59 is assumed.
     private const val TENTATIVE_NOTE = "原文未给具体时刻"
     private val DATE_LINE = DateTimeFormatter.ofPattern("M月d日 EEE", Locale.CHINA)
+    private const val DAY_MILLIS = 86_400_000L
     private val TIME = DateTimeFormatter.ofPattern("HH:mm")
 
     fun build(
@@ -128,6 +137,10 @@ object HomeModel {
         val undated = pending.filter { it.dueAt <= 0 }.sortedByDescending { it.createdAt }
         val overdueEarlier = pending.count { it.dueAt in 1L until startOfToday }
         val laterTodos = pending.filter { it.dueAt > 0 && dueOf(it).toLocalDate() != today }
+        // Done today and not due today (today's deadlines already stay on the timeline as done).
+        val doneToday = tasks.filter {
+            it.completed && it.completedAt in startOfToday until startOfToday + DAY_MILLIS && it.dueAt > 0 && dueOf(it).toLocalDate() != today
+        }.sortedBy { it.dueAt }
 
         val courseCount = timed.count { it.kind == EntryKind.COURSE }
         val examCount = timed.count { it.kind == EntryKind.EXAM }
@@ -142,8 +155,11 @@ object HomeModel {
         return HomeState(
             today = today,
             dateLine = today.format(DATE_LINE) + (week?.let { " · 第${it}周" } ?: ""),
+            dayTitle = today.format(DATE_LINE),
+            week = week,
             headline = headline(courseCount, examCount, activityCount, dueCount, overdueEarlier, gentleOverdue),
             next = nextLine(timeline),
+            nextEntry = timeline.firstOrNull { it.status == EntryStatus.ONGOING } ?: timeline.firstOrNull { it.status == EntryStatus.UPCOMING },
             courseCount = courseCount + examCount,
             dueCount = dueCount,
             confirmCount = undated.size,
@@ -151,7 +167,8 @@ object HomeModel {
             spans = spans,
             timeline = timeline,
             nowIndex = nowIndex,
-            todos = laterTodos.take(MAX_TODOS).map { todoItem(it, dueOf(it), now) },
+            todos = laterTodos.take(MAX_TODOS).map { todoItem(it, dueOf(it), now) } +
+                doneToday.map { todoItem(it, dueOf(it), now).copy(overdue = false, done = true) },
             todoTotal = laterTodos.size,
             tomorrow = tomorrow.take(MAX_TOMORROW),
             tomorrowLine = tomorrowLine(tomorrowCampus, tomorrowDeadlines.size),

@@ -7,7 +7,6 @@ import android.content.pm.PackageInstaller
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.core.content.edit
 import androidx.core.net.toUri
@@ -29,6 +28,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
+import cn.edu.ustc.scheduler.ui.components.Feedback
 
 /** Where the update dialog is in the download-and-install flow. */
 sealed interface UpdateStep {
@@ -283,7 +283,7 @@ object AppUpdater {
         updatesDir(context).listFiles()?.forEach { if (it != keep) it.delete() }
     }
 
-    private fun toast(context: Context, text: String) = Toast.makeText(context.applicationContext, text, Toast.LENGTH_SHORT).show()
+    private fun toast(context: Context, text: String) = Feedback.show(text)
 }
 
 /** SharedPreferences("update"): the last verified envelope and the version the user skipped. */

@@ -46,7 +46,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import cn.edu.ustc.scheduler.ui.components.ActionRow
 import cn.edu.ustc.scheduler.ui.components.GroupedSection
-import cn.edu.ustc.scheduler.ui.components.LargeTitleScaffold
+import cn.edu.ustc.scheduler.ui.components.SubpageScaffold
 import cn.edu.ustc.scheduler.ui.components.LinkText
 import cn.edu.ustc.scheduler.ui.components.RowChevron
 import cn.edu.ustc.scheduler.ui.components.ToggleChip
@@ -54,7 +54,9 @@ import cn.edu.ustc.scheduler.ui.components.UstcIcons
 import cn.edu.ustc.scheduler.ui.components.NavigationRow
 import cn.edu.ustc.scheduler.ui.components.PillButton
 import cn.edu.ustc.scheduler.ui.components.SegmentedControl
+import cn.edu.ustc.scheduler.ui.components.CardTone
 import cn.edu.ustc.scheduler.ui.components.SurfaceCard
+import cn.edu.ustc.scheduler.ui.theme.LightUstcColors
 import cn.edu.ustc.scheduler.ui.theme.UstcDimens
 import cn.edu.ustc.scheduler.ui.theme.UstcTheme
 import kotlinx.coroutines.delay
@@ -72,7 +74,7 @@ fun quadrantColor(quadrant: Quadrant): Color = when (quadrant) {
 }
 
 /** Text on a selected tile: dark reads at 5:1 or more on all four colors, white only at 2–3.4:1. */
-private val ON_QUADRANT = Color(0xFF1C1C1E)
+private val ON_QUADRANT = LightUstcColors.onSurface
 
 private val ENTRY_TIME = DateTimeFormatter.ofPattern("M月d日 EEE HH:mm", Locale.CHINA)
 
@@ -90,8 +92,8 @@ fun HelpLink(onClick: () -> Unit, modifier: Modifier = Modifier) {
 internal fun Paragraph(text: String, secondary: Boolean = false, vertical: Dp = 4.dp) {
     Text(
         text,
-        style = if (secondary) UstcTheme.typography.footnote else UstcTheme.typography.body,
-        color = if (secondary) UstcTheme.colors.secondaryLabel else UstcTheme.colors.label,
+        style = if (secondary) UstcTheme.typography.bodySmall else UstcTheme.typography.bodyLarge,
+        color = if (secondary) UstcTheme.colors.onSurfaceVariant else UstcTheme.colors.onSurface,
         modifier = Modifier.padding(horizontal = UstcDimens.pageGutter, vertical = vertical),
     )
 }
@@ -102,7 +104,7 @@ internal val cardPadding = Modifier.padding(horizontal = UstcDimens.pageGutter, 
 
 @Composable
 fun HelpScreen(crisis: Boolean, onContact: (HelpContact) -> Unit, onBack: () -> Unit) {
-    LargeTitleScaffold(title = "找人聊聊", onBack = onBack) {
+    SubpageScaffold(title = "找人聊聊", onBack = onBack) {
         item(key = "intro") { Paragraph(if (crisis) WellbeingCopy.HELP_CRISIS else WellbeingCopy.HELP_INTRO) }
         // In a crisis the line that answers right now goes first.
         val groups = if (crisis) {
@@ -151,7 +153,7 @@ fun CheckInScreen(
     onBack: () -> Unit,
     onHelp: () -> Unit,
 ) {
-    LargeTitleScaffold(title = WellbeingCopy.CHECK_IN_TITLE, onBack = onBack) {
+    SubpageScaffold(title = WellbeingCopy.CHECK_IN_TITLE, onBack = onBack) {
         item(key = "hint") { Paragraph(WellbeingCopy.CHECK_IN_HINT, secondary = true) }
         item(key = "grid") {
             Column(Modifier.padding(horizontal = UstcDimens.pageGutter, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -203,9 +205,9 @@ fun CheckInScreen(
             Column(Modifier.padding(horizontal = UstcDimens.pageGutter, vertical = 8.dp)) {
                 PillButton(if (saving) "正在保存…" else "记下", onClick = onSave, enabled = !saving, modifier = Modifier.fillMaxWidth())
                 if (error != null) {
-                    Text(error, style = UstcTheme.typography.footnote, color = UstcTheme.colors.warning, modifier = Modifier.padding(top = 6.dp))
+                    Text(error, style = UstcTheme.typography.bodySmall, color = UstcTheme.colors.warning, modifier = Modifier.padding(top = 6.dp))
                 }
-                Text(WellbeingCopy.PRIVACY, style = UstcTheme.typography.footnote, color = UstcTheme.colors.secondaryLabel, modifier = Modifier.padding(top = 8.dp))
+                Text(WellbeingCopy.PRIVACY, style = UstcTheme.typography.bodySmall, color = UstcTheme.colors.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
             }
         }
         item(key = "help") { HelpLink(onHelp) }
@@ -221,11 +223,11 @@ fun CheckInDoneScreen(
     onDone: () -> Unit,
 ) {
     val colors = UstcTheme.colors
-    LargeTitleScaffold(title = WellbeingCopy.SAVED, onBack = onDone, backLabel = "完成") {
+    SubpageScaffold(title = WellbeingCopy.SAVED, onBack = onDone, backLabel = "完成") {
         if (result.distress) {
             item(key = "crisis") {
-                SurfaceCard(cardPadding.border(1.dp, colors.warning.copy(alpha = 0.6f), RoundedCornerShape(UstcDimens.cardCorner))) {
-                    Text(WellbeingCopy.HELP_CRISIS, style = UstcTheme.typography.body, color = colors.label)
+                SurfaceCard(cardPadding, tone = CardTone.Notice) {
+                    Text(WellbeingCopy.HELP_CRISIS, style = UstcTheme.typography.bodyLarge, color = colors.onSurface)
                     Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         PillButton("打 12356", onClick = { onContact(HelpResources.national.first()) }, modifier = Modifier.weight(1f))
                         PillButton("还能找谁", onClick = onCrisisHelp, modifier = Modifier.weight(1f), primary = false)
@@ -237,7 +239,7 @@ fun CheckInDoneScreen(
         if (result.unpleasant) {
             item(key = "relax") {
                 SurfaceCard(cardPadding) {
-                    Text(WellbeingCopy.OFFER_RELAX, style = UstcTheme.typography.headline, color = colors.label)
+                    Text(WellbeingCopy.OFFER_RELAX, style = UstcTheme.typography.titleMedium, color = colors.onSurface)
                     Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         PillButton("跟着呼吸", onClick = { onOpen(WellbeingPage.BREATHING) }, modifier = Modifier.weight(1f))
                         PillButton("5-4-3-2-1", onClick = { onOpen(WellbeingPage.GROUNDING) }, modifier = Modifier.weight(1f), primary = false)
@@ -248,11 +250,11 @@ fun CheckInDoneScreen(
         if (result.suggestHelp) {
             item(key = "suggest") {
                 SurfaceCard(cardPadding, onClick = { onOpen(WellbeingPage.HELP) }) {
-                    Text(WellbeingCopy.SUGGEST_HELP, style = UstcTheme.typography.subheadline, color = colors.label)
+                    Text(WellbeingCopy.SUGGEST_HELP, style = UstcTheme.typography.bodyMedium, color = colors.onSurface)
                     // The whole card is the button; this only says where it goes.
                     Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("找人聊聊", style = UstcTheme.typography.footnote, color = colors.accent)
-                        Icon(UstcIcons.ChevronRight, contentDescription = null, tint = colors.accent, modifier = Modifier.size(14.dp))
+                        Text("找人聊聊", style = UstcTheme.typography.bodySmall, color = colors.primary)
+                        Icon(UstcIcons.ChevronRight, contentDescription = null, tint = colors.primary, modifier = Modifier.size(14.dp))
                     }
                 }
             }
@@ -267,21 +269,21 @@ fun CheckInDoneScreen(
 @Composable
 private fun QuadrantTile(quadrant: Quadrant, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val color = quadrantColor(quadrant)
-    val shape = RoundedCornerShape(UstcDimens.groupCorner)
+    val shape = RoundedCornerShape(UstcDimens.cardCorner)
     Box(
         modifier
             .heightIn(min = 84.dp)
             .clip(shape)
             .background(color.copy(alpha = if (selected) 0.95f else 0.3f))
-            .then(if (selected) Modifier.border(2.dp, UstcTheme.colors.label, shape) else Modifier)
+            .then(if (selected) Modifier.border(2.dp, UstcTheme.colors.onSurface, shape) else Modifier)
             .semantics { this.selected = selected }
             .clickable(role = Role.RadioButton, onClick = onClick)
             .padding(12.dp),
         contentAlignment = Alignment.BottomStart,
     ) {
         Text(
-            quadrant.label, style = UstcTheme.typography.subheadline, fontWeight = FontWeight.SemiBold,
-            color = if (selected) ON_QUADRANT else UstcTheme.colors.label,
+            quadrant.label, style = UstcTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
+            color = if (selected) ON_QUADRANT else UstcTheme.colors.onSurface,
         )
     }
 }
@@ -289,7 +291,7 @@ private fun QuadrantTile(quadrant: Quadrant, selected: Boolean, onClick: () -> U
 @Composable
 internal fun SectionLabel(text: String) {
     Text(
-        text, style = UstcTheme.typography.footnote, color = UstcTheme.colors.secondaryLabel,
+        text, style = UstcTheme.typography.bodySmall, color = UstcTheme.colors.onSurfaceVariant,
         modifier = Modifier.padding(start = UstcDimens.pageGutter, top = 16.dp, bottom = 8.dp),
     )
 }
@@ -328,10 +330,10 @@ fun CheckInCard(prompt: CheckInPrompt, onClick: () -> Unit) {
     SurfaceCard(onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(WellbeingCopy.HOME_PROMPT, style = UstcTheme.typography.headline, color = colors.label)
+                Text(WellbeingCopy.HOME_PROMPT, style = UstcTheme.typography.titleMedium, color = colors.onSurface)
                 Text(
                     if (prompt.recordedDays == 0) WellbeingCopy.HOME_FIRST else WellbeingCopy.homeRecorded(prompt.recordedDays),
-                    style = UstcTheme.typography.caption, color = colors.secondaryLabel,
+                    style = UstcTheme.typography.labelMedium, color = colors.onSurfaceVariant,
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(horizontal = 8.dp)) {
@@ -386,11 +388,11 @@ fun BreathingScreen(onBack: () -> Unit, onHelp: () -> Unit) {
         finished = true
         running = false
     }
-    LargeTitleScaffold(title = "一分钟放松", onBack = onBack) {
+    SubpageScaffold(title = "一分钟放松", onBack = onBack) {
         item(key = "pattern") {
             Column(Modifier.padding(horizontal = UstcDimens.pageGutter, vertical = 4.dp)) {
                 SegmentedControl(BreathingPattern.entries.map { it.label }, selected = pattern.ordinal, onSelect = { pattern = BreathingPattern.entries[it] })
-                Text(pattern.detail, style = UstcTheme.typography.footnote, color = colors.secondaryLabel, modifier = Modifier.padding(top = 6.dp, start = 4.dp))
+                Text(pattern.detail, style = UstcTheme.typography.bodySmall, color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp, start = 4.dp))
             }
         }
         item(key = "circle") {
@@ -403,14 +405,14 @@ fun BreathingScreen(onBack: () -> Unit, onHelp: () -> Unit) {
                             scaleY = scale.value
                         }
                         .clip(CircleShape)
-                        .background(colors.accent.copy(alpha = 0.22f)),
+                        .background(colors.primary.copy(alpha = 0.22f)),
                 )
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        phase?.label ?: "", style = UstcTheme.typography.title2, color = colors.label,
+                        phase?.label ?: "", style = UstcTheme.typography.titleLarge, color = colors.onSurface,
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )
-                    if (running) Text("$remaining", style = UstcTheme.typography.subheadline, color = colors.secondaryLabel)
+                    if (running) Text("$remaining", style = UstcTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                 }
             }
         }
@@ -421,7 +423,7 @@ fun BreathingScreen(onBack: () -> Unit, onHelp: () -> Unit) {
                     finished -> WellbeingCopy.BREATHING_DONE
                     else -> WellbeingCopy.BREATHING_READY
                 },
-                style = UstcTheme.typography.subheadline, color = colors.secondaryLabel, textAlign = TextAlign.Center,
+                style = UstcTheme.typography.bodyMedium, color = colors.onSurfaceVariant, textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = UstcDimens.pageGutter),
             )
         }
@@ -447,18 +449,18 @@ fun GroundingScreen(onBack: () -> Unit, onHelp: () -> Unit) {
     val colors = UstcTheme.colors
     var step by remember { mutableIntStateOf(0) }
     val total = Grounding.steps.size
-    LargeTitleScaffold(title = "5-4-3-2-1", onBack = onBack) {
+    SubpageScaffold(title = "5-4-3-2-1", onBack = onBack) {
         item(key = "intro") { Paragraph(WellbeingCopy.GROUNDING_INTRO, secondary = true) }
         item(key = "step") {
             SurfaceCard(cardPadding) {
                 if (step < total) {
-                    Text("${total - step}", style = UstcTheme.typography.largeTitle, color = colors.accent)
+                    Text("${total - step}", style = UstcTheme.typography.headlineLarge, color = colors.primary)
                     Text(
-                        Grounding.steps[step], style = UstcTheme.typography.body, color = colors.label,
+                        Grounding.steps[step], style = UstcTheme.typography.bodyLarge, color = colors.onSurface,
                         modifier = Modifier.padding(top = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
                     )
                 } else {
-                    Text(WellbeingCopy.GROUNDING_DONE, style = UstcTheme.typography.body, color = colors.label)
+                    Text(WellbeingCopy.GROUNDING_DONE, style = UstcTheme.typography.bodyLarge, color = colors.onSurface)
                 }
             }
         }
@@ -488,7 +490,7 @@ fun HistoryScreen(
     onBack: () -> Unit,
 ) {
     val colors = UstcTheme.colors
-    LargeTitleScaffold(title = "心情记录", onBack = onBack) {
+    SubpageScaffold(title = "心情记录", onBack = onBack) {
         item(key = "privacy") { Paragraph(WellbeingCopy.PRIVACY, secondary = true) }
         when {
             entries == null -> item(key = "loading") { Paragraph("正在读取…", secondary = true) }
@@ -520,22 +522,22 @@ private fun EntryRow(entry: MoodEntry, onDelete: (MoodEntry) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.Top) {
         Box(
             Modifier.padding(top = 5.dp, end = 10.dp).size(10.dp).clip(CircleShape)
-                .background(quadrant?.let { quadrantColor(it) } ?: colors.tertiaryLabel),
+                .background(quadrant?.let { quadrantColor(it) } ?: colors.disabled),
         )
         Column(Modifier.weight(1f)) {
             Text(
                 Instant.ofEpochMilli(entry.at).atZone(cn.edu.ustc.scheduler.campus.CAMPUS_ZONE).format(ENTRY_TIME),
-                style = UstcTheme.typography.caption, color = colors.secondaryLabel,
+                style = UstcTheme.typography.labelMedium, color = colors.onSurfaceVariant,
             )
             val headline = listOfNotNull(quadrant?.label, entry.words.takeIf { it.isNotEmpty() }?.joinToString("、")).joinToString(" · ")
-            if (headline.isNotEmpty()) Text(headline, style = UstcTheme.typography.subheadline, color = colors.label)
+            if (headline.isNotEmpty()) Text(headline, style = UstcTheme.typography.bodyMedium, color = colors.onSurface)
             if (entry.reasons.isNotEmpty()) {
-                Text("和" + entry.reasons.joinToString("、") { it.label } + "有关", style = UstcTheme.typography.caption, color = colors.secondaryLabel)
+                Text("和" + entry.reasons.joinToString("、") { it.label } + "有关", style = UstcTheme.typography.labelMedium, color = colors.onSurfaceVariant)
             }
-            if (!entry.note.isNullOrBlank()) Text(entry.note, style = UstcTheme.typography.subheadline, color = colors.label, modifier = Modifier.padding(top = 2.dp))
+            if (!entry.note.isNullOrBlank()) Text(entry.note, style = UstcTheme.typography.bodyMedium, color = colors.onSurface, modifier = Modifier.padding(top = 2.dp))
         }
         Text(
-            "删除", style = UstcTheme.typography.footnote, color = colors.secondaryLabel,
+            "删除", style = UstcTheme.typography.bodySmall, color = colors.onSurfaceVariant,
             modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(role = Role.Button) { onDelete(entry) }.padding(horizontal = 8.dp, vertical = 12.dp),
         )
     }

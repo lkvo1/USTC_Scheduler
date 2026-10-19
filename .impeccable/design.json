@@ -1,0 +1,1061 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-10-19T12:28:22+00:00",
+  "title": "Design System: 蜗壳日程 (USTC Scheduler)",
+  "extensions": {
+    "colorMeta": {
+      "lichen-ground": {
+        "role": "neutral",
+        "displayName": "Lichen Ground",
+        "canonical": "oklch(95.6% 0.009 135)",
+        "tonalRamp": [
+          "#0A0C08",
+          "#222521",
+          "#3E413C",
+          "#5B5F5A",
+          "#7B7E79",
+          "#9CA09A",
+          "#C2C5C0",
+          "#ECF0EA"
+        ]
+      },
+      "pale-surface": {
+        "role": "neutral",
+        "displayName": "Pale Surface",
+        "canonical": "oklch(98.2% 0.006 129)",
+        "tonalRamp": [
+          "#0A0C09",
+          "#232522",
+          "#3F403D",
+          "#5D5E5B",
+          "#7C7E7A",
+          "#9D9F9B",
+          "#C3C5C1",
+          "#EDEFEB"
+        ]
+      },
+      "raised-surface": {
+        "role": "neutral",
+        "displayName": "Raised Surface",
+        "canonical": "oklch(98.9% 0.004 122)",
+        "tonalRamp": [
+          "#0B0B0A",
+          "#242422",
+          "#3F403E",
+          "#5D5E5B",
+          "#7D7E7B",
+          "#9E9F9C",
+          "#C3C4C2",
+          "#EEEFEC"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "oklch(23.4% 0.014 163)",
+        "tonalRamp": [
+          "#060D09",
+          "#1E2622",
+          "#39423E",
+          "#57605B",
+          "#76807B",
+          "#97A19C",
+          "#BCC7C1",
+          "#E7F2EC"
+        ]
+      },
+      "ink-muted": {
+        "role": "neutral",
+        "displayName": "Muted Ink",
+        "canonical": "oklch(42.5% 0.021 158)",
+        "tonalRamp": [
+          "#040E08",
+          "#1B2720",
+          "#37433C",
+          "#546159",
+          "#738179",
+          "#94A39A",
+          "#B9C8BF",
+          "#E3F3E9"
+        ]
+      },
+      "ink-disabled": {
+        "role": "neutral",
+        "displayName": "Disabled Ink",
+        "canonical": "oklch(23.4% 0.014 163 / 38%)",
+        "tonalRamp": [
+          "#060D09",
+          "#1E2622",
+          "#39423E",
+          "#57605B",
+          "#76807B",
+          "#97A19C",
+          "#BCC7C1",
+          "#E7F2EC"
+        ]
+      },
+      "hairline": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "oklch(84.7% 0.016 154)",
+        "tonalRamp": [
+          "#060D08",
+          "#1E2621",
+          "#39423C",
+          "#57605A",
+          "#768079",
+          "#97A29A",
+          "#BCC7BF",
+          "#E7F2EA"
+        ]
+      },
+      "control-outline": {
+        "role": "neutral",
+        "displayName": "Control Outline",
+        "canonical": "oklch(57.6% 0.021 161)",
+        "tonalRamp": [
+          "#040E08",
+          "#1B2721",
+          "#37433C",
+          "#54615A",
+          "#738179",
+          "#94A39A",
+          "#B9C8C0",
+          "#E3F3EA"
+        ]
+      },
+      "tonal-mint": {
+        "role": "primary",
+        "displayName": "Tonal Mint",
+        "canonical": "oklch(90.7% 0.022 159)",
+        "tonalRamp": [
+          "#040E08",
+          "#1B2720",
+          "#36433B",
+          "#546259",
+          "#738178",
+          "#94A399",
+          "#B9C9BF",
+          "#E3F3E9"
+        ]
+      },
+      "on-tonal": {
+        "role": "primary",
+        "displayName": "On Tonal",
+        "canonical": "oklch(25.8% 0.041 169)",
+        "tonalRamp": [
+          "#001008",
+          "#0B2A20",
+          "#29473C",
+          "#466559",
+          "#658679",
+          "#86A79A",
+          "#ABCDBF",
+          "#D5F8EA"
+        ]
+      },
+      "brand-green": {
+        "role": "primary",
+        "displayName": "Brand Green",
+        "canonical": "oklch(47.4% 0.084 173)",
+        "tonalRamp": [
+          "#001407",
+          "#003020",
+          "#004D3B",
+          "#1A6D59",
+          "#418D78",
+          "#63B099",
+          "#89D6BE",
+          "#B4FFE9"
+        ]
+      },
+      "on-brand-green": {
+        "role": "primary",
+        "displayName": "On Brand Green",
+        "canonical": "oklch(100.0% 0.000 90)",
+        "tonalRamp": [
+          "#0B0B0B",
+          "#242424",
+          "#404040",
+          "#5D5D5D",
+          "#7D7D7D",
+          "#9E9E9E",
+          "#C4C4C4",
+          "#EEEEEE"
+        ]
+      },
+      "moss-shell": {
+        "role": "secondary",
+        "displayName": "Moss Shell",
+        "canonical": "oklch(37.3% 0.056 168)",
+        "tonalRamp": [
+          "#001207",
+          "#002C1F",
+          "#1D493A",
+          "#3C6858",
+          "#5C8877",
+          "#7DAA98",
+          "#A2D0BD",
+          "#CBFBE8"
+        ]
+      },
+      "on-shell": {
+        "role": "secondary",
+        "displayName": "On Shell",
+        "canonical": "oklch(96.1% 0.009 151)",
+        "tonalRamp": [
+          "#080C09",
+          "#212522",
+          "#3C413D",
+          "#5A5F5B",
+          "#7A7F7A",
+          "#9AA09B",
+          "#C0C6C1",
+          "#EAF0EB"
+        ]
+      },
+      "on-shell-muted": {
+        "role": "secondary",
+        "displayName": "On Shell Muted",
+        "canonical": "oklch(83.2% 0.028 161)",
+        "tonalRamp": [
+          "#020F07",
+          "#17281F",
+          "#33453B",
+          "#506358",
+          "#6F8378",
+          "#90A499",
+          "#B5CABE",
+          "#DFF5E8"
+        ]
+      },
+      "on-shell-honey": {
+        "role": "tertiary",
+        "displayName": "Header Honey",
+        "canonical": "oklch(84.8% 0.121 83)",
+        "tonalRamp": [
+          "#1E0200",
+          "#3E1900",
+          "#5D3600",
+          "#7E5500",
+          "#9F7502",
+          "#C29739",
+          "#EABD62",
+          "#FFE9A0"
+        ]
+      },
+      "shell-indicator": {
+        "role": "secondary",
+        "displayName": "Shell Indicator",
+        "canonical": "oklch(45.8% 0.063 170)",
+        "tonalRamp": [
+          "#001207",
+          "#002D1F",
+          "#144A3A",
+          "#356958",
+          "#568A77",
+          "#76AC98",
+          "#9CD2BE",
+          "#C5FDE8"
+        ]
+      },
+      "honey": {
+        "role": "tertiary",
+        "displayName": "Honey",
+        "canonical": "oklch(62.5% 0.131 71)",
+        "tonalRamp": [
+          "#220000",
+          "#470D00",
+          "#682E00",
+          "#8A4D00",
+          "#AD6D00",
+          "#D18F33",
+          "#F9B55D",
+          "#FFE4A4"
+        ]
+      },
+      "on-honey": {
+        "role": "tertiary",
+        "displayName": "On Honey",
+        "canonical": "oklch(20.0% 0.041 83)",
+        "tonalRamp": [
+          "#130900",
+          "#2E220A",
+          "#4A3E26",
+          "#695C43",
+          "#897B62",
+          "#AB9D82",
+          "#D1C2A7",
+          "#FCEDD0"
+        ]
+      },
+      "honey-text": {
+        "role": "tertiary",
+        "displayName": "Honey Text",
+        "canonical": "oklch(50.8% 0.108 73)",
+        "tonalRamp": [
+          "#210000",
+          "#411500",
+          "#613300",
+          "#815200",
+          "#A47228",
+          "#C7934C",
+          "#EFB972",
+          "#FFE5A3"
+        ]
+      },
+      "honey-container": {
+        "role": "tertiary",
+        "displayName": "Honey Container",
+        "canonical": "oklch(92.1% 0.055 85)",
+        "tonalRamp": [
+          "#150800",
+          "#302100",
+          "#4D3D1B",
+          "#6C5B39",
+          "#8C7B57",
+          "#AE9C77",
+          "#D5C29C",
+          "#FFECC5"
+        ]
+      },
+      "on-honey-container": {
+        "role": "tertiary",
+        "displayName": "On Honey Container",
+        "canonical": "oklch(25.1% 0.052 82)",
+        "tonalRamp": [
+          "#150800",
+          "#302101",
+          "#4D3D1E",
+          "#6C5B3B",
+          "#8D7B5A",
+          "#AE9C7A",
+          "#D5C29F",
+          "#FFECC8"
+        ]
+      },
+      "growth-line": {
+        "role": "neutral",
+        "displayName": "Growth Line",
+        "canonical": "oklch(73.9% 0.027 158)",
+        "tonalRamp": [
+          "#020F07",
+          "#19281F",
+          "#34443A",
+          "#516358",
+          "#708277",
+          "#91A498",
+          "#B6CABD",
+          "#E0F4E8"
+        ]
+      },
+      "urgent": {
+        "role": "neutral",
+        "displayName": "Urgent",
+        "canonical": "oklch(50.1% 0.178 29)",
+        "tonalRamp": [
+          "#290000",
+          "#600000",
+          "#860000",
+          "#AC1D17",
+          "#D2463A",
+          "#F96A5B",
+          "#FF927F",
+          "#FFD5C8"
+        ]
+      },
+      "urgent-container": {
+        "role": "neutral",
+        "displayName": "Urgent Container",
+        "canonical": "oklch(92.2% 0.030 23)",
+        "tonalRamp": [
+          "#160606",
+          "#311E1D",
+          "#4F3A38",
+          "#6E5756",
+          "#8F7775",
+          "#B19896",
+          "#D7BDBB",
+          "#FFE7E5"
+        ]
+      },
+      "warning": {
+        "role": "neutral",
+        "displayName": "Warning",
+        "canonical": "oklch(50.1% 0.128 53)",
+        "tonalRamp": [
+          "#260000",
+          "#4E0000",
+          "#702300",
+          "#934400",
+          "#B76429",
+          "#DC864D",
+          "#FFAC73",
+          "#FFDCB0"
+        ]
+      },
+      "warning-container": {
+        "role": "neutral",
+        "displayName": "Warning Container",
+        "canonical": "oklch(92.8% 0.045 72)",
+        "tonalRamp": [
+          "#160700",
+          "#322008",
+          "#4F3C24",
+          "#6E5A41",
+          "#8F7960",
+          "#B19A80",
+          "#D7C0A5",
+          "#FFEACE"
+        ]
+      },
+      "moss-black-ground": {
+        "role": "neutral",
+        "displayName": "Moss Black Ground",
+        "canonical": "oklch(18.8% 0.011 164)",
+        "tonalRamp": [
+          "#070D0A",
+          "#1F2622",
+          "#3B423E",
+          "#58605C",
+          "#787F7B",
+          "#99A19C",
+          "#BEC6C2",
+          "#E8F1EC"
+        ]
+      },
+      "moss-black-surface": {
+        "role": "neutral",
+        "displayName": "Moss Black Surface",
+        "canonical": "oklch(21.8% 0.013 160)",
+        "tonalRamp": [
+          "#070D09",
+          "#1F2622",
+          "#3A423D",
+          "#58605B",
+          "#77807B",
+          "#98A19C",
+          "#BDC7C1",
+          "#E7F1EB"
+        ]
+      },
+      "moss-black-raised": {
+        "role": "neutral",
+        "displayName": "Moss Black Raised",
+        "canonical": "oklch(25.8% 0.016 161)",
+        "tonalRamp": [
+          "#060D09",
+          "#1D2621",
+          "#39423D",
+          "#56615B",
+          "#76807A",
+          "#96A29B",
+          "#BCC7C1",
+          "#E6F2EB"
+        ]
+      },
+      "ink-dark": {
+        "role": "neutral",
+        "displayName": "Ink (dark)",
+        "canonical": "oklch(91.3% 0.013 157)",
+        "tonalRamp": [
+          "#070D09",
+          "#1F2622",
+          "#3B423D",
+          "#58605B",
+          "#77807A",
+          "#98A19B",
+          "#BEC7C1",
+          "#E8F1EB"
+        ]
+      },
+      "ink-muted-dark": {
+        "role": "neutral",
+        "displayName": "Muted Ink (dark)",
+        "canonical": "oklch(78.5% 0.020 158)",
+        "tonalRamp": [
+          "#050E08",
+          "#1C2720",
+          "#37433C",
+          "#556159",
+          "#748179",
+          "#95A29A",
+          "#BAC8BF",
+          "#E4F3E9"
+        ]
+      },
+      "ink-disabled-dark": {
+        "role": "neutral",
+        "displayName": "Disabled Ink (dark)",
+        "canonical": "oklch(91.3% 0.013 157 / 38%)",
+        "tonalRamp": [
+          "#070D09",
+          "#1F2622",
+          "#3B423D",
+          "#58605B",
+          "#77807A",
+          "#98A19B",
+          "#BEC7C1",
+          "#E8F1EB"
+        ]
+      },
+      "hairline-dark": {
+        "role": "neutral",
+        "displayName": "Hairline (dark)",
+        "canonical": "oklch(33.5% 0.020 160)",
+        "tonalRamp": [
+          "#040E08",
+          "#1C2721",
+          "#37433C",
+          "#54615A",
+          "#748179",
+          "#94A29A",
+          "#BAC8BF",
+          "#E4F3EA"
+        ]
+      },
+      "control-outline-dark": {
+        "role": "neutral",
+        "displayName": "Control Outline (dark)",
+        "canonical": "oklch(65.1% 0.024 158)",
+        "tonalRamp": [
+          "#030E08",
+          "#1A2820",
+          "#36443B",
+          "#536259",
+          "#728278",
+          "#93A399",
+          "#B8C9BE",
+          "#E2F4E9"
+        ]
+      },
+      "tonal-mint-dark": {
+        "role": "primary",
+        "displayName": "Tonal Mint (dark)",
+        "canonical": "oklch(31.9% 0.026 164)",
+        "tonalRamp": [
+          "#020F08",
+          "#182821",
+          "#33443C",
+          "#50635A",
+          "#6F8379",
+          "#90A49A",
+          "#B5CAC0",
+          "#DFF4EA"
+        ]
+      },
+      "on-tonal-dark": {
+        "role": "primary",
+        "displayName": "On Tonal (dark)",
+        "canonical": "oklch(90.8% 0.033 165)",
+        "tonalRamp": [
+          "#000F08",
+          "#132920",
+          "#2F463B",
+          "#4C6459",
+          "#6B8478",
+          "#8CA599",
+          "#B1CBBF",
+          "#DBF6E9"
+        ]
+      },
+      "brand-green-dark": {
+        "role": "primary",
+        "displayName": "Brand Green (dark)",
+        "canonical": "oklch(81.1% 0.089 168)",
+        "tonalRamp": [
+          "#001504",
+          "#00301B",
+          "#004E36",
+          "#186D54",
+          "#408E73",
+          "#63B094",
+          "#89D7B9",
+          "#B3FFE3"
+        ]
+      },
+      "on-brand-green-dark": {
+        "role": "primary",
+        "displayName": "On Brand Green (dark)",
+        "canonical": "oklch(30.3% 0.060 170)",
+        "tonalRamp": [
+          "#001207",
+          "#002D20",
+          "#174A3B",
+          "#386959",
+          "#588978",
+          "#79AB99",
+          "#9ED1BE",
+          "#C7FCE8"
+        ]
+      },
+      "moss-shell-dark": {
+        "role": "secondary",
+        "displayName": "Moss Shell (dark)",
+        "canonical": "oklch(29.5% 0.040 169)",
+        "tonalRamp": [
+          "#001008",
+          "#0D2A21",
+          "#2A473C",
+          "#47655A",
+          "#668579",
+          "#87A79A",
+          "#ACCDC0",
+          "#D6F8EA"
+        ]
+      },
+      "on-shell-dark": {
+        "role": "secondary",
+        "displayName": "On Shell (dark)",
+        "canonical": "oklch(92.4% 0.018 161)",
+        "tonalRamp": [
+          "#050E09",
+          "#1C2721",
+          "#38433D",
+          "#55615A",
+          "#74817A",
+          "#95A29B",
+          "#BAC8C0",
+          "#E4F3EA"
+        ]
+      },
+      "on-shell-muted-dark": {
+        "role": "secondary",
+        "displayName": "On Shell Muted (dark)",
+        "canonical": "oklch(79.1% 0.033 163)",
+        "tonalRamp": [
+          "#000F07",
+          "#14291F",
+          "#30453B",
+          "#4D6458",
+          "#6C8478",
+          "#8DA599",
+          "#B2CBBE",
+          "#DCF6E8"
+        ]
+      },
+      "on-shell-honey-dark": {
+        "role": "tertiary",
+        "displayName": "Header Honey (dark)",
+        "canonical": "oklch(82.8% 0.124 81)",
+        "tonalRamp": [
+          "#1F0100",
+          "#411600",
+          "#603400",
+          "#815300",
+          "#A37400",
+          "#C69536",
+          "#EDBB5F",
+          "#FFE8A0"
+        ]
+      },
+      "shell-indicator-dark": {
+        "role": "secondary",
+        "displayName": "Shell Indicator (dark)",
+        "canonical": "oklch(38.0% 0.043 168)",
+        "tonalRamp": [
+          "#001108",
+          "#0A2B20",
+          "#27473B",
+          "#456659",
+          "#648678",
+          "#85A899",
+          "#AACEBF",
+          "#D4F8E9"
+        ]
+      },
+      "honey-dark": {
+        "role": "tertiary",
+        "displayName": "Honey (dark)",
+        "canonical": "oklch(77.3% 0.138 78)",
+        "tonalRamp": [
+          "#200000",
+          "#451000",
+          "#653000",
+          "#875000",
+          "#A97000",
+          "#CD921F",
+          "#F5B850",
+          "#FFE7A1"
+        ]
+      },
+      "on-honey-dark": {
+        "role": "tertiary",
+        "displayName": "On Honey (dark)",
+        "canonical": "oklch(23.3% 0.049 78)",
+        "tonalRamp": [
+          "#160700",
+          "#312104",
+          "#4E3C21",
+          "#6D5A3E",
+          "#8E7A5D",
+          "#B09B7D",
+          "#D6C1A1",
+          "#FFEBCB"
+        ]
+      },
+      "honey-text-dark": {
+        "role": "tertiary",
+        "displayName": "Honey Text (dark)",
+        "canonical": "oklch(82.8% 0.124 81)",
+        "tonalRamp": [
+          "#1F0100",
+          "#411600",
+          "#603400",
+          "#815300",
+          "#A37400",
+          "#C69536",
+          "#EDBB5F",
+          "#FFE8A0"
+        ]
+      },
+      "honey-container-dark": {
+        "role": "tertiary",
+        "displayName": "Honey Container (dark)",
+        "canonical": "oklch(31.1% 0.048 81)",
+        "tonalRamp": [
+          "#150800",
+          "#302105",
+          "#4D3D21",
+          "#6C5B3E",
+          "#8C7B5D",
+          "#AE9C7D",
+          "#D4C2A2",
+          "#FFECCB"
+        ]
+      },
+      "on-honey-container-dark": {
+        "role": "tertiary",
+        "displayName": "On Honey Container (dark)",
+        "canonical": "oklch(91.3% 0.080 79)",
+        "tonalRamp": [
+          "#1B0400",
+          "#381D00",
+          "#563A00",
+          "#755823",
+          "#977843",
+          "#B99964",
+          "#E0BF89",
+          "#FFE9B2"
+        ]
+      },
+      "growth-line-dark": {
+        "role": "neutral",
+        "displayName": "Growth Line (dark)",
+        "canonical": "oklch(40.5% 0.023 162)",
+        "tonalRamp": [
+          "#030E08",
+          "#1A2821",
+          "#35443C",
+          "#52625A",
+          "#728279",
+          "#92A39A",
+          "#B8C9BF",
+          "#E2F4EA"
+        ]
+      },
+      "urgent-dark": {
+        "role": "neutral",
+        "displayName": "Urgent (dark)",
+        "canonical": "oklch(83.8% 0.089 27)",
+        "tonalRamp": [
+          "#260000",
+          "#460B0A",
+          "#672A25",
+          "#894842",
+          "#AC6860",
+          "#D08981",
+          "#F9AEA5",
+          "#FFD8CF"
+        ]
+      },
+      "urgent-container-dark": {
+        "role": "neutral",
+        "displayName": "Urgent Container (dark)",
+        "canonical": "oklch(32.5% 0.097 27)",
+        "tonalRamp": [
+          "#280000",
+          "#480606",
+          "#6A2722",
+          "#8C463E",
+          "#B0665D",
+          "#D4877D",
+          "#FDACA2",
+          "#FFD6CB"
+        ]
+      },
+      "warning-dark": {
+        "role": "neutral",
+        "displayName": "Warning (dark)",
+        "canonical": "oklch(83.4% 0.124 67)",
+        "tonalRamp": [
+          "#230000",
+          "#480B00",
+          "#692C00",
+          "#8B4C00",
+          "#AE6C15",
+          "#D28E40",
+          "#FAB468",
+          "#FFE2A6"
+        ]
+      },
+      "warning-container-dark": {
+        "role": "neutral",
+        "displayName": "Warning Container (dark)",
+        "canonical": "oklch(33.5% 0.074 68)",
+        "tonalRamp": [
+          "#1D0200",
+          "#3A1B00",
+          "#59370B",
+          "#79552D",
+          "#9B754C",
+          "#BD966C",
+          "#E5BC91",
+          "#FFE6BA"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "The Today header's date only."
+      },
+      "headline-large": {
+        "displayName": "Headline Large",
+        "purpose": "Defined Material role; no shipped screen relies on it."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Tab page titles on the moss header; the next item's time with tnum."
+      },
+      "headline-small": {
+        "displayName": "Headline Small",
+        "purpose": "Dialog titles."
+      },
+      "title-large": {
+        "displayName": "Title Large",
+        "purpose": "Section headings, top app bar titles, the add sheet title."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Emphasized list text, the class in progress, notice card titles."
+      },
+      "title-small": {
+        "displayName": "Title Small",
+        "purpose": "Settings group headings in brand green, action rows."
+      },
+      "body-large": {
+        "displayName": "Body Large",
+        "purpose": "List item headlines."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Supporting text."
+      },
+      "body-small": {
+        "displayName": "Body Small",
+        "purpose": "Sources and footnotes."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Buttons, chips, segments."
+      },
+      "label-medium": {
+        "displayName": "Label Medium",
+        "purpose": "Status words, countdowns, navigation labels."
+      },
+      "label-small": {
+        "displayName": "Label Small",
+        "purpose": "End times under start times."
+      },
+      "numerals": {
+        "displayName": "Numerals",
+        "purpose": "Every column of times; tabular figures."
+      }
+    },
+    "shadows": [
+      {
+        "name": "add-button-lift",
+        "value": "0 3px 6px rgba(0,0,0,0.2), 0 1px 3px rgba(0,0,0,0.12)",
+        "purpose": "Approximation of Material shadowElevation 6dp on the floating add button, the only custom shadow."
+      }
+    ],
+    "motion": [
+      {
+        "name": "lip-reveal",
+        "value": "900ms cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "The honey lip slides once from the top of the day to now on the day's first open of Today; placed directly when system animations are off."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "rail",
+        "value": "600dp"
+      },
+      {
+        "name": "content-max",
+        "value": "720dp"
+      },
+      {
+        "name": "today-two-column",
+        "value": "760dp"
+      },
+      {
+        "name": "today-max",
+        "value": "1080dp"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Filled brand-green pill for the main choice in a block.",
+      "html": "<button class=\"ds-btn-primary\">设置时间</button>",
+      "css": ".ds-btn-primary { font-family: Roboto, 'Noto Sans CJK SC', sans-serif; background: #176B57; color: #FFFFFF; font-size: 15px; font-weight: 600; line-height: 20px; min-height: 44px; padding: 10px 24px; border: none; border-radius: 9999px; cursor: pointer; transition: background 0.15s; } .ds-btn-primary:hover { background: #135C4A; } .ds-btn-primary:focus-visible { outline: 2px solid #176B57; outline-offset: 2px; } .ds-btn-primary:active { background: #0F4D3E; } .ds-btn-primary:disabled { background: rgba(24,32,28,0.12); color: rgba(24,32,28,0.38); cursor: default; }"
+    },
+    {
+      "name": "Tonal Button",
+      "kind": "button",
+      "refersTo": "button-tonal",
+      "description": "Tonal mint pill for the secondary choice beside a primary; the compact variant serves toolbars.",
+      "html": "<button class=\"ds-btn-tonal\">不需要</button> <button class=\"ds-btn-tonal ds-btn-compact\">今天</button>",
+      "css": ".ds-btn-tonal { font-family: Roboto, 'Noto Sans CJK SC', sans-serif; background: #D5E5DB; color: #0B2A20; font-size: 15px; font-weight: 600; line-height: 20px; min-height: 44px; padding: 10px 24px; border: none; border-radius: 9999px; cursor: pointer; transition: background 0.15s; } .ds-btn-tonal:hover { background: #C6DACD; } .ds-btn-tonal:focus-visible { outline: 2px solid #176B57; outline-offset: 2px; } .ds-btn-compact { min-height: 40px; padding: 8px 16px; }"
+    },
+    {
+      "name": "Floating Add Button",
+      "kind": "button",
+      "refersTo": "fab-add",
+      "description": "The one floating action: a honey rounded square read as 添加任务.",
+      "html": "<button class=\"ds-fab\" aria-label=\"添加任务\"><svg width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"><path d=\"M12 5v14M5 12h14\"/></svg></button>",
+      "css": ".ds-fab { width: 56px; height: 56px; display: inline-flex; align-items: center; justify-content: center; background: #B8780F; color: #1F1400; border: none; border-radius: 16px; box-shadow: 0 3px 6px rgba(0,0,0,0.2), 0 1px 3px rgba(0,0,0,0.12); cursor: pointer; } .ds-fab:hover { background: #A86C0B; } .ds-fab:focus-visible { outline: 2px solid #176B57; outline-offset: 2px; }"
+    },
+    {
+      "name": "Filter Chips",
+      "kind": "chip",
+      "refersTo": "chip-filter-selected",
+      "description": "Single-choice filter row; selected is tonal with a check, unselected is outlined.",
+      "html": "<div class=\"ds-chips\"><button class=\"ds-chip ds-chip-on\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5 12.5l4.5 4.5L19 7.5\"/></svg>待完成</button><button class=\"ds-chip\">已完成</button><button class=\"ds-chip\">全部</button></div>",
+      "css": ".ds-chips { display: flex; gap: 8px; } .ds-chip { font-family: Roboto, 'Noto Sans CJK SC', sans-serif; display: inline-flex; align-items: center; gap: 8px; min-height: 32px; padding: 6px 16px; font-size: 15px; font-weight: 600; line-height: 20px; color: #45524A; background: transparent; border: 1px solid #6F7D75; border-radius: 8px; cursor: pointer; } .ds-chip:hover { background: rgba(23,107,87,0.06); } .ds-chip:focus-visible { outline: 2px solid #176B57; outline-offset: 2px; } .ds-chip-on { background: #D5E5DB; color: #0B2A20; border-color: transparent; padding-left: 8px; }"
+    },
+    {
+      "name": "Segmented Control",
+      "kind": "chip",
+      "refersTo": "segmented-control",
+      "description": "Material segmented buttons: equal segments in one outlined pill-ish container, selected tonal with a check.",
+      "html": "<div class=\"ds-seg\"><button class=\"ds-seg-item ds-seg-on\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5 12.5l4.5 4.5L19 7.5\"/></svg>清单</button><button class=\"ds-seg-item\">月历</button></div>",
+      "css": ".ds-seg { display: flex; border: 1px solid #6F7D75; border-radius: 20px; overflow: hidden; } .ds-seg-item { font-family: Roboto, 'Noto Sans CJK SC', sans-serif; flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; font-size: 15px; font-weight: 600; color: #18201C; background: transparent; border: none; cursor: pointer; } .ds-seg-item + .ds-seg-item { border-left: 1px solid #6F7D75; } .ds-seg-item:hover { background: rgba(23,107,87,0.06); } .ds-seg-item:focus-visible { outline: 2px solid #176B57; outline-offset: -2px; } .ds-seg-on { background: #D5E5DB; color: #0B2A20; }"
+    },
+    {
+      "name": "Navigation Bar",
+      "kind": "nav",
+      "refersTo": "nav-bar",
+      "description": "Phone navigation under 600dp: pale surface, tonal mint indicator on the selected tab.",
+      "html": "<nav class=\"ds-navbar\"><a class=\"ds-nav-item ds-nav-on\"><span class=\"ds-nav-ind\"><svg width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\"><circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4\"/></svg></span>今天</a><a class=\"ds-nav-item\"><span class=\"ds-nav-ind\"><svg width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\"><rect x=\"4\" y=\"5\" width=\"16\" height=\"15\" rx=\"2\"/><path d=\"M4 10h16M8 3v4M16 3v4\"/></svg></span>日程</a><a class=\"ds-nav-item\"><span class=\"ds-nav-ind\"><svg width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\"><path d=\"M4 13l2.5-7h11L20 13v6H4z\"/><path d=\"M4 13h5l1 2h4l1-2h5\"/></svg></span>收件箱</a><a class=\"ds-nav-item\"><span class=\"ds-nav-ind\"><svg width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\"><path d=\"M4 8h16M4 16h16\"/><circle cx=\"9\" cy=\"8\" r=\"2\"/><circle cx=\"15\" cy=\"16\" r=\"2\"/></svg></span>设置</a></nav>",
+      "css": ".ds-navbar { font-family: Roboto, 'Noto Sans CJK SC', sans-serif; display: flex; background: #F8FAF6; padding: 12px 0 16px; } .ds-nav-item { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 13px; font-weight: 500; line-height: 18px; color: #45524A; cursor: pointer; text-decoration: none; } .ds-nav-ind { width: 64px; height: 32px; display: flex; align-items: center; justify-content: center; border-radius: 16px; transition: background 0.15s; } .ds-nav-item:hover .ds-nav-ind { background: rgba(23,107,87,0.08); } .ds-nav-item:focus-visible { outline: 2px solid #176B57; outline-offset: 2px; } .ds-nav-on { color: #18201C; } .ds-nav-on .ds-nav-ind { background: #D5E5DB; color: #0B2A20; }"
+    },
+    {
+      "name": "Moss Navigation Rail",
+      "kind": "nav",
+      "refersTo": "nav-rail",
+      "description": "Tablet navigation from 600dp: moss rail with the honey shell mark and a deeper moss indicator.",
+      "html": "<nav class=\"ds-rail\"><svg class=\"ds-rail-mark\" width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#F3C66B\" stroke-width=\"2\" stroke-linecap=\"round\"><path d=\"M5 15c0-4.4 3.1-8 7-8s6.5 2.7 6.5 6-2.4 5-5 5-4-1.6-4-3.4 1.5-3.1 3.1-3.1 2.4 1 2.4 2.3\"/><path d=\"M3 18.5h18\"/></svg><a class=\"ds-rail-item ds-rail-on\"><span class=\"ds-rail-ind\"><svg width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\"><circle cx=\"12\" cy=\"12\" r=\"4\"/></svg></span>今天</a><a class=\"ds-rail-item\"><span class=\"ds-rail-ind\"><svg width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\"><rect x=\"4\" y=\"5\" width=\"16\" height=\"15\" rx=\"2\"/><path d=\"M4 10h16\"/></svg></span>日程</a></nav>",
+      "css": ".ds-rail { font-family: Roboto, 'Noto Sans CJK SC', sans-serif; width: 80px; min-height: 260px; background: #1E4A3B; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 20px 0; } .ds-rail-mark { margin-bottom: 12px; } .ds-rail-item { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 13px; font-weight: 500; color: #B9CEC2; cursor: pointer; } .ds-rail-ind { width: 56px; height: 32px; display: flex; align-items: center; justify-content: center; border-radius: 16px; } .ds-rail-item:hover .ds-rail-ind { background: rgba(238,244,239,0.08); } .ds-rail-item:focus-visible { outline: 2px solid #EEF4EF; outline-offset: 2px; } .ds-rail-on { color: #EEF4EF; } .ds-rail-on .ds-rail-ind { background: #2F6352; }"
+    },
+    {
+      "name": "Moss Header",
+      "kind": "custom",
+      "refersTo": "shell-header",
+      "description": "Today's moss header: date in Display, week and counts, the next item's time in header honey.",
+      "html": "<header class=\"ds-shell\"><div class=\"ds-shell-date\">10月19日 周一</div><div class=\"ds-shell-sub\">第 8 周 · 3 节课，1 项第二课堂，3 项截止</div><div class=\"ds-shell-next\"><span class=\"ds-shell-time\">19:00</span><span><span class=\"ds-shell-title\">讲座：量子信息入门</span><span class=\"ds-shell-sub\">东区礼堂 · 进行中，20:30 结束</span></span></div></header>",
+      "css": ".ds-shell { font-family: Roboto, 'Noto Sans CJK SC', sans-serif; background: #1E4A3B; color: #EEF4EF; padding: 20px 16px; } .ds-shell-date { font-size: 34px; line-height: 42px; font-weight: 700; } .ds-shell-sub { display: block; font-size: 15px; line-height: 22px; color: #B9CEC2; } .ds-shell-next { display: flex; gap: 14px; margin-top: 18px; } .ds-shell-time { font-size: 26px; line-height: 34px; font-weight: 700; color: #F3C66B; font-feature-settings: 'tnum'; } .ds-shell-title { display: block; font-size: 21px; line-height: 28px; font-weight: 700; }"
+    },
+    {
+      "name": "Growth-Line Timeline",
+      "kind": "custom",
+      "refersTo": "timeline-lip",
+      "description": "The signature axis: hairline growth lines for the past, the honey lip for now, a solid brand-green line ahead; rows sized by duration.",
+      "html": "<div class=\"ds-tl\"><div class=\"ds-tl-axis\"><div class=\"ds-tl-past\"></div><div class=\"ds-tl-lip\"></div><div class=\"ds-tl-future\"></div></div><div class=\"ds-tl-row ds-tl-faded\" style=\"height:76px\"><span class=\"ds-tl-time\">07:50</span><span>线性代数(B1)</span></div><div class=\"ds-tl-row ds-tl-now\"><span class=\"ds-tl-time\">10:20</span><span>现在</span></div><div class=\"ds-tl-row\" style=\"height:76px\"><span class=\"ds-tl-time ds-tl-ink\">14:00</span><span>程序设计 II</span></div></div>",
+      "css": ".ds-tl { font-family: Roboto, 'Noto Sans CJK SC', sans-serif; position: relative; background: #EEF2EC; padding: 8px 0; color: #18201C; font-size: 17px; line-height: 24px; } .ds-tl-axis { position: absolute; left: 59px; top: 8px; bottom: 8px; width: 14px; display: flex; flex-direction: column; align-items: center; } .ds-tl-past { width: 14px; height: 92px; background: repeating-linear-gradient(to bottom, #9DB0A4 0 1px, transparent 1px 4px); } .ds-tl-lip { width: 22px; height: 5px; flex: none; border-radius: 3px; background: #B8780F; } .ds-tl-future { flex: 1; width: 2px; background: #176B57; } .ds-tl-row { display: flex; gap: 36px; min-height: 56px; align-items: flex-start; padding-top: 6px; cursor: pointer; } .ds-tl-row:hover { background: rgba(23,107,87,0.04); } .ds-tl-time { width: 44px; text-align: right; font-size: 15px; font-weight: 600; font-feature-settings: 'tnum'; } .ds-tl-faded { color: #45524A; } .ds-tl-now { min-height: 32px; height: 32px; align-items: center; padding-top: 0; color: #8A5A00; font-size: 13px; font-weight: 500; }"
+    },
+    {
+      "name": "Notice Card",
+      "kind": "card",
+      "refersTo": "card-notice",
+      "description": "The filled honey-container card for things that ask the user to act; plain blocks have no container.",
+      "html": "<section class=\"ds-notice\"><h3>待确认</h3><p>“下周之前请大家把选课确认表交给班长”</p><small>原文里没有读到日期</small></section>",
+      "css": ".ds-notice { font-family: Roboto, 'Noto Sans CJK SC', sans-serif; background: #F6E3BC; color: #2E1F00; border-radius: 16px; padding: 16px; } .ds-notice h3 { margin: 0 0 8px; font-size: 17px; line-height: 24px; font-weight: 600; } .ds-notice p { margin: 0; font-size: 17px; line-height: 24px; } .ds-notice small { font-size: 13px; line-height: 18px; }"
+    },
+    {
+      "name": "Task Row",
+      "kind": "custom",
+      "refersTo": "check-circle",
+      "description": "Check ring in its urgency color, title and source, tabular due label; a task done today stays with a 1dp strike.",
+      "html": "<div class=\"ds-task\"><button class=\"ds-check\" aria-label=\"完成任务：开题报告初稿\"></button><div class=\"ds-task-text\"><div>开题报告初稿</div><small>微信 · 课题组群</small></div><span class=\"ds-task-due\">周四 23:59</span></div><div class=\"ds-task ds-task-done\"><button class=\"ds-check ds-check-on\" aria-label=\"恢复任务：图书馆还书\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#FFFFFF\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5 12.5l4.5 4.5L19 7.5\"/></svg></button><div class=\"ds-task-text\"><div>图书馆还书</div><small>自动测试</small></div><span class=\"ds-task-due\">今天完成</span></div>",
+      "css": ".ds-task { font-family: Roboto, 'Noto Sans CJK SC', sans-serif; display: flex; align-items: center; min-height: 56px; background: #EEF2EC; color: #18201C; border-bottom: 1px solid #C5D0C8; } .ds-check { width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; background: none; border: none; cursor: pointer; } .ds-check::before { content: ''; width: 18px; height: 18px; border: 2px solid #6F7D75; border-radius: 50%; } .ds-check:hover::before { border-color: #176B57; } .ds-check:focus-visible { outline: 2px solid #176B57; border-radius: 50%; } .ds-check-on::before { display: none; } .ds-check-on svg { width: 22px; height: 22px; padding: 3px; box-sizing: border-box; background: #176B57; border-radius: 50%; } .ds-task-text { flex: 1; font-size: 17px; line-height: 24px; } .ds-task-text small { color: #45524A; font-size: 13px; line-height: 18px; } .ds-task-due { font-size: 13px; font-weight: 500; color: #45524A; font-feature-settings: 'tnum'; padding: 0 4px 0 8px; } .ds-task-done .ds-task-text div { text-decoration: line-through; color: #45524A; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "蜗壳 · 生长纹 (The Growing Shell)",
+    "overview": "The day is a snail shell growing one ring at a time. What has already been lived is laid down as fine hairline growth lines, \"now\" is the shell's honey lip, and what is still ahead is one clean moss-green line. Everything else in the app exists to keep that reading quiet and exact: a moss shell owns the top of every page (and the navigation rail on tablets), the lichen-green ground carries lists directly with no card frames, and hierarchy comes from type size and space rather than containers.\n\nThis is an Operate surface for students: glanced at on the way to class, ticked one-handed between lectures, read in a dark dorm at night. Structure, navigation and controls are stock Material 3 (navigation bar on phones, navigation rail from 600dp, snackbars, segmented buttons, filter chips, bottom sheet, 28dp dialogs). The world contributes only four things on top: the palette, the Chinese-tuned type ramp, the density, and the growth-line signature. Light and dark are both first-class and follow the system; Material You dynamic color is deliberately not used, because the brand palette is the content of this direction.\n\nThe direction rejects the category default it was chosen against: a grey ground with one accent and a stack of identical white cards.",
+    "keyCharacteristics": [
+      "Moss shell (top region, top app bars, tablet rail) over a lichen ground (`#EEF2EC` light, `#0F1512` dark).",
+      "Lists sit straight on the ground; only notice and alert cards are filled containers.",
+      "One line weight in the whole app: 1dp, for separators, ticks, growth lines and strike-through.",
+      "Honey is scarce: the \"now\" lip, the next item's time on the moss header, and the add button.",
+      "Times are always tabular figures, so a column of times aligns.",
+      "Urgency is never color alone: every urgency color travels with text (\"还剩 2 小时\", \"已逾期\")."
+    ],
+    "rules": [
+      {
+        "name": "The Honey Is Now Rule",
+        "body": "Honey (`honey`, `on-shell-honey`, `honey-text`) marks only \"now\", the next time, and the one add button. A second honey element on a screen dilutes the lip; new emphasis uses brand green or type size instead.",
+        "section": "colors"
+      },
+      {
+        "name": "The Exact Ground Rule",
+        "body": "The grounds are `#EEF2EC` and `#0F1512`, exactly. Do not lighten the light ground to white or lift the dark ground to grey; the moss shell and the growth lines are tuned against these two values.",
+        "section": "colors"
+      },
+      {
+        "name": "The Measured Contrast Rule",
+        "body": "Every text color reaches 4.5:1 on the ground, the surface and the raised surface; `control-outline` and `honey` reach 3:1 as control edges and graphics; `growth-line` and `ink-disabled` are below that and never carry text. `ThemeColorsTest` enforces these ratios and keeps `res/values(-night)/colors.xml` in step with the Compose palette; a new color joins that test before it ships.",
+        "section": "colors"
+      },
+      {
+        "name": "The Tabular Time Rule",
+        "body": "Any time or date that sits in a column or beside another time uses tabular figures (`numerals`, or the role in use plus `tnum`), so 07:50 and 19:00 align digit for digit.",
+        "section": "typography"
+      },
+      {
+        "name": "The sp Rule",
+        "body": "All type is in sp and follows the system font scale; layouts that hold text (the timeline time column, timeline row minimums, 24-hour gutters) grow with the font scale rather than clipping.",
+        "section": "typography"
+      },
+      {
+        "name": "The No-Frame Rule",
+        "body": "Plain content blocks (`SurfaceCard` in its default tone) draw no container, no border and no shadow; the heading and type size group them. Only things that ask the user to act get a filled card.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** keep the growth-line axis undiluted: hairline hatching for the past, the 22×5dp honey lip for now, a solid 2dp brand-green line for the future, class rows sized by duration (0.8dp per minute, 56–150dp).",
+      "**Do** put the moss shell at the top of every page and in the tablet rail, with the status bar icons light over it.",
+      "**Do** set lists straight on the ground with 1dp hairline separators and a brand-green or `title-large` heading.",
+      "**Do** use tabular figures for every time in a column.",
+      "**Do** pair every urgency color with words (\"已逾期\", \"还剩 3 小时 52 分\", \"进行中\").",
+      "**Do** use stock Material 3 components and roles in this palette; add any new color to `UstcColors`, the View mirror and `ThemeColorsTest` together.",
+      "**Do** keep every touch target at least 48dp and every list row at least 56dp."
+    ],
+    "donts": [
+      "**Don't** use honey for anything beyond the now lip, the next time on the moss header, the add button and the now row's text; notices use the pale `honey-container`, not honey.",
+      "**Don't** change the grounds `#EEF2EC` and `#0F1512`, or substitute Material You dynamic color for the brand palette.",
+      "**Don't** wrap plain content in outlined or shadowed cards, or stack same-sized white cards; only notice and alert cards are filled.",
+      "**Don't** introduce a second line weight for separators; the system has one 1dp hairline.",
+      "**Don't** put readable text in `growth-line` or `ink-disabled`.",
+      "**Don't** add colored side stripes to blocks or rows, small eyebrow labels above headings, text glyphs as icons, glass blur, or gradient text.",
+      "**Don't** add a second floating action button or a custom shadow."
+    ]
+  }
+}

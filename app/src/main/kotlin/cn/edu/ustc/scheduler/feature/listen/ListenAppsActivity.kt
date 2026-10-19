@@ -3,7 +3,6 @@ package cn.edu.ustc.scheduler.feature.listen
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,10 +30,11 @@ import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import cn.edu.ustc.scheduler.ui.components.EmptyState
 import cn.edu.ustc.scheduler.ui.components.GroupedSection
-import cn.edu.ustc.scheduler.ui.components.LargeTitleScaffold
+import cn.edu.ustc.scheduler.ui.components.SubpageScaffold
 import cn.edu.ustc.scheduler.ui.theme.UstcDimens
 import cn.edu.ustc.scheduler.ui.theme.UstcTheme
 import java.util.concurrent.Executors
+import cn.edu.ustc.scheduler.feature.shell.enableShellEdgeToEdge
 
 /** Separators start at the app name: row padding, icon and the gap after it. */
 private val ICON_ROW_INSET = 16.dp + 32.dp + 12.dp
@@ -50,7 +50,7 @@ class ListenAppsActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableShellEdgeToEdge()
         selected = ListenApps.packages(this)
         worker.execute {
             val size = (40 * resources.displayMetrics.density).toInt()
@@ -76,7 +76,7 @@ class ListenAppsActivity : ComponentActivity() {
     @Composable
     private fun Screen() {
         val all = rows
-        LargeTitleScaffold(title = "监听的应用", onBack = ::finish) {
+        SubpageScaffold(title = "监听的应用", onBack = ::finish) {
             item(key = "intro") {
                 GroupedSection(
                     footer = "蜗壳只读取这里打开的应用发出的系统通知，按“任务识别方式”判断是否为任务。" +
@@ -90,7 +90,7 @@ class ListenAppsActivity : ComponentActivity() {
             }
             if (all == null) {
                 item(key = "loading") { EmptyState(title = "正在读取已安装的应用", message = "") }
-                return@LargeTitleScaffold
+                return@SubpageScaffold
             }
             val filtered = all.filter { query.isBlank() || it.entry.label.contains(query.trim(), true) || it.entry.packageName.contains(query.trim(), true) }
             val on = filtered.filter { it.entry.packageName in selected }
@@ -103,7 +103,7 @@ class ListenAppsActivity : ComponentActivity() {
                     dividerInset = ICON_ROW_INSET,
                     rows = (on.map { row -> @Composable { AppRow(row, true) } } +
                         missing.map { pkg -> @Composable { AppRow(Row(AppEntry(pkg, "$pkg（未安装）"), null), true) } })
-                        .ifEmpty { listOf(@Composable { Text("还没有选择应用", style = UstcTheme.typography.subheadline, color = UstcTheme.colors.secondaryLabel, modifier = Modifier.padding(16.dp)) }) },
+                        .ifEmpty { listOf(@Composable { Text("还没有选择应用", style = UstcTheme.typography.bodyMedium, color = UstcTheme.colors.onSurfaceVariant, modifier = Modifier.padding(16.dp)) }) },
                 )
             }
             item(key = "off") {
@@ -130,8 +130,8 @@ class ListenAppsActivity : ComponentActivity() {
             if (row.icon != null) Image(row.icon, contentDescription = null, modifier = Modifier.size(32.dp)) else Spacer(Modifier.size(32.dp))
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(row.entry.label, style = UstcTheme.typography.body, color = colors.label)
-                Text(row.entry.packageName, style = UstcTheme.typography.caption, color = colors.secondaryLabel)
+                Text(row.entry.label, style = UstcTheme.typography.bodyLarge, color = colors.onSurface)
+                Text(row.entry.packageName, style = UstcTheme.typography.labelMedium, color = colors.onSurfaceVariant)
             }
             Switch(checked = checked, onCheckedChange = null)
         }

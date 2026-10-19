@@ -131,16 +131,16 @@ internal fun UpdateCard(ui: UpdateUi, installedName: String, actions: UpdateActi
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(UstcDimens.cardCorner))
                 // A floating window: the elevated surface, as for every other dialog.
-                .background(colors.surfaceElevated)
+                .background(colors.surfaceHigh)
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     (if (offer.forced) "需要更新到 " else "发现新版本 ") + offer.versionName,
-                    style = type.title2, color = colors.label,
+                    style = type.titleLarge, color = colors.onSurface,
                 )
-                Text("当前 $installedName · 安装包 ${size(offer.manifest.apk.size)}", style = type.footnote, color = colors.secondaryLabel)
+                Text("当前 $installedName · 安装包 ${size(offer.manifest.apk.size)}", style = type.bodySmall, color = colors.onSurfaceVariant)
             }
             offer.force?.let { reason ->
                 Text(
@@ -148,10 +148,10 @@ internal fun UpdateCard(ui: UpdateUi, installedName: String, actions: UpdateActi
                         ForceReason.SECURITY -> "这是安全更新，修复了可能影响账号或数据安全的问题，更新后才能继续使用。"
                         ForceReason.MAJOR -> "这是大版本更新，旧版本不再维护，更新后才能继续使用。"
                     },
-                    style = type.footnote, color = colors.urgent,
+                    style = type.bodySmall, color = colors.urgent,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(UstcDimens.buttonCorner))
+                        .clip(RoundedCornerShape(UstcDimens.cardCorner))
                         .background(colors.urgent.copy(alpha = 0.1f))
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                 )
@@ -174,15 +174,15 @@ private fun ReleaseNotesList(releases: List<ReleaseNotes>) {
         for (release in releases) {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(release.versionName, style = type.subheadline, fontWeight = FontWeight.SemiBold, color = colors.label)
-                    if (release.date.isNotBlank()) Text(release.date, style = type.footnote, color = colors.secondaryLabel)
+                    Text(release.versionName, style = type.bodyMedium, fontWeight = FontWeight.SemiBold, color = colors.onSurface)
+                    if (release.date.isNotBlank()) Text(release.date, style = type.bodySmall, color = colors.onSurfaceVariant)
                     if (release.security) Tag("安全更新", colors.urgent)
-                    if (release.major) Tag("大版本", colors.accent)
+                    if (release.major) Tag("大版本", colors.primary)
                 }
                 for (note in release.notes) {
                     Row {
-                        Text("•  ", style = type.subheadline, color = colors.secondaryLabel)
-                        Text(note, style = type.subheadline, color = colors.label)
+                        Text("•  ", style = type.bodyMedium, color = colors.onSurfaceVariant)
+                        Text(note, style = type.bodyMedium, color = colors.onSurface)
                     }
                 }
             }
@@ -193,7 +193,7 @@ private fun ReleaseNotesList(releases: List<ReleaseNotes>) {
 @Composable
 private fun Tag(text: String, color: Color) {
     Text(
-        text, style = UstcTheme.typography.caption, fontWeight = FontWeight.SemiBold, color = color,
+        text, style = UstcTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = color,
         modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(color.copy(alpha = 0.12f)).padding(horizontal = 5.dp, vertical = 1.dp),
     )
 }
@@ -213,10 +213,10 @@ private fun StepArea(ui: UpdateUi, actions: UpdateActions) {
                 LinearProgressIndicator(
                     progress = { if (step.total > 0) step.read.toFloat() / step.total else 0f },
                     modifier = Modifier.fillMaxWidth(),
-                    color = colors.accent,
-                    trackColor = colors.separator,
+                    color = colors.primary,
+                    trackColor = colors.hairline,
                 )
-                Text("正在下载 ${size(step.read)} / ${size(step.total)}", style = type.footnote, color = colors.secondaryLabel)
+                Text("正在下载 ${size(step.read)} / ${size(step.total)}", style = type.bodySmall, color = colors.onSurfaceVariant)
                 Decline(forced, actions, later = "取消下载")
             }
             is UpdateStep.Ready -> {
@@ -224,17 +224,17 @@ private fun StepArea(ui: UpdateUi, actions: UpdateActions) {
                     step.needsPermission -> "需要允许“蜗壳日程”安装应用：点“去开启”，打开开关后返回这里继续。"
                     else -> step.note
                 }
-                hint?.let { Text(it, style = type.footnote, color = colors.secondaryLabel) }
+                hint?.let { Text(it, style = type.bodySmall, color = colors.onSurfaceVariant) }
                 PillButton(if (step.needsPermission) "去开启" else "安装", actions::install, Modifier.fillMaxWidth())
                 Decline(forced, actions)
             }
             is UpdateStep.Installing -> {
-                Text("请在系统安装界面确认。安装完成后重新打开蜗壳日程即可。", style = type.footnote, color = colors.secondaryLabel)
+                Text("请在系统安装界面确认。安装完成后重新打开蜗壳日程即可。", style = type.bodySmall, color = colors.onSurfaceVariant)
                 PillButton("重新打开安装界面", actions::install, Modifier.fillMaxWidth(), primary = false)
                 Decline(forced, actions)
             }
             is UpdateStep.Failed -> {
-                Text(step.message, style = type.footnote, color = colors.urgent)
+                Text(step.message, style = type.bodySmall, color = colors.urgent)
                 PillButton("重试", actions::retry, Modifier.fillMaxWidth())
                 Decline(forced, actions)
             }
@@ -247,11 +247,11 @@ private fun StepArea(ui: UpdateUi, actions: UpdateActions) {
 private fun Decline(forced: Boolean, actions: UpdateActions, later: String = "以后再说", skip: Boolean = false) {
     val colors = UstcTheme.colors
     if (forced) {
-        TextAction("退出应用", actions::quit, colors.secondaryLabel)
+        TextAction("退出应用", actions::quit, colors.onSurfaceVariant)
     } else {
         Row(Modifier.fillMaxWidth()) {
-            if (skip) TextAction("跳过此版本", actions::skip, colors.secondaryLabel, Modifier.weight(1f))
-            TextAction(later, actions::later, colors.accent, Modifier.weight(1f))
+            if (skip) TextAction("跳过此版本", actions::skip, colors.onSurfaceVariant, Modifier.weight(1f))
+            TextAction(later, actions::later, colors.primary, Modifier.weight(1f))
         }
     }
 }
@@ -259,10 +259,10 @@ private fun Decline(forced: Boolean, actions: UpdateActions, later: String = "�
 @Composable
 private fun TextAction(text: String, onClick: () -> Unit, color: Color, modifier: Modifier = Modifier) {
     Text(
-        text, style = UstcTheme.typography.subheadline, fontWeight = FontWeight.SemiBold, color = color, textAlign = TextAlign.Center,
+        text, style = UstcTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = color, textAlign = TextAlign.Center,
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(UstcDimens.buttonCorner))
+            .clip(RoundedCornerShape(UstcDimens.cardCorner))
             .clickable(role = Role.Button, onClick = onClick)
             .padding(vertical = 10.dp),
     )

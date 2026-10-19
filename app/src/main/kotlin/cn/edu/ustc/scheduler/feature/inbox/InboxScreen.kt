@@ -34,6 +34,7 @@ import cn.edu.ustc.scheduler.ui.components.CardHeader
 import cn.edu.ustc.scheduler.ui.components.PillButton
 import cn.edu.ustc.scheduler.ui.components.SurfaceCard
 import cn.edu.ustc.scheduler.ui.components.TabPage
+import cn.edu.ustc.scheduler.ui.theme.UstcDimens
 import cn.edu.ustc.scheduler.ui.theme.UstcTheme
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -101,7 +102,7 @@ fun InboxScreen(
             )
             Text(
                 pasteNote(mode),
-                style = UstcTheme.typography.footnote, color = colors.secondaryLabel, modifier = Modifier.padding(top = 8.dp),
+                style = UstcTheme.typography.bodySmall, color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp),
             )
         }
         SurfaceCard {
@@ -109,16 +110,16 @@ fun InboxScreen(
             if (log.isEmpty()) {
                 Text(
                     if (listening) "还没有收到通知。新的通知判断后会列在这里。" else "在设置里开启“读取通知”后，每条通知的判断结果会列在这里。",
-                    style = UstcTheme.typography.subheadline, color = colors.secondaryLabel,
+                    style = UstcTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
                 )
             } else {
                 log.forEachIndexed { index, entry ->
-                    if (index > 0) Box(Modifier.padding(start = 18.dp).fillMaxWidth().height(0.5.dp).background(colors.separator))
+                    if (index > 0) Box(Modifier.padding(start = 18.dp).fillMaxWidth().height(UstcDimens.hairline).background(colors.hairline))
                     LogRow(entry)
                 }
                 Text(
                     "只记录来源和判断原因，不保存通知原文。最多保留 30 条。",
-                    style = UstcTheme.typography.footnote, color = colors.secondaryLabel, modifier = Modifier.padding(top = 8.dp),
+                    style = UstcTheme.typography.bodySmall, color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp),
                 )
             }
         }
@@ -128,25 +129,25 @@ fun InboxScreen(
 @Composable
 private fun LogRow(entry: TriageLogEntry) {
     val colors = UstcTheme.colors
-    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.Top) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.Top) {
         Box(
             Modifier.padding(top = 6.dp, end = 10.dp).size(8.dp).clip(CircleShape)
-                .background(if (entry.isTask) colors.accent else colors.outline),
+                .background(if (entry.isTask) colors.primary else colors.outline),
         )
         Column(Modifier.weight(1f)) {
             Text(
                 if (entry.isTask) "加入 ${entry.count} 项" else "没有加入",
-                style = UstcTheme.typography.subheadline, color = colors.label,
+                style = UstcTheme.typography.bodyLarge, color = colors.onSurface,
             )
             Text(
                 entry.source.ifBlank { "未知来源" } + " · " + time(entry.at),
-                style = UstcTheme.typography.caption, color = colors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                style = UstcTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             if (entry.explanation.isNotBlank()) {
-                Text(entry.explanation, style = UstcTheme.typography.caption, color = colors.secondaryLabel, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(entry.explanation, style = UstcTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
-        Text(entry.mode, style = UstcTheme.typography.caption, color = colors.secondaryLabel, modifier = Modifier.padding(start = 8.dp))
+        Text(entry.mode, style = UstcTheme.typography.labelSmall, color = colors.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp))
     }
 }
 

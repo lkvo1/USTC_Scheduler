@@ -12,21 +12,26 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
-/** Spacing (multiples of 4) and corner radii shared by every screen. */
+/** Spacing (multiples of 4), sizes and radii shared by every screen. */
 object UstcDimens {
+    /** Side margin on phones; [pageGutterWide] from 600dp up. */
     val pageGutter = 16.dp
-    /** Android's minimum touch target; list rows are never shorter. */
-    val rowMinHeight = 48.dp
+    val pageGutterWide = 24.dp
+    /** Android's minimum touch target. */
+    val touchTarget = 48.dp
+    /** Material's one-line list item; rows are never shorter. */
+    val rowMinHeight = 56.dp
     val rowPaddingHorizontal = 16.dp
     val rowPaddingVertical = 12.dp
     val cardPadding = 16.dp
-    val groupCorner = 12.dp
+    /** Space above a section heading; the space below it is 8dp. */
+    val sectionGap = 28.dp
     val cardCorner = 16.dp
-    val buttonCorner = 10.dp
+    val fieldCorner = 8.dp
+    /** The single line weight used for separators, ticks and strike-through. */
+    val hairline = 1.dp
 }
 
 @Composable
@@ -44,12 +49,11 @@ fun UstcTheme(
             colorScheme = colors.materialScheme(),
             typography = typography.material(),
             shapes = Shapes(
-                extraSmall = RoundedCornerShape(8.dp),
-                small = RoundedCornerShape(UstcDimens.buttonCorner),
-                medium = RoundedCornerShape(UstcDimens.groupCorner),
+                extraSmall = RoundedCornerShape(UstcDimens.fieldCorner),
+                small = RoundedCornerShape(8.dp),
+                medium = RoundedCornerShape(12.dp),
                 large = RoundedCornerShape(UstcDimens.cardCorner),
-                // Dialogs: the same radius as the View dialogs and the large cards.
-                extraLarge = RoundedCornerShape(UstcDimens.cardCorner),
+                extraLarge = RoundedCornerShape(28.dp),
             ),
             content = content,
         )
@@ -57,55 +61,52 @@ fun UstcTheme(
 }
 
 /**
- * Every Material color role, so no component falls back to the baseline purple scheme: dialogs
- * use surfaceContainerHigh, switch tracks surfaceContainerHighest, sliders secondaryContainer.
+ * Every Material color role from the shell palette, so no component falls back to the baseline
+ * purple scheme. Elevation is tonal (surfaceContainer levels), never a tint overlay.
  */
 private fun UstcColors.materialScheme(): ColorScheme {
     val base = if (isDark) darkColorScheme() else lightColorScheme()
-    val accentTint = accent.copy(alpha = 0.16f).compositeOver(surface)
-    val neutral = fillStrong.compositeOver(surface)
     return base.copy(
-        primary = accent, onPrimary = onAccent,
-        primaryContainer = accentTint, onPrimaryContainer = label,
-        inversePrimary = if (isDark) LightUstcColors.accent else DarkUstcColors.accent,
-        secondary = accent, onSecondary = onAccent,
-        secondaryContainer = neutral, onSecondaryContainer = label,
-        tertiary = accent, onTertiary = onAccent,
-        tertiaryContainer = accentTint, onTertiaryContainer = label,
-        background = background, onBackground = label,
-        surface = surface, onSurface = label,
-        surfaceVariant = fill.compositeOver(surface), onSurfaceVariant = secondaryLabel,
-        // No tonal tint: elevation shows through surfaceElevated, as in the rest of the app.
+        primary = primary, onPrimary = onPrimary,
+        primaryContainer = tonal, onPrimaryContainer = onTonal,
+        inversePrimary = if (isDark) LightUstcColors.primary else DarkUstcColors.primary,
+        secondary = primary, onSecondary = onPrimary,
+        secondaryContainer = tonal, onSecondaryContainer = onTonal,
+        tertiary = honey, onTertiary = onHoney,
+        tertiaryContainer = honeyContainer, onTertiaryContainer = onHoneyContainer,
+        background = background, onBackground = onSurface,
+        surface = surface, onSurface = onSurface,
+        surfaceVariant = tonal, onSurfaceVariant = onSurfaceVariant,
         surfaceTint = Color.Transparent,
-        inverseSurface = if (isDark) LightUstcColors.background else DarkUstcColors.surfaceElevated,
-        inverseOnSurface = if (isDark) LightUstcColors.label else DarkUstcColors.label,
-        error = urgent, onError = onAccent,
-        errorContainer = urgent.copy(alpha = 0.12f).compositeOver(surface), onErrorContainer = label,
-        outline = outline, outlineVariant = separator,
+        inverseSurface = if (isDark) LightUstcColors.onSurface else DarkUstcColors.surfaceHigh,
+        inverseOnSurface = if (isDark) LightUstcColors.background else DarkUstcColors.onSurface,
+        error = urgent, onError = if (isDark) Color(0xFF690005) else Color.White,
+        errorContainer = urgentContainer, onErrorContainer = onSurface,
+        outline = outline, outlineVariant = hairline,
         scrim = Color.Black,
-        surfaceBright = surfaceElevated, surfaceDim = background,
+        surfaceBright = surfaceHigh, surfaceDim = background,
         surfaceContainerLowest = surface, surfaceContainerLow = surface, surfaceContainer = surface,
-        surfaceContainerHigh = surfaceElevated, surfaceContainerHighest = neutral,
+        surfaceContainerHigh = surfaceHigh, surfaceContainerHighest = tonal,
     )
 }
 
-/** Material's text roles on the iOS ramp; dialog titles use headlineSmall, buttons labelLarge. */
 private fun UstcTypography.material() = Typography(
-    headlineLarge = largeTitle,
-    headlineMedium = title2,
-    headlineSmall = title3,
-    titleLarge = title2,
-    titleMedium = headline,
-    titleSmall = subheadline.copy(fontWeight = FontWeight.SemiBold),
-    bodyLarge = body,
-    bodyMedium = subheadline,
-    bodySmall = footnote,
-    labelLarge = subheadline.copy(fontWeight = FontWeight.SemiBold),
-    labelMedium = footnote,
-    labelSmall = caption,
+    displaySmall = displaySmall,
+    headlineLarge = headlineLarge,
+    headlineMedium = headlineMedium,
+    headlineSmall = headlineSmall,
+    titleLarge = titleLarge,
+    titleMedium = titleMedium,
+    titleSmall = titleSmall,
+    bodyLarge = bodyLarge,
+    bodyMedium = bodyMedium,
+    bodySmall = bodySmall,
+    labelLarge = labelLarge,
+    labelMedium = labelMedium,
+    labelSmall = labelSmall,
 )
 
-/** Access point mirroring MaterialTheme: `UstcTheme.colors.accent`. */
+/** Access point mirroring MaterialTheme: `UstcTheme.colors.primary`. */
 object UstcTheme {
     val colors: UstcColors
         @Composable @ReadOnlyComposable get() = LocalUstcColors.current

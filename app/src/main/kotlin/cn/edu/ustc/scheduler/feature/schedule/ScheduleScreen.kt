@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -46,11 +47,11 @@ import cn.edu.ustc.scheduler.feature.wellbeing.WellbeingSettings
 import cn.edu.ustc.scheduler.ui.components.CardHeader
 import cn.edu.ustc.scheduler.ui.components.CheckCircle
 import cn.edu.ustc.scheduler.ui.components.FilterChips
-import cn.edu.ustc.scheduler.ui.components.FloatingAddButton
 import cn.edu.ustc.scheduler.ui.components.PillButton
 import cn.edu.ustc.scheduler.ui.components.SegmentedControl
 import cn.edu.ustc.scheduler.ui.components.SurfaceCard
 import cn.edu.ustc.scheduler.ui.components.TabPage
+import cn.edu.ustc.scheduler.ui.theme.UstcDimens
 import cn.edu.ustc.scheduler.ui.theme.UstcTheme
 import kotlinx.coroutines.delay
 import java.time.LocalDate
@@ -58,8 +59,8 @@ import java.time.LocalDateTime
 
 /** Task actions shared by the 今天 and 日程 pages; the dialogs behind them live in MainActivity. */
 interface TaskActions {
-    /** Floating add button: choose between recording a task and pasting a notification. */
-    fun add()
+    /** "记录任务" in the add sheet: opens the task editor for a new task. */
+    fun record()
     /** Opens the paste-and-extract dialog. */
     fun paste()
     fun openTask(taskId: String)
@@ -155,7 +156,7 @@ fun ScheduleScreen(
                 )
             }
         }
-        FloatingAddButton(onClick = { actions.add() }, modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp))
+        AddButton(actions, modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp))
     }
 }
 
@@ -163,9 +164,9 @@ fun ScheduleScreen(
 private fun GroupCard(group: TaskGroup, actions: TaskActions) {
     val colors = UstcTheme.colors
     SurfaceCard {
-        CardHeader(group.title + " · " + group.items.size)
+        CardHeader(group.title, action = "${group.items.size} 项")
         group.items.forEachIndexed { index, item ->
-            if (index > 0) Box(Modifier.padding(start = 44.dp).fillMaxWidth().height(0.5.dp).background(colors.separator))
+            if (index > 0) Box(Modifier.padding(start = UstcDimens.touchTarget).fillMaxWidth().height(UstcDimens.hairline).background(colors.hairline))
             TaskRow(item, actions)
         }
     }
@@ -182,7 +183,7 @@ private fun TaskRow(item: TaskItem, actions: TaskActions) {
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
+            .heightIn(min = UstcDimens.rowMinHeight)
             // The device UI checks open a task by this description.
             .semantics { contentDescription = "日程详情：" + item.title }
             .clickable(role = Role.Button) { actions.openTask(item.id) },
@@ -196,20 +197,20 @@ private fun TaskRow(item: TaskItem, actions: TaskActions) {
         )
         Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
             Text(
-                item.title, style = UstcTheme.typography.subheadline,
-                color = if (item.done) colors.secondaryLabel else colors.label,
+                item.title, style = UstcTheme.typography.bodyLarge,
+                color = if (item.done) colors.onSurfaceVariant else colors.onSurface,
                 textDecoration = if (item.done) TextDecoration.LineThrough else null,
                 maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
-            Text(item.source, style = UstcTheme.typography.caption, color = colors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(item.source, style = UstcTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Text(
-            item.label, style = UstcTheme.typography.caption,
-            // Same rule as the ring: red when overdue or due within two hours, orange within a day.
+            item.label, style = UstcTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+            // Same rule as the ring: red when overdue or due within two hours, amber within a day.
             color = when {
                 item.overdue || item.urgency == Urgency.URGENT -> colors.urgent
                 item.urgency == Urgency.WARNING -> colors.warning
-                else -> colors.secondaryLabel
+                else -> colors.onSurfaceVariant
             },
             modifier = Modifier.padding(start = 8.dp, end = 4.dp),
         )
@@ -222,11 +223,11 @@ private fun EmptyList(filter: TaskFilter, actions: TaskActions) {
     SurfaceCard {
         Text(
             if (filter == TaskFilter.DONE) "还没有完成的任务" else "这里还是空的",
-            style = UstcTheme.typography.headline, color = colors.label,
+            style = UstcTheme.typography.titleMedium, color = colors.onSurface,
         )
         Text(
             if (filter == TaskFilter.DONE) "完成一项任务后，它会出现在这里。" else "可以点右下角的加号记录，也可以粘贴一条群通知。",
-            style = UstcTheme.typography.subheadline, color = colors.secondaryLabel, modifier = Modifier.padding(top = 4.dp),
+            style = UstcTheme.typography.bodyMedium, color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp),
         )
         if (filter != TaskFilter.DONE) {
             PillButton("粘贴一条通知", onClick = { actions.paste() }, modifier = Modifier.padding(top = 12.dp), primary = false)

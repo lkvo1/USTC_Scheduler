@@ -1,10 +1,8 @@
 package cn.edu.ustc.scheduler.feature.triage
 
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -36,7 +34,7 @@ import cn.edu.ustc.scheduler.triage.TriageMode
 import cn.edu.ustc.scheduler.triage.TriageResult
 import cn.edu.ustc.scheduler.ui.components.ActionRow
 import cn.edu.ustc.scheduler.ui.components.GroupedSection
-import cn.edu.ustc.scheduler.ui.components.LargeTitleScaffold
+import cn.edu.ustc.scheduler.ui.components.SubpageScaffold
 import cn.edu.ustc.scheduler.ui.components.ToggleRow
 import cn.edu.ustc.scheduler.ui.theme.UstcDimens
 import cn.edu.ustc.scheduler.ui.theme.UstcTheme
@@ -44,6 +42,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
+import cn.edu.ustc.scheduler.ui.components.Feedback
+import cn.edu.ustc.scheduler.feature.shell.enableShellEdgeToEdge
 
 /** Settings page: how notifications are judged to be tasks. */
 class TriageSettingsActivity : ComponentActivity() {
@@ -60,7 +60,7 @@ class TriageSettingsActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableShellEdgeToEdge()
         config = TriageService.load(this)
         triggers = config.keyword.triggers.joinToString("，")
         excludes = config.keyword.excludes.joinToString("，")
@@ -104,7 +104,7 @@ class TriageSettingsActivity : ComponentActivity() {
 
     @Composable
     private fun Screen() {
-        LargeTitleScaffold(title = "任务识别方式", onBack = ::finish) {
+        SubpageScaffold(title = "任务识别方式", onBack = ::finish) {
             item(key = "mode") {
                 GroupedSection(
                     header = "用什么判断通知里有没有任务",
@@ -148,7 +148,7 @@ class TriageSettingsActivity : ComponentActivity() {
                 GroupedSection(rows = listOf({
                     ActionRow("保存设置", onClick = {
                         TriageService.save(this@TriageSettingsActivity, current())
-                        Toast.makeText(this@TriageSettingsActivity, "已保存，之后的通知按新设置识别", Toast.LENGTH_SHORT).show()
+                        Feedback.show("已保存，之后的通知按新设置识别")
                     })
                 }))
             }
@@ -248,7 +248,7 @@ class TriageSettingsActivity : ComponentActivity() {
                     { Field("API Key", jev.apiKey, { config = config.copy(jev = jev.copy(apiKey = it)) }, secret = true) },
                     {
                         Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                            Text("判定阈值 ${String.format(Locale.ROOT, "%.2f", jev.threshold)}", style = UstcTheme.typography.body, color = UstcTheme.colors.label)
+                            Text("判定阈值 ${String.format(Locale.ROOT, "%.2f", jev.threshold)}", style = UstcTheme.typography.bodyLarge, color = UstcTheme.colors.onSurface)
                             Slider(
                                 value = jev.threshold.toFloat(),
                                 onValueChange = { config = config.copy(jev = jev.copy(threshold = (it * 20).toInt() / 20.0)) },
@@ -274,19 +274,19 @@ class TriageSettingsActivity : ComponentActivity() {
                     val result = preview
                     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
                         if (result == null) {
-                            Text("还没有判断", style = UstcTheme.typography.subheadline, color = colors.secondaryLabel)
+                            Text("还没有判断", style = UstcTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                         } else {
                             Text(
                                 (if (result.isTask) "是任务 · " else "不是任务 · ") + result.explanation,
-                                style = UstcTheme.typography.subheadline,
-                                color = if (result.error != null) colors.warning else colors.label,
+                                style = UstcTheme.typography.bodyMedium,
+                                color = if (result.error != null) colors.warning else colors.onSurface,
                             )
                             result.tasks.forEach { task ->
                                 Text(
                                     "· " + task.title + "　" + (if (task.dueAt > 0) SimpleDateFormat("M月d日 HH:mm", Locale.CHINA).format(Date(task.dueAt)) else "日期待确认"),
-                                    style = UstcTheme.typography.subheadline, color = colors.label, modifier = Modifier.padding(top = 4.dp),
+                                    style = UstcTheme.typography.bodyMedium, color = colors.onSurface, modifier = Modifier.padding(top = 4.dp),
                                 )
-                                if (task.notes.isNotBlank()) Text("  " + task.notes, style = UstcTheme.typography.footnote, color = colors.secondaryLabel)
+                                if (task.notes.isNotBlank()) Text("  " + task.notes, style = UstcTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                             }
                         }
                     }
@@ -300,18 +300,18 @@ class TriageSettingsActivity : ComponentActivity() {
         val colors = UstcTheme.colors
         val entries = log.take(10)
         val rows: List<@Composable () -> Unit> = if (entries.isEmpty()) {
-                listOf({ Text("还没有记录", style = UstcTheme.typography.subheadline, color = colors.secondaryLabel, modifier = Modifier.padding(16.dp)) })
+                listOf({ Text("还没有记录", style = UstcTheme.typography.bodyMedium, color = colors.onSurfaceVariant, modifier = Modifier.padding(16.dp)) })
             } else {
                 entries.map<TriageLogEntry, @Composable () -> Unit> { entry ->
                     {
                         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
                             Text(
                                 SimpleDateFormat("M月d日 HH:mm", Locale.CHINA).format(Date(entry.at)) + " · " + entry.source,
-                                style = UstcTheme.typography.footnote, color = colors.secondaryLabel,
+                                style = UstcTheme.typography.bodySmall, color = colors.onSurfaceVariant,
                             )
                             Text(
                                 (if (entry.isTask) "添加 ${entry.count} 项 · " else "未添加 · ") + entry.explanation,
-                                style = UstcTheme.typography.subheadline, color = colors.label,
+                                style = UstcTheme.typography.bodyMedium, color = colors.onSurface,
                             )
                         }
                     }
@@ -331,8 +331,8 @@ private fun ChoiceRow(title: String, subtitle: String, selected: Boolean, onSele
     ) {
         RadioButton(selected = selected, onClick = null)
         Column(Modifier.padding(start = 8.dp)) {
-            Text(title, style = UstcTheme.typography.body, color = colors.label)
-            if (subtitle.isNotBlank()) Text(subtitle, style = UstcTheme.typography.footnote, color = colors.secondaryLabel)
+            Text(title, style = UstcTheme.typography.bodyLarge, color = colors.onSurface)
+            if (subtitle.isNotBlank()) Text(subtitle, style = UstcTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         }
     }
 }
@@ -361,6 +361,6 @@ internal fun Field(
             keyboardOptions = KeyboardOptions(keyboardType = if (secret) KeyboardType.Password else keyboard),
             modifier = Modifier.fillMaxWidth(),
         )
-        if (error != null) Text(error, style = UstcTheme.typography.footnote, color = UstcTheme.colors.urgent, modifier = Modifier.padding(top = 4.dp))
+        if (error != null) Text(error, style = UstcTheme.typography.bodySmall, color = UstcTheme.colors.urgent, modifier = Modifier.padding(top = 4.dp))
     }
 }

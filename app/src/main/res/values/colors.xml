@@ -5,8 +5,13 @@
     the two in step.
 -->
 <resources>
-    <color name="ustc_background">#FFF2F2F7</color>
-    <color name="ustc_surface">#FFFFFFFF</color>
-    <color name="ustc_surface_elevated">#FFFFFFFF</color>
+    <color name="ustc_background">#FFEEF2EC</color>
+    <color name="ustc_surface">#FFF8FAF6</color>
+    <color name="ustc_surface_elevated">#FFFBFCF9</color>
     <color name="ustc_accent">#FF176B57</color>
+    <color name="ustc_shell">#FF1E4A3B</color>
+    <!-- Picker headers: moss under the light theme's white header text, mint under the dark theme's dark text. -->
+    <color name="ustc_picker_header">#FF1E4A3B</color>
+    <color name="ustc_on_surface">#FF18201C</color>
+    <color name="ustc_on_surface_variant">#FF45524A</color>
 </resources>

@@ -26,9 +26,10 @@ import androidx.compose.ui.unit.dp
 import cn.edu.ustc.scheduler.campus.CAMPUS_ZONE
 import cn.edu.ustc.scheduler.ui.components.CardHeader
 import cn.edu.ustc.scheduler.ui.components.GroupedSection
-import cn.edu.ustc.scheduler.ui.components.LargeTitleScaffold
+import cn.edu.ustc.scheduler.ui.components.SubpageScaffold
 import cn.edu.ustc.scheduler.ui.components.NavigationRow
 import cn.edu.ustc.scheduler.ui.components.PillButton
+import cn.edu.ustc.scheduler.ui.components.CardTone
 import cn.edu.ustc.scheduler.ui.components.SurfaceCard
 import cn.edu.ustc.scheduler.ui.components.ToggleRow
 import cn.edu.ustc.scheduler.ui.theme.UstcDimens
@@ -68,18 +69,18 @@ fun WeekLoadCard(week: WeekLoad) {
                             .fillMaxWidth()
                             .height((40f * d.score / max).dp.coerceAtLeast(3.dp))
                             .clip(RoundedCornerShape(3.dp))
-                            .background(if (today) colors.accent else colors.accent.copy(alpha = 0.35f)),
+                            .background(if (today) colors.primary else colors.primary.copy(alpha = 0.35f)),
                     )
                     Text(
-                        WEEKDAY_SHORT[d.date.dayOfWeek.value - 1].toString(), style = UstcTheme.typography.caption,
-                        color = if (today) colors.label else colors.secondaryLabel, modifier = Modifier.padding(top = 4.dp),
+                        WEEKDAY_SHORT[d.date.dayOfWeek.value - 1].toString(), style = UstcTheme.typography.labelMedium,
+                        color = if (today) colors.onSurface else colors.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp),
                     )
                 }
             }
         }
-        Text(week.line, style = UstcTheme.typography.subheadline, color = colors.label, modifier = Modifier.padding(top = 8.dp))
+        Text(week.line, style = UstcTheme.typography.bodyMedium, color = colors.onSurface, modifier = Modifier.padding(top = 8.dp))
         if (week.suggestion != null) {
-            Text(week.suggestion, style = UstcTheme.typography.caption, color = colors.secondaryLabel, modifier = Modifier.padding(top = 2.dp))
+            Text(week.suggestion, style = UstcTheme.typography.labelMedium, color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
         }
     }
 }
@@ -116,24 +117,24 @@ fun FirstStepScreen(
     onHelp: () -> Unit,
 ) {
     val colors = UstcTheme.colors
-    LargeTitleScaffold(title = WellbeingCopy.FIRST_STEP_TITLE, onBack = onBack) {
+    SubpageScaffold(title = WellbeingCopy.FIRST_STEP_TITLE, onBack = onBack) {
         if (!form.loaded) {
             item(key = "loading") { Paragraph("正在读取…", secondary = true) }
-            return@LargeTitleScaffold
+            return@SubpageScaffold
         }
         item(key = "task") { Paragraph("“" + form.taskTitle + "”") }
         val saved = form.saved
         if (saved != null) {
             item(key = "saved") {
                 SurfaceCard(cardPadding) {
-                    Text(saved, style = UstcTheme.typography.headline, color = colors.label)
-                    Text(WellbeingCopy.FIRST_STEP_NOTE, style = UstcTheme.typography.footnote, color = colors.secondaryLabel, modifier = Modifier.padding(top = 4.dp))
+                    Text(saved, style = UstcTheme.typography.titleMedium, color = colors.onSurface)
+                    Text(WellbeingCopy.FIRST_STEP_NOTE, style = UstcTheme.typography.bodySmall, color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
                 }
             }
             item(key = "done") {
                 PillButton("完成", onClick = onBack, modifier = Modifier.fillMaxWidth().padding(horizontal = UstcDimens.pageGutter, vertical = 8.dp))
             }
-            return@LargeTitleScaffold
+            return@SubpageScaffold
         }
         item(key = "action") {
             Column {
@@ -155,14 +156,14 @@ fun FirstStepScreen(
                     form.aiSteps.forEach { step ->
                         Text(
                             step.text + (step.minutes?.let { "（$it 分钟）" } ?: ""),
-                            style = UstcTheme.typography.subheadline, color = colors.accent,
+                            style = UstcTheme.typography.bodyMedium, color = colors.primary,
                             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp))
                                 .clickable(role = Role.Button) { onChange(form.copy(action = step.text.take(FirstStep.MAX_ACTION))) }
                                 .padding(vertical = 8.dp),
                         )
                     }
-                    if (form.aiSteps.isNotEmpty()) Text(AiText.LABEL, style = UstcTheme.typography.caption, color = colors.secondaryLabel)
-                    if (form.aiError != null) Text(form.aiError, style = UstcTheme.typography.caption, color = colors.warning, modifier = Modifier.padding(top = 4.dp))
+                    if (form.aiSteps.isNotEmpty()) Text(AiText.LABEL, style = UstcTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                    if (form.aiError != null) Text(form.aiError, style = UstcTheme.typography.labelMedium, color = colors.warning, modifier = Modifier.padding(top = 4.dp))
                 }
             }
         }
@@ -175,7 +176,7 @@ fun FirstStepScreen(
                     if (slot == null) onPickTime() else onChange(form.copy(start = slot.start, startLabel = slot.label))
                 }
                 if (form.startLabel != null && form.slots.none { it.label == form.startLabel }) {
-                    Text(form.startLabel, style = UstcTheme.typography.footnote, color = colors.accent, modifier = Modifier.padding(start = UstcDimens.pageGutter, top = 8.dp))
+                    Text(form.startLabel, style = UstcTheme.typography.bodySmall, color = colors.primary, modifier = Modifier.padding(start = UstcDimens.pageGutter, top = 8.dp))
                 }
             }
         }
@@ -195,8 +196,8 @@ fun FirstStepScreen(
         item(key = "save") {
             Column(Modifier.padding(horizontal = UstcDimens.pageGutter, vertical = 8.dp)) {
                 PillButton(if (form.saving) "正在保存…" else "就这么定", onClick = onSave, enabled = !form.saving, modifier = Modifier.fillMaxWidth())
-                if (form.error != null) Text(form.error, style = UstcTheme.typography.footnote, color = colors.warning, modifier = Modifier.padding(top = 6.dp))
-                Text(WellbeingCopy.FIRST_STEP_NOTE, style = UstcTheme.typography.footnote, color = colors.secondaryLabel, modifier = Modifier.padding(top = 8.dp))
+                if (form.error != null) Text(form.error, style = UstcTheme.typography.bodySmall, color = colors.warning, modifier = Modifier.padding(top = 6.dp))
+                Text(WellbeingCopy.FIRST_STEP_NOTE, style = UstcTheme.typography.bodySmall, color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
             }
         }
         item(key = "help") { HelpLink(onHelp) }
@@ -244,12 +245,12 @@ interface WorryActions {
 @Composable
 fun WorriesScreen(ui: WorryUi, actions: WorryActions) {
     val colors = UstcTheme.colors
-    LargeTitleScaffold(title = WellbeingCopy.WORRY_TITLE, onBack = actions::back) {
+    SubpageScaffold(title = WellbeingCopy.WORRY_TITLE, onBack = actions::back) {
         item(key = "intro") { Paragraph(WellbeingCopy.WORRY_INTRO, secondary = true) }
         if (ui.crisis) {
             item(key = "crisis") {
-                SurfaceCard(cardPadding.border(1.dp, colors.warning.copy(alpha = 0.6f), RoundedCornerShape(UstcDimens.cardCorner))) {
-                    Text(WellbeingCopy.HELP_CRISIS, style = UstcTheme.typography.body, color = colors.label)
+                SurfaceCard(cardPadding, tone = CardTone.Notice) {
+                    Text(WellbeingCopy.HELP_CRISIS, style = UstcTheme.typography.bodyLarge, color = colors.onSurface)
                     Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         PillButton("打 12356", onClick = actions::crisisCall, modifier = Modifier.weight(1f))
                         PillButton("还能找谁", onClick = actions::crisisHelp, modifier = Modifier.weight(1f), primary = false)
@@ -312,11 +313,11 @@ fun WorriesScreen(ui: WorryUi, actions: WorryActions) {
 private fun WorryRow(worry: Worry, ui: WorryUi, actions: WorryActions) {
     val colors = UstcTheme.colors
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
-        Text(worry.text, style = UstcTheme.typography.body, color = colors.label)
+        Text(worry.text, style = UstcTheme.typography.bodyLarge, color = colors.onSurface)
         Text(
             Instant.ofEpochMilli(worry.createdAt).atZone(CAMPUS_ZONE).toLocalDate().format(CREATED) +
                 (if (worry.state == WorryState.PARKED) " · 下周再看" else ""),
-            style = UstcTheme.typography.caption, color = colors.secondaryLabel,
+            style = UstcTheme.typography.labelMedium, color = colors.onSurfaceVariant,
         )
         Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             SmallAction("能做点什么") { actions.act(worry.id) }
@@ -335,8 +336,8 @@ private fun WorryRow(worry: Worry, ui: WorryUi, actions: WorryActions) {
         if (answer != null) {
             Box(Modifier.padding(top = 6.dp).fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(colors.background).padding(10.dp)) {
                 Column {
-                    Text(answer, style = UstcTheme.typography.subheadline, color = colors.label)
-                    Text(AiText.LABEL, style = UstcTheme.typography.caption, color = colors.secondaryLabel, modifier = Modifier.padding(top = 4.dp))
+                    Text(answer, style = UstcTheme.typography.bodyMedium, color = colors.onSurface)
+                    Text(AiText.LABEL, style = UstcTheme.typography.labelMedium, color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
                 }
             }
         }
@@ -348,7 +349,7 @@ private fun WorryRow(worry: Worry, ui: WorryUi, actions: WorryActions) {
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             )
-            Text("什么时候做？", style = UstcTheme.typography.caption, color = colors.secondaryLabel, modifier = Modifier.padding(top = 6.dp))
+            Text("什么时候做？", style = UstcTheme.typography.labelMedium, color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
             Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 ui.choices.forEach { choice -> SmallAction(choice.label) { actions.saveAction(choice.dueAt) } }
                 SmallAction("先不定") { actions.saveAction(0) }
@@ -360,8 +361,8 @@ private fun WorryRow(worry: Worry, ui: WorryUi, actions: WorryActions) {
 @Composable
 internal fun SmallAction(text: String, secondary: Boolean = false, onClick: () -> Unit) {
     Text(
-        text, style = UstcTheme.typography.footnote,
-        color = if (secondary) UstcTheme.colors.secondaryLabel else UstcTheme.colors.accent,
+        text, style = UstcTheme.typography.bodySmall,
+        color = if (secondary) UstcTheme.colors.onSurfaceVariant else UstcTheme.colors.primary,
         modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(role = Role.Button, onClick = onClick).padding(vertical = 10.dp),
     )
 }

@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Dialog window: the elevated surface with the 16dp card radius, inset like the platform one. -->
+<!-- Dialog window: the elevated surface with Material 3's 28dp dialog radius, inset like the platform one. -->
 <inset xmlns:android="http://schemas.android.com/apk/res/android"
     android:inset="16dp">
     <shape android:shape="rectangle">
-        <corners android:radius="16dp" />
+        <corners android:radius="28dp" />
         <solid android:color="?android:attr/colorBackground" />
     </shape>
 </inset>

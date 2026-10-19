@@ -64,13 +64,13 @@ import java.util.Locale
 fun UstcColors.forUrgency(urgency: Urgency): Color = when (urgency) {
     Urgency.URGENT -> urgent
     Urgency.WARNING -> warning
-    Urgency.NORMAL -> accent
-    Urgency.CALM -> secondaryLabel
+    Urgency.NORMAL -> primary
+    Urgency.CALM -> onSurfaceVariant
 }
 
 fun UstcColors.forLoad(load: DayLoad): Color = when (load) {
     DayLoad.FREE -> Color.Transparent
-    DayLoad.LIGHT -> accent
+    DayLoad.LIGHT -> primary
     DayLoad.BUSY -> warning
     DayLoad.INTENSE -> urgent
 }
@@ -117,17 +117,12 @@ fun CampusCalendarCard(
     var month by remember { mutableStateOf(YearMonth.from(today)) }
     val semester = state.snapshot?.semester
     val campus = state.snapshot?.events.orEmpty()
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(UstcDimens.cardCorner))
-            .background(colors.surface)
-            .padding(16.dp),
-    ) {
+    // No card: the calendar sits on the ground under its own heading.
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("校园日历", style = UstcTheme.typography.title2, color = colors.label)
-                Text(subtitle(state, semester, today), style = UstcTheme.typography.footnote, color = colors.secondaryLabel)
+                Text("校园日历", style = UstcTheme.typography.titleLarge, color = colors.onSurface)
+                Text(subtitle(state, semester, today), style = UstcTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             }
             if (state.loggedIn) {
                 CompactButton(if (state.syncing) "同步中…" else "同步", enabled = !state.syncing, onClick = onRefresh)
@@ -144,7 +139,7 @@ fun CampusCalendarCard(
             )
         } else if (state.error != null && !state.syncing) {
             Spacer(Modifier.height(8.dp))
-            Text("上次同步失败：${state.error}", style = UstcTheme.typography.footnote, color = colors.urgent)
+            Text("上次同步失败：${state.error}", style = UstcTheme.typography.bodySmall, color = colors.urgent)
         }
         Spacer(Modifier.height(12.dp))
         MonthHeader(month, onPrevious = { month = month.minusMonths(1) }, onNext = { month = month.plusMonths(1) },
@@ -170,7 +165,7 @@ private fun subtitle(state: CampusState, semester: SemesterInfo?, today: LocalDa
 private fun MonthHeader(month: YearMonth, onPrevious: () -> Unit, onNext: () -> Unit, onToday: () -> Unit) {
     val colors = UstcTheme.colors
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("${month.year}年${month.monthValue}月", style = UstcTheme.typography.headline, color = colors.label, modifier = Modifier.weight(1f))
+        Text("${month.year}年${month.monthValue}月", style = UstcTheme.typography.titleMedium, color = colors.onSurface, modifier = Modifier.weight(1f))
         CompactButton("今天", onClick = onToday)
         Spacer(Modifier.width(8.dp))
         CompactButton(null, onClick = onPrevious, icon = UstcIcons.ChevronLeft, description = "上个月")
@@ -194,22 +189,25 @@ private fun MonthGrid(
     val weeks = ((java.time.temporal.ChronoUnit.DAYS.between(first, last) + 1) / 7).toInt()
     Column {
         Row {
-            Text("周", style = UstcTheme.typography.caption, color = colors.secondaryLabel, textAlign = TextAlign.Center, modifier = Modifier.width(28.dp))
+            Text("周", style = UstcTheme.typography.labelMedium, color = colors.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.width(28.dp))
             listOf("一", "二", "三", "四", "五", "六", "日").forEach {
-                Text(it, style = UstcTheme.typography.caption, color = colors.secondaryLabel, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                Text(it, style = UstcTheme.typography.labelMedium, color = colors.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
             }
         }
         Spacer(Modifier.height(4.dp))
         for (row in 0 until weeks) {
             val monday = first.plusWeeks(row.toLong())
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    semester?.weekOf(monday)?.toString() ?: "",
-                    style = UstcTheme.typography.caption,
-                    color = colors.secondaryLabel,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.width(28.dp),
-                )
+            // Top-aligned: a cell whose count uses a Han character has a taller line, and centering
+            // would push the other dates down. The week number is centered on the date circles.
+            Row(verticalAlignment = Alignment.Top) {
+                Box(Modifier.width(28.dp).padding(top = 4.dp).height(32.dp), contentAlignment = Alignment.Center) {
+                    Text(
+                        semester?.weekOf(monday)?.toString() ?: "",
+                        style = UstcTheme.typography.labelMedium,
+                        color = colors.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                }
                 for (offset in 0..6) {
                     val date = monday.plusDays(offset.toLong())
                     DayCell(
@@ -255,17 +253,17 @@ private fun DayCell(
             Modifier
                 .size(32.dp)
                 .clip(CircleShape)
-                .background(if (isToday) colors.accent else Color.Transparent),
+                .background(if (isToday) colors.primary else Color.Transparent),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 date.dayOfMonth.toString(),
-                style = UstcTheme.typography.subheadline,
+                style = UstcTheme.typography.bodyMedium,
                 fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
                 color = when {
-                    isToday -> colors.onAccent
-                    !inMonth -> colors.secondaryLabel
-                    else -> colors.label
+                    isToday -> colors.onPrimary
+                    !inMonth -> colors.onSurfaceVariant
+                    else -> colors.onSurface
                 },
             )
         }
@@ -286,8 +284,10 @@ private fun DayCell(
                 deadlines > 0 -> "${events.size}·截$deadlines"
                 else -> events.size.toString()
             },
-            style = UstcTheme.typography.caption,
-            color = if (deadlines > 0) colors.urgent else colors.secondaryLabel,
+            style = UstcTheme.typography.labelMedium,
+            color = if (deadlines > 0) colors.urgent else colors.onSurfaceVariant,
+            maxLines = 1,
+            modifier = Modifier.height(18.dp),
         )
     }
 }
@@ -300,9 +300,9 @@ fun LoadLegend() {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(width = 14.dp, height = 4.dp).clip(RoundedCornerShape(2.dp)).background(colors.forLoad(load)))
                 Spacer(Modifier.width(4.dp))
-                Text(load.label, style = UstcTheme.typography.caption, color = colors.secondaryLabel)
+                Text(load.label, style = UstcTheme.typography.labelMedium, color = colors.onSurfaceVariant)
             }
         }
-        Text("“截”为未完成的截止", style = UstcTheme.typography.caption, color = colors.secondaryLabel)
+        Text("“截”为未完成的截止", style = UstcTheme.typography.labelMedium, color = colors.onSurfaceVariant)
     }
 }

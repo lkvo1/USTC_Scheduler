@@ -3,10 +3,8 @@ package cn.edu.ustc.scheduler.feature.campus
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -31,17 +29,19 @@ import cn.edu.ustc.scheduler.campus.TamWorkItem
 import cn.edu.ustc.scheduler.ui.components.ActionRow
 import cn.edu.ustc.scheduler.ui.components.EmptyState
 import cn.edu.ustc.scheduler.ui.components.GroupedSection
-import cn.edu.ustc.scheduler.ui.components.LargeTitleScaffold
+import cn.edu.ustc.scheduler.ui.components.SubpageScaffold
 import cn.edu.ustc.scheduler.ui.components.RowChevron
 import cn.edu.ustc.scheduler.ui.components.ToggleRow
 import cn.edu.ustc.scheduler.ui.theme.UstcTheme
 import java.time.format.DateTimeFormatter
+import cn.edu.ustc.scheduler.ui.components.Feedback
+import cn.edu.ustc.scheduler.feature.shell.enableShellEdgeToEdge
 
 /** Read-only campus integration. Editing a reminder changes the local task, not the school record. */
 class TeachingAssistantActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableShellEdgeToEdge()
         CampusRepository.load(this)
         CampusRepository.refreshTam(this, force = false)
         setContent {
@@ -57,7 +57,7 @@ class TeachingAssistantActivity : ComponentActivity() {
                     onOpenWork = ::openWork,
                     onOpenWebsite = {
                         runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(TamClient.HOME_URL))) }
-                            .onFailure { Toast.makeText(this, "没有可用的浏览器", Toast.LENGTH_SHORT).show() }
+                            .onFailure { Feedback.show("没有可用的浏览器") }
                     },
                 )
             }
@@ -70,7 +70,7 @@ class TeachingAssistantActivity : ComponentActivity() {
             startActivity(Intent(this, MainActivity::class.java).putExtra("task_id", task.id)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
         } else {
-            Toast.makeText(this, "该工作尚未加入待办，或已被你删除", Toast.LENGTH_SHORT).show()
+            Feedback.show("该工作尚未加入待办，或已被你删除")
         }
     }
 }
@@ -89,7 +89,7 @@ fun TeachingAssistantScreen(
     val snapshot = state.snapshot?.tam
     val status = state.snapshot?.sources?.firstOrNull { it.id == CampusSnapshot.SOURCE_TAM }
     val needsLogin = !state.loggedIn || state.needLogin
-    LargeTitleScaffold(title = "助教管理", onBack = onBack) {
+    SubpageScaffold(title = "助教管理", onBack = onBack) {
         item(key = "connection") {
             GroupedSection(
                 footer = "复用校园账号，读取本学期已录用课程、岗位要求和工作汇报。待办与明确期限会出现在“今天”和“日程”；关闭同步后，已有待办仍保留。",
@@ -174,8 +174,8 @@ private fun WorkRow(title: String, text: String, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, style = UstcTheme.typography.headline, color = colors.label)
-            if (text.isNotBlank()) Text(text, style = UstcTheme.typography.subheadline, color = colors.secondaryLabel, modifier = Modifier.padding(top = 6.dp))
+            Text(title, style = UstcTheme.typography.titleMedium, color = colors.onSurface)
+            if (text.isNotBlank()) Text(text, style = UstcTheme.typography.bodyMedium, color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
         }
         RowChevron(Modifier.padding(start = 8.dp))
     }
@@ -185,8 +185,8 @@ private fun WorkRow(title: String, text: String, onClick: () -> Unit) {
 private fun TamInfo(title: String, text: String, warning: Boolean = false) {
     val colors = UstcTheme.colors
     Column(Modifier.fillMaxWidth().padding(16.dp)) {
-        Text(title, style = UstcTheme.typography.headline, color = if (warning) colors.urgent else colors.label)
-        if (text.isNotBlank()) Text(text, style = UstcTheme.typography.subheadline,
-            color = colors.secondaryLabel, modifier = Modifier.padding(top = 6.dp))
+        Text(title, style = UstcTheme.typography.titleMedium, color = if (warning) colors.urgent else colors.onSurface)
+        if (text.isNotBlank()) Text(text, style = UstcTheme.typography.bodyMedium,
+            color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
     }
 }

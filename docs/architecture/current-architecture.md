@@ -61,7 +61,7 @@ flowchart LR
 
 | 类 | 模块 | 语言 | 做什么 |
 | --- | --- | --- | --- |
-| `MainActivity` | `:app` | Java | 底部标签栏（矢量图标）和系统栏颜色；按页签放入四个 Compose 页面；实现各页的回调接口：任务表单、详情和删除确认、粘贴提取、早晚时间、权限请求和系统设置跳转；分享入口（直接打开提取对话框）和通知跳转 |
+| `MainActivity` | `:app` | Java | 导航（`ShellEmbed`：手机底部导航栏、平板侧边导航栏）、Snackbar 消息层和系统栏颜色；按页签放入四个 Compose 页面；实现各页的回调接口：任务表单、详情和删除确认、粘贴提取、早晚时间、权限请求和系统设置跳转；分享入口（直接打开提取对话框）和通知跳转 |
 | `feature.schedule.ScheduleModel`、`ScheduleScreen`、`ScheduleEmbed`、`TaskActions` | `:app` | Kotlin + Compose | 日程页：清单按到期时间分组（纯逻辑有单元测试）、月历复用 `CampusCalendarCard`；`TaskActions` 是今天和日程共用的任务回调 |
 | `feature.inbox.InboxScreen`、`InboxEmbed`、`InboxActions` | `:app` | Kotlin + Compose | 收件箱：粘贴框（提取日程）、`TriageService.log` 的识别记录 |
 | `feature.settings.SettingsScreen`、`SettingsEmbed`、`SettingsActions`、`SystemStatus` | `:app` | Kotlin + Compose | 设置页分组列表；`SystemStatus` 读通知读取、日历、通知、准时提醒的状态，`missingSetup()` 给首页的“还差 N 步”卡片用；`LegacySettings` 清掉已删除功能留下的旧设置 |

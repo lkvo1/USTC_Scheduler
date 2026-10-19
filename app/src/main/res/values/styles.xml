@@ -6,8 +6,12 @@
     <style name="AppThemeBase" parent="AppThemePlatform">
         <item name="android:fontFamily">sans</item>
         <item name="android:colorAccent">@color/ustc_accent</item>
-        <item name="android:windowLightStatusBar">@bool/ustc_light_bars</item>
-        <item name="android:statusBarColor">@color/ustc_background</item>
+        <item name="android:colorPrimary">@color/ustc_shell</item>
+        <item name="android:textColorPrimary">@color/ustc_on_surface</item>
+        <item name="android:textColorSecondary">@color/ustc_on_surface_variant</item>
+        <!-- Pages start with the moss header, so the status bar is moss with light icons. -->
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:statusBarColor">@color/ustc_shell</item>
         <item name="android:navigationBarColor">@color/ustc_surface</item>
         <item name="android:windowActionModeOverlay">true</item>
         <item name="android:windowBackground">@color/ustc_background</item>
@@ -17,11 +21,23 @@
     </style>
     <style name="AppTheme" parent="AppThemeBase" />
 
-    <!-- System dialogs (task editor, details, pickers): token colors and the 16dp card radius. -->
+    <!-- System dialogs (task editor, details, pickers): token colors and Material 3's 28dp radius. -->
     <style name="AppDialog" parent="AppDialogPlatform">
         <item name="android:colorAccent">@color/ustc_accent</item>
+        <item name="android:textColorPrimary">@color/ustc_on_surface</item>
+        <item name="android:textColorSecondary">@color/ustc_on_surface_variant</item>
         <item name="android:colorBackground">@color/ustc_surface_elevated</item>
         <item name="android:colorBackgroundFloating">@color/ustc_surface_elevated</item>
         <item name="android:windowBackground">@drawable/dialog_background</item>
+        <item name="android:datePickerStyle">@style/AppDatePicker</item>
+        <item name="android:timePickerStyle">@style/AppTimePicker</item>
+    </style>
+
+    <!-- Picker headers: moss in light, mint in dark, each under the platform's header text color. -->
+    <style name="AppDatePicker" parent="android:Widget.Material.DatePicker">
+        <item name="android:headerBackground">@color/ustc_picker_header</item>
+    </style>
+    <style name="AppTimePicker" parent="android:Widget.Material.TimePicker">
+        <item name="android:headerBackground">@color/ustc_picker_header</item>
     </style>
 </resources>

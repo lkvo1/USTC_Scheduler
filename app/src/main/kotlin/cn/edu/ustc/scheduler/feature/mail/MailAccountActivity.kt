@@ -4,7 +4,6 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -29,18 +28,19 @@ import cn.edu.ustc.scheduler.mail.MailText
 import cn.edu.ustc.scheduler.triage.TriageMode
 import cn.edu.ustc.scheduler.ui.components.ActionRow
 import cn.edu.ustc.scheduler.ui.components.GroupedSection
-import cn.edu.ustc.scheduler.ui.components.LargeTitleScaffold
+import cn.edu.ustc.scheduler.ui.components.SubpageScaffold
 import cn.edu.ustc.scheduler.ui.theme.UstcDimens
 import cn.edu.ustc.scheduler.ui.theme.UstcTheme
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import cn.edu.ustc.scheduler.feature.shell.enableShellEdgeToEdge
 
 /** Settings page for the USTC mailbox: address, client password, sync state and recent results. */
 class MailAccountActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableShellEdgeToEdge()
         MailRepository.load(this)
         MailRepository.refresh(this, force = false)
         val triageMode = TriageService.load(this).mode
@@ -76,7 +76,7 @@ fun MailAccountScreen(
     var formError by remember { mutableStateOf<String?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
     var passwordHelp by remember { mutableStateOf(false) }
-    LargeTitleScaffold(title = "科大邮箱", onBack = onBack) {
+    SubpageScaffold(title = "科大邮箱", onBack = onBack) {
         item(key = "account") {
             GroupedSection(
                 header = "账号",
@@ -170,8 +170,8 @@ fun MailAccountScreen(
 private fun LogRow(entry: MailLogEntry) {
     val colors = UstcTheme.colors
     Column(Modifier.fillMaxWidth().heightIn(min = UstcDimens.rowMinHeight).padding(horizontal = 16.dp, vertical = 10.dp)) {
-        Text(entry.subject, style = UstcTheme.typography.body, color = colors.label)
-        Text(logDetail(entry), style = UstcTheme.typography.footnote, color = colors.secondaryLabel)
+        Text(entry.subject, style = UstcTheme.typography.bodyLarge, color = colors.onSurface)
+        Text(logDetail(entry), style = UstcTheme.typography.bodySmall, color = colors.onSurfaceVariant)
     }
 }
 

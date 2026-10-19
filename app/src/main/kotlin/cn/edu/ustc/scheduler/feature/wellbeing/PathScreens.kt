@@ -24,7 +24,7 @@ import androidx.compose.ui.unit.dp
 import cn.edu.ustc.scheduler.campus.CAMPUS_ZONE
 import cn.edu.ustc.scheduler.campus.CampusEvent
 import cn.edu.ustc.scheduler.ui.components.GroupedSection
-import cn.edu.ustc.scheduler.ui.components.LargeTitleScaffold
+import cn.edu.ustc.scheduler.ui.components.SubpageScaffold
 import cn.edu.ustc.scheduler.ui.components.LinkText
 import cn.edu.ustc.scheduler.ui.components.UstcIcons
 import cn.edu.ustc.scheduler.ui.components.NavigationRow
@@ -63,11 +63,11 @@ interface PathActions {
 
 @Composable
 fun PathsScreen(ui: PathUi, actions: PathActions) {
-    LargeTitleScaffold(title = WellbeingCopy.PATH_TITLE, onBack = actions::back) {
+    SubpageScaffold(title = WellbeingCopy.PATH_TITLE, onBack = actions::back) {
         item(key = "intro") { Paragraph(WellbeingCopy.PATH_INTRO, secondary = true) }
         if (!ui.loaded) {
             item(key = "loading") { Paragraph("正在读取…", secondary = true) }
-            return@LargeTitleScaffold
+            return@SubpageScaffold
         }
         ui.plans.forEach { plan -> item(key = "path-${plan.slot}") { PathCard(plan, ui, actions) } }
         item(key = "activities") {
@@ -99,8 +99,8 @@ fun PathsScreen(ui: PathUi, actions: PathActions) {
 private fun PathCard(plan: PathPlan, ui: PathUi, actions: PathActions) {
     val colors = UstcTheme.colors
     SurfaceCard(cardPadding) {
-        Text("第 ${plan.slot} 条", style = UstcTheme.typography.caption, color = colors.secondaryLabel)
-        Text(PathModel.prompts[plan.slot - 1], style = UstcTheme.typography.headline, color = colors.label)
+        Text("第 ${plan.slot} 条", style = UstcTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+        Text(PathModel.prompts[plan.slot - 1], style = UstcTheme.typography.titleMedium, color = colors.onSurface)
         OutlinedTextField(
             value = plan.title,
             onValueChange = { actions.change(plan.copy(title = it.take(PathModel.TITLE_LIMIT))) },
@@ -123,8 +123,8 @@ private fun PathCard(plan: PathPlan, ui: PathUi, actions: PathActions) {
         val values = listOf(plan.resources, plan.liking, plan.confidence, plan.fit)
         values.forEachIndexed { i, value ->
             Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(PathModel.gauges[i], style = UstcTheme.typography.footnote, color = colors.label, modifier = Modifier.weight(1f))
-                Text("$value / 10", style = UstcTheme.typography.footnote, color = colors.secondaryLabel)
+                Text(PathModel.gauges[i], style = UstcTheme.typography.bodySmall, color = colors.onSurface, modifier = Modifier.weight(1f))
+                Text("$value / 10", style = UstcTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             }
             Slider(
                 value = value.toFloat(),
@@ -146,21 +146,21 @@ private fun PathCard(plan: PathPlan, ui: PathUi, actions: PathActions) {
                 modifier = Modifier.semantics { contentDescription = PathModel.gauges[i] },
             )
         }
-        Text("这个月的小实验", style = UstcTheme.typography.footnote, color = colors.secondaryLabel, modifier = Modifier.padding(top = 10.dp))
+        Text("这个月的小实验", style = UstcTheme.typography.bodySmall, color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp))
         ui.experiments[plan.slot].orEmpty().forEach { e ->
             Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 // Done: a drawn check; open: a small dot in the same 16dp slot.
                 Box(Modifier.size(16.dp), contentAlignment = Alignment.Center) {
                     if (e.done) {
-                        Icon(UstcIcons.Check, contentDescription = "已完成", tint = colors.accent, modifier = Modifier.size(16.dp))
+                        Icon(UstcIcons.Check, contentDescription = "已完成", tint = colors.primary, modifier = Modifier.size(16.dp))
                     } else {
-                        Box(Modifier.size(5.dp).clip(CircleShape).background(colors.secondaryLabel))
+                        Box(Modifier.size(5.dp).clip(CircleShape).background(colors.onSurfaceVariant))
                     }
                 }
                 Text(
                     e.title + (if (e.dueAt > 0) " · " + Instant.ofEpochMilli(e.dueAt).atZone(CAMPUS_ZONE).format(EXPERIMENT_DUE) else ""),
-                    style = UstcTheme.typography.subheadline,
-                    color = if (e.done) colors.secondaryLabel else colors.label,
+                    style = UstcTheme.typography.bodyMedium,
+                    color = if (e.done) colors.onSurfaceVariant else colors.onSurface,
                     modifier = Modifier.padding(start = 6.dp),
                 )
             }

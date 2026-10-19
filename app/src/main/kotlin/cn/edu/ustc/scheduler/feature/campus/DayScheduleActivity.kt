@@ -5,7 +5,7 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,7 +21,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -39,6 +37,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -67,6 +67,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import cn.edu.ustc.scheduler.feature.shell.enableShellEdgeToEdge
 
 /** One day as a 24-hour timeline: classes, second-classroom activities and task deadlines. */
 class DayScheduleActivity : ComponentActivity() {
@@ -74,7 +75,7 @@ class DayScheduleActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableShellEdgeToEdge()
         val start = intent.getStringExtra(EXTRA_DATE)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
             ?: LocalDate.now(CAMPUS_ZONE)
         CampusRepository.load(this)
@@ -136,17 +137,16 @@ fun DayScheduleScreen(
     val activities = events.count { it.kind == EventKind.SECOND_CLASS }
     val deadlines = events.count { it.kind == EventKind.DEADLINE }
 
-    Column(Modifier.fillMaxSize().background(colors.background).statusBarsPadding().navigationBarsPadding()) {
-        PageHeader(title = null, onBack = onBack, modifier = Modifier.padding(end = 12.dp)) {
-            CompactButton(null, onClick = { onShift(-1) }, icon = UstcIcons.ChevronLeft, description = "前一天")
-            CompactButton("今天", onClick = onToday)
-            CompactButton(null, onClick = { onShift(1) }, icon = UstcIcons.ChevronRight, description = "后一天")
-        }
-        Column(Modifier.padding(horizontal = UstcDimens.pageGutter)) {
-            Text(
-                date.format(DateTimeFormatter.ofPattern("M月d日 EEEE", Locale.CHINA)),
-                style = UstcTheme.typography.largeTitle, color = colors.label,
-            )
+    Column(Modifier.fillMaxSize().background(colors.background).navigationBarsPadding()) {
+        // The moss bar reaches under the status bar and carries the date as the page title.
+        // The moss bar carries only the date, so it never truncates at large font sizes.
+        PageHeader(title = date.format(DateTimeFormatter.ofPattern("M月d日 EEE", Locale.CHINA)), onBack = onBack)
+        Column(Modifier.padding(horizontal = UstcDimens.pageGutter).padding(top = 12.dp)) {
+            Row(Modifier.padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                CompactButton(null, onClick = { onShift(-1) }, icon = UstcIcons.ChevronLeft, description = "前一天")
+                CompactButton("今天", onClick = onToday)
+                CompactButton(null, onClick = { onShift(1) }, icon = UstcIcons.ChevronRight, description = "后一天")
+            }
             val week = semester?.weekOf(date)?.let { "第${it}周" }
             val counts = listOfNotNull(
                 courses.takeIf { it > 0 }?.let { "$it 节课" },
@@ -156,11 +156,11 @@ fun DayScheduleScreen(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     (listOfNotNull(week) + counts).joinToString(" · "),
-                    style = UstcTheme.typography.subheadline, color = colors.secondaryLabel, modifier = Modifier.weight(1f),
+                    style = UstcTheme.typography.bodyMedium, color = colors.onSurfaceVariant, modifier = Modifier.weight(1f),
                 )
                 Text(
-                    load.label, style = UstcTheme.typography.footnote,
-                    color = if (load == DayLoad.FREE) colors.secondaryLabel else colors.onAccent,
+                    load.label, style = UstcTheme.typography.bodySmall,
+                    color = if (load == DayLoad.FREE) colors.onSurfaceVariant else colors.onPrimary,
                     modifier = Modifier.clip(RoundedCornerShape(8.dp))
                         .background(if (load == DayLoad.FREE) colors.surface else colors.forLoad(load))
                         .padding(horizontal = 10.dp, vertical = 3.dp),
@@ -171,13 +171,13 @@ fun DayScheduleScreen(
             Spacer(Modifier.height(8.dp))
             val spans = events.filter { it.isSpan() }
             if (spans.isNotEmpty()) {
-                Text("跨天 / 全天", style = UstcTheme.typography.footnote, color = colors.secondaryLabel)
+                Text("跨天 / 全天", style = UstcTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 Spacer(Modifier.height(4.dp))
                 spans.forEach { span ->
                     val color = colors.forUrgency(Intensity.of(span, now))
                     Text(
                         span.title + " · " + timeRange(span, date),
-                        style = UstcTheme.typography.footnote, color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        style = UstcTheme.typography.bodySmall, color = colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp).clip(RoundedCornerShape(6.dp))
                             .background(color.copy(alpha = if (colors.isDark) 0.28f else 0.14f))
                             .clickable(role = Role.Button) { detail = span }.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -214,7 +214,7 @@ private fun UrgencyLegend() {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(10.dp).clip(RoundedCornerShape(3.dp)).background(colors.forUrgency(urgency)))
                 Spacer(Modifier.width(4.dp))
-                Text(urgency.label, style = UstcTheme.typography.caption, color = colors.secondaryLabel)
+                Text(urgency.label, style = UstcTheme.typography.labelMedium, color = colors.onSurfaceVariant)
             }
         }
     }
@@ -241,59 +241,78 @@ private fun Timeline(
         scroll.scrollTo(with(density) { (HOUR_HEIGHT * (focusMinute.coerceAtLeast(0) / 60f)).roundToPx() })
     }
     BoxWithConstraints(modifier.fillMaxWidth().verticalScroll(scroll).padding(end = UstcDimens.pageGutter)) {
-        val laneWidth = maxWidth - GUTTER
+        // The clock gutter widens with the font scale, so hour labels never run into the growth lines.
+        val gutter = GUTTER * density.fontScale.coerceAtLeast(1f)
+        val laneWidth = maxWidth - gutter
         Box(Modifier.fillMaxWidth().height(HOUR_HEIGHT * 24 + 12.dp)) {
             for (hour in 0..24) {
                 val y = HOUR_HEIGHT * hour + 6.dp
                 Text(
-                    "%02d:00".format(hour), style = UstcTheme.typography.caption, color = colors.secondaryLabel,
+                    "%02d:00".format(hour), style = UstcTheme.typography.labelMedium, color = colors.onSurfaceVariant,
                     modifier = Modifier.offset(x = 8.dp, y = y - 8.dp),
                 )
-                Box(Modifier.offset(x = GUTTER, y = y).width(laneWidth).height(0.5.dp).background(colors.separator))
+                Box(Modifier.offset(x = gutter, y = y).width(laneWidth).height(UstcDimens.hairline).background(colors.hairline))
             }
             if (placed.isEmpty()) {
                 Text(
-                    if (events.isEmpty()) "这一天没有课程、活动或截止。" else "这一天没有按时段排的安排。", style = UstcTheme.typography.subheadline, color = colors.secondaryLabel,
-                    modifier = Modifier.offset(x = GUTTER + 12.dp, y = HOUR_HEIGHT * (focusMinute.coerceAtLeast(0) / 60f + 1) + 12.dp),
+                    if (events.isEmpty()) "这一天没有课程、活动或截止。" else "这一天没有按时段排的安排。", style = UstcTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
+                    modifier = Modifier.offset(x = gutter + 12.dp, y = HOUR_HEIGHT * (focusMinute.coerceAtLeast(0) / 60f + 1) + 12.dp),
                 )
+            }
+            if (isToday) {
+                // Drawn before the blocks, so the honey line passes under them and never strikes their text.
+                val y = HOUR_HEIGHT * (nowMinute / 60f) + 6.dp
+                val growth = colors.growth
+                Canvas(Modifier.offset(x = gutter - 10.dp).width(8.dp).height(y)) {
+                    var line = 6.dp.toPx()
+                    while (line < size.height) {
+                        drawLine(growth, Offset(0f, line), Offset(size.width, line), strokeWidth = UstcDimens.hairline.toPx())
+                        line += 4.dp.toPx()
+                    }
+                }
+                // Ends where the blocks end (they are inset 2dp), so no stub shows past their right edge.
+                Box(Modifier.offset(x = gutter, y = y - 1.dp).width(laneWidth - 2.dp).height(2.dp).background(colors.honey))
             }
             for (item in placed) {
                 val urgency = Intensity.of(item.event, now)
                 val color = colors.forUrgency(urgency)
                 val width = laneWidth / item.columns
                 val top = HOUR_HEIGHT * (item.startMinute / 60f) + 6.dp
-                val height = (HOUR_HEIGHT * ((item.endMinute - item.startMinute) / 60f) - 2.dp).coerceAtLeast(24.dp)
+                // Deadlines have no length; 48dp, more with large fonts, keeps both of their lines readable.
+                val height = (HOUR_HEIGHT * ((item.endMinute - item.startMinute) / 60f) - 2.dp).coerceAtLeast(48.dp * density.fontScale.coerceAtLeast(1f))
                 Row(
                     Modifier
-                        .offset(x = GUTTER + width * item.column + 2.dp, y = top + 1.dp)
+                        .offset(x = gutter + width * item.column + 2.dp, y = top + 1.dp)
                         .width(width - 4.dp)
                         .height(height)
                         .clip(RoundedCornerShape(8.dp))
-                        .background(color.copy(alpha = if (colors.isDark) 0.28f else 0.14f))
+                        // Opaque, so the hour lines behind never cross the text (a crossed line reads as "done").
+                        .background(color.copy(alpha = if (colors.isDark) 0.32f else 0.18f).compositeOver(colors.background))
                         .clickable(role = Role.Button) { onSelect(item.event) }
                         .semantics { contentDescription = "${kindLabel(item.event.kind)}：${item.event.title}，${timeRange(item.event, date)}，${urgency.label}" },
                 ) {
-                    Box(Modifier.width(4.dp).fillMaxHeight().background(color))
-                    Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
+                    Column(Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) {
                         Text(
                             item.event.title,
-                            style = UstcTheme.typography.footnote.copy(
+                            style = UstcTheme.typography.bodySmall.copy(
                                 textDecoration = if (item.event.done) TextDecoration.LineThrough else TextDecoration.None,
                             ),
-                            color = colors.label, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                            color = colors.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            listOf(kindLabel(item.event.kind), timeRange(item.event, date), item.event.location)
+                            // A deadline's time already says "截止", so its kind is not repeated.
+                            listOf(if (item.event.kind == EventKind.DEADLINE) "" else kindLabel(item.event.kind), timeRange(item.event, date), item.event.location)
                                 .filter { it.isNotBlank() }.joinToString(" · "),
-                            style = UstcTheme.typography.caption, color = colors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            style = UstcTheme.typography.labelMedium, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
             }
             if (isToday) {
+                // The lip in the gutter stays on top: it marks now without crossing any block.
                 val y = HOUR_HEIGHT * (nowMinute / 60f) + 6.dp
-                Box(Modifier.offset(x = GUTTER - 4.dp, y = y - 4.dp).size(8.dp).clip(RoundedCornerShape(4.dp)).background(colors.urgent))
-                Box(Modifier.offset(x = GUTTER, y = y).width(laneWidth).height(1.5.dp).background(colors.urgent))
+                // Starts at the gutter's right edge, clear of the hour labels, and stops short of the block text.
+                Box(Modifier.offset(x = gutter - 6.dp, y = y - 2.5.dp).size(width = 16.dp, height = 5.dp).clip(RoundedCornerShape(2.5.dp)).background(colors.honey))
             }
         }
     }

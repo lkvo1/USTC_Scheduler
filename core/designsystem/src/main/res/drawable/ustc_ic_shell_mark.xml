@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The spiral from the app icon (ic_shell) without its square, for tinting on the moss header. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M36,27C36,15 17,12 13,23C9,33 20,39 28,33C34,28 29,20 23,21C17,22 18,29 23,29M28,34L38,34M13,29L9,29"
+        android:strokeWidth="3.5"
+        android:strokeColor="#FF000000"
+        android:strokeLineCap="round" />
+</vector>

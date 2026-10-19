@@ -1,8 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Mirrors DarkUstcColors in :core:designsystem; see values/colors.xml. -->
 <resources>
-    <color name="ustc_background">#FF000000</color>
-    <color name="ustc_surface">#FF1C1C1E</color>
-    <color name="ustc_surface_elevated">#FF2C2C2E</color>
-    <color name="ustc_accent">#FF3FB896</color>
+    <color name="ustc_background">#FF0F1512</color>
+    <color name="ustc_surface">#FF151C18</color>
+    <color name="ustc_surface_elevated">#FF1D2621</color>
+    <color name="ustc_accent">#FF86D4B6</color>
+    <color name="ustc_shell">#FF163329</color>
+    <color name="ustc_picker_header">#FF86D4B6</color>
+    <color name="ustc_on_surface">#FFDCE5DF</color>
+    <color name="ustc_on_surface_variant">#FFAFBDB4</color>
 </resources>
