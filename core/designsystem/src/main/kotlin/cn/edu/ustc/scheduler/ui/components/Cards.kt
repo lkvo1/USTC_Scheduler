@@ -12,17 +12,21 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -43,12 +47,15 @@ fun SurfaceCard(
         .clip(shape)
         .background(UstcTheme.colors.surface)
     Column(
-        (if (onClick != null) base.clickable(role = Role.Button, onClick = onClick) else base).padding(14.dp),
+        (if (onClick != null) base.clickable(role = Role.Button, onClick = onClick) else base).padding(UstcDimens.cardPadding),
         content = content,
     )
 }
 
-/** Small gray card title with an optional accent action on the right, such as "查看全天 ›". */
+/**
+ * Small gray card title with an optional note or action on the right. With [onAction] the
+ * [action] is an accent link such as "查看全天 ›"; without it, plain gray text like "共 5 项".
+ */
 @Composable
 fun CardHeader(
     title: String,
@@ -57,49 +64,89 @@ fun CardHeader(
     onAction: (() -> Unit)? = null,
 ) {
     val colors = UstcTheme.colors
-    Row(modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth().heightIn(min = 26.dp).padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(title, style = UstcTheme.typography.footnote, fontWeight = FontWeight.SemiBold, color = colors.secondaryLabel, modifier = Modifier.weight(1f))
         if (action != null) {
-            Text(
-                "$action ›",
-                style = UstcTheme.typography.footnote,
-                color = if (onAction != null) colors.accent else colors.secondaryLabel,
-                modifier = if (onAction != null) {
-                    Modifier.clip(RoundedCornerShape(6.dp)).clickable(role = Role.Button, onClick = onAction).padding(horizontal = 4.dp, vertical = 2.dp)
-                } else {
-                    Modifier
-                },
-            )
+            if (onAction != null) {
+                // Slim in the layout; the touch area still reaches 48dp (see LinkText).
+                LinkText(action, onClick = onAction, modifier = Modifier.padding(start = 8.dp), verticalPadding = 4.dp)
+            } else {
+                Text(action, style = UstcTheme.typography.footnote, color = colors.secondaryLabel)
+            }
         }
     }
 }
 
-/** Filled accent button, or a gray one when [primary] is false; at least 40dp tall. */
+/**
+ * Filled accent button, or a gray one when [primary] is false; 44dp tall. A disabled button
+ * (for example while saving) is grayed and ignores taps.
+ */
 @Composable
 fun PillButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     primary: Boolean = true,
+    enabled: Boolean = true,
 ) {
     val colors = UstcTheme.colors
-    val background = if (primary) colors.accent else colors.label.copy(alpha = if (colors.isDark) 0.16f else 0.06f)
+    val background = when {
+        !enabled -> colors.fill
+        primary -> colors.accent
+        else -> colors.fill
+    }
     Box(
         modifier
-            .heightIn(min = 40.dp)
+            .heightIn(min = 44.dp)
             .clip(RoundedCornerShape(UstcDimens.buttonCorner))
             .background(background)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 9.dp),
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text,
             style = UstcTheme.typography.subheadline,
             fontWeight = FontWeight.SemiBold,
-            color = if (primary) colors.onAccent else colors.label,
+            color = when {
+                !enabled -> colors.secondaryLabel
+                primary -> colors.onAccent
+                else -> colors.label
+            },
             textAlign = TextAlign.Center,
         )
+    }
+}
+
+/**
+ * Small gray button with accent text or an [icon], for toolbars such as "今天" or the month
+ * arrows. An icon-only button needs a [description] for TalkBack.
+ */
+@Composable
+fun CompactButton(
+    text: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    description: String? = null,
+    enabled: Boolean = true,
+) {
+    val colors = UstcTheme.colors
+    val content = if (enabled) colors.accent else colors.secondaryLabel
+    Row(
+        modifier
+            .heightIn(min = 36.dp)
+            .widthIn(min = 36.dp)
+            .clip(RoundedCornerShape(UstcDimens.buttonCorner))
+            .background(colors.fill)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier)
+            .padding(horizontal = if (text != null) 12.dp else 8.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        if (icon != null) Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(20.dp))
+        if (text != null) Text(text, style = UstcTheme.typography.subheadline, color = content)
     }
 }
 
@@ -113,22 +160,22 @@ fun CheckCircle(
     onToggle: () -> Unit,
     contentDescription: String,
     modifier: Modifier = Modifier,
-    ringColor: Color = UstcTheme.colors.tertiaryLabel,
+    ringColor: Color = UstcTheme.colors.outline,
 ) {
     val colors = UstcTheme.colors
     Box(
         modifier
-            .size(44.dp)
+            .size(UstcDimens.rowMinHeight)
             .clip(CircleShape)
             .clickable(role = Role.Checkbox, onClick = onToggle)
-            // The description belongs to the clickable node; the drawn ring and "✓" are not read separately.
+            // The description belongs to the clickable node; the drawn ring and check are not read separately.
             .clearAndSetSemantics { this.contentDescription = contentDescription },
         contentAlignment = Alignment.Center,
     ) {
         val circle = Modifier.size(22.dp).clip(CircleShape)
         if (checked) {
             Box(circle.background(colors.accent), contentAlignment = Alignment.Center) {
-                Text("✓", style = UstcTheme.typography.footnote, fontWeight = FontWeight.Bold, color = colors.onAccent)
+                Icon(UstcIcons.Check, contentDescription = null, tint = colors.onAccent, modifier = Modifier.size(16.dp))
             }
         } else {
             Box(circle.border(2.dp, ringColor, CircleShape))
@@ -159,13 +206,23 @@ private fun SampleCards() {
                 Text("线代第 5 次作业", style = UstcTheme.typography.subheadline, color = colors.label)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
+                CheckCircle(checked = false, onToggle = {}, contentDescription = "完成任务：开题报告")
+                Text("开题报告初稿", style = UstcTheme.typography.subheadline, color = colors.label)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 CheckCircle(checked = true, onToggle = {}, contentDescription = "恢复任务：借书")
-                Text("借《数学分析》第二册", style = UstcTheme.typography.subheadline, color = colors.tertiaryLabel)
+                Text("借《数学分析》第二册", style = UstcTheme.typography.subheadline, color = colors.secondaryLabel)
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PillButton("设置时间", onClick = {}, modifier = Modifier.weight(1f))
             PillButton("不需要", onClick = {}, modifier = Modifier.weight(1f), primary = false)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            CompactButton("今天", onClick = {})
+            CompactButton(null, onClick = {}, icon = UstcIcons.ChevronLeft, description = "上个月")
+            CompactButton(null, onClick = {}, icon = UstcIcons.ChevronRight, description = "下个月")
+            PillButton("正在保存…", onClick = {}, enabled = false)
         }
     }
 }

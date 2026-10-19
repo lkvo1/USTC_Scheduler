@@ -29,6 +29,7 @@ import cn.edu.ustc.scheduler.feature.settings.SystemStatus
 import cn.edu.ustc.scheduler.feature.triage.TriageLogEntry
 import cn.edu.ustc.scheduler.feature.triage.TriageService
 import cn.edu.ustc.scheduler.feature.triage.TriageSettingsActivity
+import cn.edu.ustc.scheduler.triage.TriageMode
 import cn.edu.ustc.scheduler.ui.components.CardHeader
 import cn.edu.ustc.scheduler.ui.components.PillButton
 import cn.edu.ustc.scheduler.ui.components.SurfaceCard
@@ -53,6 +54,7 @@ object InboxEmbed {
     fun create(activity: ComponentActivity, draft: String, actions: InboxActions): View =
         ComposeView(activity).apply {
             val log = TriageService.log(activity)
+            val mode = TriageService.load(activity).mode
             val listening = SystemStatus.read(activity).let { it.notificationAccess && it.listenerConnected }
             setContent {
                 UstcTheme {
@@ -60,6 +62,7 @@ object InboxEmbed {
                         initialDraft = draft,
                         log = log,
                         listening = listening,
+                        mode = mode,
                         actions = actions,
                         openTriage = { activity.startActivity(Intent(activity, TriageSettingsActivity::class.java)) },
                     )
@@ -73,6 +76,7 @@ fun InboxScreen(
     initialDraft: String,
     log: List<TriageLogEntry>,
     listening: Boolean,
+    mode: TriageMode,
     actions: InboxActions,
     openTriage: () -> Unit,
 ) {
@@ -91,9 +95,12 @@ fun InboxScreen(
                 minLines = 4,
                 modifier = Modifier.fillMaxWidth(),
             )
-            PillButton("提取日程", onClick = { actions.extract(draft) }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp))
+            PillButton(
+                "提取日程", onClick = { actions.extract(draft) }, enabled = draft.isNotBlank(),
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+            )
             Text(
-                "在本机识别任务和截止时间，先预览再保存，不联网。",
+                pasteNote(mode),
                 style = UstcTheme.typography.footnote, color = colors.secondaryLabel, modifier = Modifier.padding(top = 8.dp),
             )
         }
@@ -124,7 +131,7 @@ private fun LogRow(entry: TriageLogEntry) {
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.Top) {
         Box(
             Modifier.padding(top = 6.dp, end = 10.dp).size(8.dp).clip(CircleShape)
-                .background(if (entry.isTask) colors.accent else colors.tertiaryLabel),
+                .background(if (entry.isTask) colors.accent else colors.outline),
         )
         Column(Modifier.weight(1f)) {
             Text(
@@ -139,8 +146,17 @@ private fun LogRow(entry: TriageLogEntry) {
                 Text(entry.explanation, style = UstcTheme.typography.caption, color = colors.secondaryLabel, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
-        Text(entry.mode, style = UstcTheme.typography.caption, color = colors.tertiaryLabel, modifier = Modifier.padding(start = 8.dp))
+        Text(entry.mode, style = UstcTheme.typography.caption, color = colors.secondaryLabel, modifier = Modifier.padding(start = 8.dp))
     }
+}
+
+/**
+ * Pasted text is judged with the chosen 任务识别方式, so only the keyword rules keep it on the
+ * phone; the AI and Jev modes send it to the service the user configured.
+ */
+internal fun pasteNote(mode: TriageMode): String = when (mode) {
+    TriageMode.KEYWORD -> "用关键词规则在本机识别任务和截止时间，不联网。先预览，再保存。"
+    else -> "按任务识别方式“${mode.label}”识别，文字会发送到你配置的服务。先预览，再保存。"
 }
 
 /** "14:05" today, "10月11日 14:05" otherwise. */

@@ -104,7 +104,7 @@ class TriageSettingsActivity : ComponentActivity() {
 
     @Composable
     private fun Screen() {
-        LargeTitleScaffold(title = "任务识别方式", onBack = ::finish, backLabel = "设置") {
+        LargeTitleScaffold(title = "任务识别方式", onBack = ::finish) {
             item(key = "mode") {
                 GroupedSection(
                     header = "用什么判断通知里有没有任务",
@@ -266,7 +266,7 @@ class TriageSettingsActivity : ComponentActivity() {
             footer = "用当前页面上的设置判断（不必先保存），不会添加任务。AI 和 Jev 模式会真的调用接口。",
             rows = listOf(
                 { Field("通知内容", sample, { sample = it }, minLines = 3) },
-                { ActionRow(if (previewing) "判断中…" else "用当前设置判断", onClick = ::runPreview) },
+                { ActionRow(if (previewing) "判断中…" else "用当前设置判断", onClick = ::runPreview, enabled = !previewing) },
                 {
                     val result = preview
                     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {

@@ -15,9 +15,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,9 +42,15 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import cn.edu.ustc.scheduler.ui.components.ActionRow
 import cn.edu.ustc.scheduler.ui.components.GroupedSection
 import cn.edu.ustc.scheduler.ui.components.LargeTitleScaffold
+import cn.edu.ustc.scheduler.ui.components.LinkText
+import cn.edu.ustc.scheduler.ui.components.RowChevron
+import cn.edu.ustc.scheduler.ui.components.ToggleChip
+import cn.edu.ustc.scheduler.ui.components.UstcIcons
 import cn.edu.ustc.scheduler.ui.components.NavigationRow
 import cn.edu.ustc.scheduler.ui.components.PillButton
 import cn.edu.ustc.scheduler.ui.components.SegmentedControl
@@ -65,27 +71,28 @@ fun quadrantColor(quadrant: Quadrant): Color = when (quadrant) {
     Quadrant.LOW_PLEASANT -> Color(0xFF45A97F)
 }
 
-private fun onQuadrant(quadrant: Quadrant): Color = if (quadrant == Quadrant.HIGH_PLEASANT) Color(0xFF1C1C1E) else Color.White
+/** Text on a selected tile: dark reads at 5:1 or more on all four colors, white only at 2–3.4:1. */
+private val ON_QUADRANT = Color(0xFF1C1C1E)
 
 private val ENTRY_TIME = DateTimeFormatter.ofPattern("M月d日 EEE HH:mm", Locale.CHINA)
 
 /** The line at the bottom of every page in this module. */
 @Composable
 fun HelpLink(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Text(
-        WellbeingCopy.HELP_LINK, style = UstcTheme.typography.footnote, color = UstcTheme.colors.accent,
-        modifier = modifier.clip(RoundedCornerShape(6.dp)).clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = UstcDimens.pageGutter + 4.dp, vertical = 12.dp),
-    )
+    LinkText(WellbeingCopy.HELP_LINK, onClick = onClick, modifier = modifier.padding(horizontal = UstcDimens.pageGutter, vertical = 4.dp))
 }
 
+/**
+ * A paragraph on the page, starting at the same edge as the large title and the cards. Inside a
+ * grouped-section row it lines up with the row text; give it [vertical] = 12.dp there.
+ */
 @Composable
-internal fun Paragraph(text: String, secondary: Boolean = false) {
+internal fun Paragraph(text: String, secondary: Boolean = false, vertical: Dp = 4.dp) {
     Text(
         text,
         style = if (secondary) UstcTheme.typography.footnote else UstcTheme.typography.body,
         color = if (secondary) UstcTheme.colors.secondaryLabel else UstcTheme.colors.label,
-        modifier = Modifier.padding(horizontal = UstcDimens.pageGutter + 4.dp, vertical = 4.dp),
+        modifier = Modifier.padding(horizontal = UstcDimens.pageGutter, vertical = vertical),
     )
 }
 
@@ -194,7 +201,7 @@ fun CheckInScreen(
         }
         item(key = "save") {
             Column(Modifier.padding(horizontal = UstcDimens.pageGutter, vertical = 8.dp)) {
-                PillButton(if (saving) "正在保存…" else "记下", onClick = { if (!saving) onSave() }, modifier = Modifier.fillMaxWidth())
+                PillButton(if (saving) "正在保存…" else "记下", onClick = onSave, enabled = !saving, modifier = Modifier.fillMaxWidth())
                 if (error != null) {
                     Text(error, style = UstcTheme.typography.footnote, color = UstcTheme.colors.warning, modifier = Modifier.padding(top = 6.dp))
                 }
@@ -242,7 +249,11 @@ fun CheckInDoneScreen(
             item(key = "suggest") {
                 SurfaceCard(cardPadding, onClick = { onOpen(WellbeingPage.HELP) }) {
                     Text(WellbeingCopy.SUGGEST_HELP, style = UstcTheme.typography.subheadline, color = colors.label)
-                    Text("找人聊聊 ›", style = UstcTheme.typography.footnote, color = colors.accent, modifier = Modifier.padding(top = 6.dp))
+                    // The whole card is the button; this only says where it goes.
+                    Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("找人聊聊", style = UstcTheme.typography.footnote, color = colors.accent)
+                        Icon(UstcIcons.ChevronRight, contentDescription = null, tint = colors.accent, modifier = Modifier.size(14.dp))
+                    }
                 }
             }
         }
@@ -270,7 +281,7 @@ private fun QuadrantTile(quadrant: Quadrant, selected: Boolean, onClick: () -> U
     ) {
         Text(
             quadrant.label, style = UstcTheme.typography.subheadline, fontWeight = FontWeight.SemiBold,
-            color = if (selected) onQuadrant(quadrant) else UstcTheme.colors.label,
+            color = if (selected) ON_QUADRANT else UstcTheme.colors.label,
         )
     }
 }
@@ -279,7 +290,7 @@ private fun QuadrantTile(quadrant: Quadrant, selected: Boolean, onClick: () -> U
 internal fun SectionLabel(text: String) {
     Text(
         text, style = UstcTheme.typography.footnote, color = UstcTheme.colors.secondaryLabel,
-        modifier = Modifier.padding(start = UstcDimens.pageGutter + 4.dp, top = 12.dp, bottom = 6.dp),
+        modifier = Modifier.padding(start = UstcDimens.pageGutter, top = 16.dp, bottom = 8.dp),
     )
 }
 
@@ -289,24 +300,10 @@ internal fun SectionLabel(text: String) {
  */
 @Composable
 internal fun Chips(options: List<String>, selected: Set<String>, onToggle: (String) -> Unit) {
-    val colors = UstcTheme.colors
     Column(Modifier.padding(horizontal = UstcDimens.pageGutter), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         options.chunked(chipsPerRow(options)).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                row.forEach { option ->
-                    val on = option in selected
-                    Box(
-                        Modifier
-                            .heightIn(min = 36.dp)
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(if (on) colors.accent else colors.surface)
-                            .toggleable(value = on, role = Role.Checkbox, onValueChange = { onToggle(option) })
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(option, style = UstcTheme.typography.footnote, color = if (on) colors.onAccent else colors.label)
-                    }
-                }
+                row.forEach { option -> ToggleChip(option, checked = option in selected, onCheckedChange = { onToggle(option) }) }
             }
         }
     }
@@ -340,7 +337,7 @@ fun CheckInCard(prompt: CheckInPrompt, onClick: () -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(horizontal = 8.dp)) {
                 Quadrant.entries.forEach { q -> Box(Modifier.size(10.dp).clip(CircleShape).background(quadrantColor(q))) }
             }
-            Text("›", style = UstcTheme.typography.headline, color = colors.tertiaryLabel)
+            RowChevron()
         }
     }
 }
@@ -491,7 +488,7 @@ fun HistoryScreen(
     onBack: () -> Unit,
 ) {
     val colors = UstcTheme.colors
-    LargeTitleScaffold(title = "心情记录", onBack = onBack, backLabel = "设置") {
+    LargeTitleScaffold(title = "心情记录", onBack = onBack) {
         item(key = "privacy") { Paragraph(WellbeingCopy.PRIVACY, secondary = true) }
         when {
             entries == null -> item(key = "loading") { Paragraph("正在读取…", secondary = true) }
@@ -509,12 +506,7 @@ fun HistoryScreen(
                 footer = WellbeingCopy.EXPORT_NOTE,
                 rows = listOf(
                     { NavigationRow("导出我的心情记录", onClick = onExport) },
-                    {
-                        Text(
-                            "删除全部心情数据", style = UstcTheme.typography.body, color = colors.urgent,
-                            modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onDeleteAll).padding(horizontal = 16.dp, vertical = 11.dp),
-                        )
-                    },
+                    { ActionRow("删除全部心情数据", onClick = onDeleteAll, destructive = true) },
                 ),
             )
         }
@@ -544,7 +536,7 @@ private fun EntryRow(entry: MoodEntry, onDelete: (MoodEntry) -> Unit) {
         }
         Text(
             "删除", style = UstcTheme.typography.footnote, color = colors.secondaryLabel,
-            modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(role = Role.Button) { onDelete(entry) }.padding(6.dp),
+            modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(role = Role.Button) { onDelete(entry) }.padding(horizontal = 8.dp, vertical = 12.dp),
         )
     }
 }

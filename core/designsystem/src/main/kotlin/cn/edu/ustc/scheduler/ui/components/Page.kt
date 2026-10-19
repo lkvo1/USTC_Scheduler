@@ -15,9 +15,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -35,7 +37,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import cn.edu.ustc.scheduler.ui.theme.UstcDimens
 import cn.edu.ustc.scheduler.ui.theme.UstcTheme
 
@@ -91,15 +92,11 @@ fun SegmentedControl(
     modifier: Modifier = Modifier,
 ) {
     val colors = UstcTheme.colors
-    // iOS segmented-control fills: in dark mode the selected segment is a lighter gray (#636366),
-    // since an elevated surface color is nearly as dark as the track and hides the selection.
-    val track = if (colors.isDark) Color(0x3D767680) else Color(0x1F767680)
-    val thumb = if (colors.isDark) Color(0xFF636366) else colors.surface
     Row(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(9.dp))
-            .background(track)
+            .clip(RoundedCornerShape(10.dp))
+            .background(colors.fill)
             .padding(2.dp),
     ) {
         options.forEachIndexed { index, option ->
@@ -107,17 +104,17 @@ fun SegmentedControl(
             Box(
                 Modifier
                     .weight(1f)
-                    .heightIn(min = 34.dp)
-                    .then(if (on) Modifier.shadow(1.dp, RoundedCornerShape(7.dp)) else Modifier)
-                    .clip(RoundedCornerShape(7.dp))
-                    .background(if (on) thumb else Color.Transparent)
+                    .heightIn(min = 36.dp)
+                    .then(if (on) Modifier.shadow(1.dp, RoundedCornerShape(8.dp)) else Modifier)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(if (on) colors.controlThumb else Color.Transparent)
                     .semantics { this.selected = on }
                     .clickable(role = Role.Tab) { onSelect(index) },
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     option,
-                    style = UstcTheme.typography.footnote,
+                    style = UstcTheme.typography.subheadline,
                     fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
                     color = colors.label,
                     textAlign = TextAlign.Center,
@@ -127,7 +124,7 @@ fun SegmentedControl(
     }
 }
 
-/** A row of pill filters; the selected one is filled with the accent color. */
+/** A row of pill filters with one choice; the selected one is filled with the accent color. */
 @Composable
 fun FilterChips(
     options: List<String>,
@@ -135,28 +132,50 @@ fun FilterChips(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = UstcTheme.colors
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         options.forEachIndexed { index, option ->
             val on = index == selected
-            Box(
+            ChipLabel(
+                option,
+                on,
                 Modifier
-                    .heightIn(min = 34.dp)
-                    .clip(RoundedCornerShape(17.dp))
-                    .background(if (on) colors.accent else colors.surface)
                     .semantics { this.selected = on }
-                    .clickable(role = Role.Tab) { onSelect(index) }
-                    .padding(horizontal = 14.dp, vertical = 7.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    option,
-                    style = UstcTheme.typography.footnote,
-                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (on) colors.onAccent else colors.label,
-                )
-            }
+                    .clickable(role = Role.Tab) { onSelect(index) },
+            )
         }
+    }
+}
+
+/** One pill that can be switched on and off independently of the others (multiple choice). */
+@Composable
+fun ToggleChip(
+    text: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    ChipLabel(text, checked, modifier.toggleable(value = checked, role = Role.Checkbox, onValueChange = onCheckedChange))
+}
+
+/** The pill shared by FilterChips and ToggleChip; [interaction] sits inside the clip so the ripple is rounded. */
+@Composable
+private fun ChipLabel(text: String, on: Boolean, interaction: Modifier) {
+    val colors = UstcTheme.colors
+    Box(
+        Modifier
+            .heightIn(min = 36.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(if (on) colors.accent else colors.surface)
+            .then(interaction)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text,
+            style = UstcTheme.typography.footnote,
+            fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (on) colors.onAccent else colors.label,
+        )
     }
 }
 
@@ -175,11 +194,11 @@ fun FloatingAddButton(
             .clip(CircleShape)
             .background(colors.accent)
             .clickable(role = Role.Button, onClick = onClick)
-            // One node: the description sits on the clickable button and the "+" glyph is not read.
+            // One node: the description sits on the clickable button and the drawn "+" is not read.
             .clearAndSetSemantics { this.contentDescription = contentDescription },
         contentAlignment = Alignment.Center,
     ) {
-        Text("+", color = colors.onAccent, fontSize = 30.sp, fontWeight = FontWeight.Normal)
+        Icon(UstcIcons.Add, contentDescription = null, tint = colors.onAccent, modifier = Modifier.size(28.dp))
     }
 }
 
@@ -201,6 +220,10 @@ private fun SamplePage() {
         TabPage(title = "日程", bottomPadding = 88.dp) {
             SegmentedControl(listOf("清单", "月历"), selected = 0, onSelect = {})
             FilterChips(listOf("待完成", "已完成", "全部"), selected = 0, onSelect = {})
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ToggleChip("作业", checked = true, onCheckedChange = {})
+                ToggleChip("考试", checked = false, onCheckedChange = {})
+            }
             SurfaceCard { Text("示例卡片", style = UstcTheme.typography.body, color = UstcTheme.colors.label) }
         }
         FloatingAddButton(onClick = {}, modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp))

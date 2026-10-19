@@ -1,0 +1,5 @@
+<resources>
+    <!-- Dark platform themes; everything else in values/styles.xml applies unchanged. -->
+    <style name="AppThemePlatform" parent="android:style/Theme.Material.NoActionBar" />
+    <style name="AppDialogPlatform" parent="android:style/Theme.Material.Dialog.Alert" />
+</resources>

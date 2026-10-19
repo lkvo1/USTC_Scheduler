@@ -70,7 +70,7 @@ fun GroupAllowlistScreen(
 ) {
     val selectedOnly = state.mode == CollectMode.SELECTED
     val byApp = state.recent.groupBy { it.key.packageName }.toSortedMap(compareBy { appOrder(it) })
-    LargeTitleScaffold(title = "选择要收集的群", onBack = onBack, backLabel = "设置") {
+    LargeTitleScaffold(title = "选择要收集的群", onBack = onBack) {
         item(key = "mode") {
             GroupedSection(
                 footer = if (selectedOnly) {

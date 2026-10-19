@@ -1,12 +1,27 @@
 <resources>
-    <style name="AppThemeBase" parent="android:style/Theme.Material.Light.NoActionBar">
+    <!-- The platform themes this app builds on; values-night swaps in the dark ones. -->
+    <style name="AppThemePlatform" parent="android:style/Theme.Material.Light.NoActionBar" />
+    <style name="AppDialogPlatform" parent="android:style/Theme.Material.Light.Dialog.Alert" />
+
+    <style name="AppThemeBase" parent="AppThemePlatform">
         <item name="android:fontFamily">sans</item>
-        <item name="android:colorAccent">#176B57</item>
-        <item name="android:windowLightStatusBar">true</item>
-        <item name="android:statusBarColor">#F5F6F1</item>
-        <item name="android:navigationBarColor">#FFFFFF</item>
+        <item name="android:colorAccent">@color/ustc_accent</item>
+        <item name="android:windowLightStatusBar">@bool/ustc_light_bars</item>
+        <item name="android:statusBarColor">@color/ustc_background</item>
+        <item name="android:navigationBarColor">@color/ustc_surface</item>
         <item name="android:windowActionModeOverlay">true</item>
-        <item name="android:windowBackground">#F5F6F1</item>
+        <item name="android:windowBackground">@color/ustc_background</item>
+        <item name="android:alertDialogTheme">@style/AppDialog</item>
+        <item name="android:datePickerDialogTheme">@style/AppDialog</item>
+        <item name="android:timePickerDialogTheme">@style/AppDialog</item>
     </style>
     <style name="AppTheme" parent="AppThemeBase" />
+
+    <!-- System dialogs (task editor, details, pickers): token colors and the 16dp card radius. -->
+    <style name="AppDialog" parent="AppDialogPlatform">
+        <item name="android:colorAccent">@color/ustc_accent</item>
+        <item name="android:colorBackground">@color/ustc_surface_elevated</item>
+        <item name="android:colorBackgroundFloating">@color/ustc_surface_elevated</item>
+        <item name="android:windowBackground">@drawable/dialog_background</item>
+    </style>
 </resources>

@@ -1,9 +1,11 @@
 package cn.edu.ustc.scheduler.feature.campus
 
 import android.annotation.SuppressLint
+import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.Typeface
 import android.os.Bundle
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -12,6 +14,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.ComponentActivity
@@ -53,15 +56,20 @@ class CasLoginActivity : ComponentActivity() {
             setBackgroundColor(palette.background)
         }
         val header = FrameLayout(this)
+        // The same drawn back arrow as the Compose pages (PageHeader), in a 48dp target.
         header.addView(
-            TextView(this).apply {
-                text = "‹ 取消"
-                textSize = 17f
-                setTextColor(palette.accent)
-                setPadding(dp(16), dp(12), dp(16), dp(12))
+            ImageView(this).apply {
+                setImageResource(cn.edu.ustc.scheduler.designsystem.R.drawable.ustc_ic_back)
+                imageTintList = ColorStateList.valueOf(palette.label)
+                scaleType = ImageView.ScaleType.CENTER
+                contentDescription = "返回"
+                val ripple = TypedValue().also { theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, it, true) }
+                setBackgroundResource(ripple.resourceId)
+                isClickable = true
+                isFocusable = true
                 setOnClickListener { finish() }
             },
-            FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.START or Gravity.CENTER_VERTICAL),
+            FrameLayout.LayoutParams(dp(48), dp(48), Gravity.START or Gravity.CENTER_VERTICAL).apply { marginStart = dp(4) },
         )
         header.addView(
             TextView(this).apply {

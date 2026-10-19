@@ -36,6 +36,9 @@ import cn.edu.ustc.scheduler.ui.theme.UstcDimens
 import cn.edu.ustc.scheduler.ui.theme.UstcTheme
 import java.util.concurrent.Executors
 
+/** Separators start at the app name: row padding, icon and the gap after it. */
+private val ICON_ROW_INSET = 16.dp + 32.dp + 12.dp
+
 /** Settings page: pick which installed apps' notifications are read for tasks. */
 class ListenAppsActivity : ComponentActivity() {
     private class Row(val entry: AppEntry, val icon: ImageBitmap?)
@@ -73,7 +76,7 @@ class ListenAppsActivity : ComponentActivity() {
     @Composable
     private fun Screen() {
         val all = rows
-        LargeTitleScaffold(title = "监听的应用", onBack = ::finish, backLabel = "设置") {
+        LargeTitleScaffold(title = "监听的应用", onBack = ::finish) {
             item(key = "intro") {
                 GroupedSection(
                     footer = "蜗壳只读取这里打开的应用发出的系统通知，按“任务识别方式”判断是否为任务。" +
@@ -97,6 +100,7 @@ class ListenAppsActivity : ComponentActivity() {
             item(key = "on") {
                 GroupedSection(
                     header = "正在监听（${on.size + missing.size}）",
+                    dividerInset = ICON_ROW_INSET,
                     rows = (on.map { row -> @Composable { AppRow(row, true) } } +
                         missing.map { pkg -> @Composable { AppRow(Row(AppEntry(pkg, "$pkg（未安装）"), null), true) } })
                         .ifEmpty { listOf(@Composable { Text("还没有选择应用", style = UstcTheme.typography.subheadline, color = UstcTheme.colors.secondaryLabel, modifier = Modifier.padding(16.dp)) }) },
@@ -105,6 +109,7 @@ class ListenAppsActivity : ComponentActivity() {
             item(key = "off") {
                 GroupedSection(
                     header = "其他应用（${off.size}）",
+                    dividerInset = ICON_ROW_INSET,
                     rows = off.map { row -> @Composable { AppRow(row, false) } },
                 )
             }

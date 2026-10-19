@@ -58,6 +58,9 @@ import cn.edu.ustc.scheduler.campus.Intensity
 import cn.edu.ustc.scheduler.campus.SemesterInfo
 import cn.edu.ustc.scheduler.campus.Urgency
 import cn.edu.ustc.scheduler.campus.isSpan
+import cn.edu.ustc.scheduler.ui.components.CompactButton
+import cn.edu.ustc.scheduler.ui.components.PageHeader
+import cn.edu.ustc.scheduler.ui.components.UstcIcons
 import cn.edu.ustc.scheduler.ui.theme.UstcDimens
 import cn.edu.ustc.scheduler.ui.theme.UstcTheme
 import java.time.LocalDate
@@ -134,19 +137,10 @@ fun DayScheduleScreen(
     val deadlines = events.count { it.kind == EventKind.DEADLINE }
 
     Column(Modifier.fillMaxSize().background(colors.background).statusBarsPadding().navigationBarsPadding()) {
-        Box(Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 8.dp)) {
-            Text(
-                "‹ 日历", style = UstcTheme.typography.body, color = colors.accent,
-                modifier = Modifier.align(Alignment.CenterStart).clip(RoundedCornerShape(UstcDimens.buttonCorner))
-                    .clickable(role = Role.Button, onClick = onBack).padding(8.dp),
-            )
-            Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically) {
-                PillButton("‹", description = "前一天", onClick = { onShift(-1) })
-                Spacer(Modifier.width(6.dp))
-                PillButton("今天", onClick = onToday)
-                Spacer(Modifier.width(6.dp))
-                PillButton("›", description = "后一天", onClick = { onShift(1) })
-            }
+        PageHeader(title = null, onBack = onBack, modifier = Modifier.padding(end = 12.dp)) {
+            CompactButton(null, onClick = { onShift(-1) }, icon = UstcIcons.ChevronLeft, description = "前一天")
+            CompactButton("今天", onClick = onToday)
+            CompactButton(null, onClick = { onShift(1) }, icon = UstcIcons.ChevronRight, description = "后一天")
         }
         Column(Modifier.padding(horizontal = UstcDimens.pageGutter)) {
             Text(
@@ -252,7 +246,7 @@ private fun Timeline(
             for (hour in 0..24) {
                 val y = HOUR_HEIGHT * hour + 6.dp
                 Text(
-                    "%02d:00".format(hour), style = UstcTheme.typography.caption, color = colors.tertiaryLabel,
+                    "%02d:00".format(hour), style = UstcTheme.typography.caption, color = colors.secondaryLabel,
                     modifier = Modifier.offset(x = 8.dp, y = y - 8.dp),
                 )
                 Box(Modifier.offset(x = GUTTER, y = y).width(laneWidth).height(0.5.dp).background(colors.separator))

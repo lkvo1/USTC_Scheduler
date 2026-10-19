@@ -177,7 +177,7 @@ private fun TaskRow(item: TaskItem, actions: TaskActions) {
     val ring = when {
         item.overdue || item.urgency == Urgency.URGENT -> colors.urgent
         item.urgency == Urgency.WARNING -> colors.warning
-        else -> colors.tertiaryLabel
+        else -> colors.outline
     }
     Row(
         Modifier

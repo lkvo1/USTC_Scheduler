@@ -130,7 +130,8 @@ internal fun UpdateCard(ui: UpdateUi, installedName: String, actions: UpdateActi
                 .widthIn(max = 420.dp)
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(UstcDimens.cardCorner))
-                .background(colors.surface)
+                // A floating window: the elevated surface, as for every other dialog.
+                .background(colors.surfaceElevated)
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -174,7 +175,7 @@ private fun ReleaseNotesList(releases: List<ReleaseNotes>) {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(release.versionName, style = type.subheadline, fontWeight = FontWeight.SemiBold, color = colors.label)
-                    if (release.date.isNotBlank()) Text(release.date, style = type.footnote, color = colors.tertiaryLabel)
+                    if (release.date.isNotBlank()) Text(release.date, style = type.footnote, color = colors.secondaryLabel)
                     if (release.security) Tag("安全更新", colors.urgent)
                     if (release.major) Tag("大版本", colors.accent)
                 }

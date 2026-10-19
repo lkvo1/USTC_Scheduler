@@ -76,7 +76,7 @@ fun MailAccountScreen(
     var formError by remember { mutableStateOf<String?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
     var passwordHelp by remember { mutableStateOf(false) }
-    LargeTitleScaffold(title = "科大邮箱", onBack = onBack, backLabel = "设置") {
+    LargeTitleScaffold(title = "科大邮箱", onBack = onBack) {
         item(key = "account") {
             GroupedSection(
                 header = "账号",
@@ -128,7 +128,7 @@ fun MailAccountScreen(
                             )
                         }
                         state.error?.takeIf { !state.syncing }?.let { error -> add { ValueRow("错误", error, warn = true) } }
-                        add { ActionRow(if (state.syncing) "同步中…" else "立即同步", onClick = onSync) }
+                        add { ActionRow(if (state.syncing) "同步中…" else "立即同步", onClick = onSync, enabled = !state.syncing) }
                     },
                 )
             }

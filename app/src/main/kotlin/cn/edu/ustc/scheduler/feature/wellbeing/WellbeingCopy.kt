@@ -7,7 +7,7 @@ package cn.edu.ustc.scheduler.feature.wellbeing
 object WellbeingCopy {
     const val NOT_COUNSELING = "蜗壳不是心理咨询，也不会替你联系任何人。"
     const val PRIVACY = "心情记录只存在这台手机上，文字加密保存，不上传，也不会交给 AI。"
-    const val HELP_LINK = "需要找人聊聊 ›"
+    const val HELP_LINK = "需要找人聊聊"
     const val HELP_INTRO = "心里堵的时候，说给一个人听，往往比一个人扛着好受些。下面这些人可以听你说。"
     const val HELP_CRISIS = "谢谢你愿意写下来。这件事值得和一个人当面说，下面这些人现在就能听你说。"
     const val HELP_FOOTER = "号码是" + HelpResources.CHECKED + "从学校和政府网站查到的，打不通时换一个试试。"
@@ -37,7 +37,7 @@ object WellbeingCopy {
     const val EVENING_CHECK_IN = "今天感觉怎么样？打开蜗壳，点两下就能记下。"
 
     const val FIRST_STEP_TITLE = "先做一小步"
-    const val FIRST_STEP_LINK = "先做一小步 ›"
+    const val FIRST_STEP_LINK = "先做一小步"
     const val FIRST_STEP_ACTION = "打开它之后，第一个动作是什么？"
     const val FIRST_STEP_WHEN = "什么时候开始？"
     const val FIRST_STEP_WHERE = "在哪儿做？"

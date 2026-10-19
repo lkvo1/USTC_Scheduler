@@ -151,7 +151,7 @@ fun FirstStepScreen(
         if (form.aiAvailable) {
             item(key = "ai") {
                 Column(Modifier.padding(horizontal = UstcDimens.pageGutter)) {
-                    PillButton(if (form.aiBusy) "正在拆…" else "让 AI 拆一下", onClick = { if (!form.aiBusy) onAskAi() }, primary = false)
+                    PillButton(if (form.aiBusy) "正在拆…" else "让 AI 拆一下", onClick = onAskAi, primary = false, enabled = !form.aiBusy)
                     form.aiSteps.forEach { step ->
                         Text(
                             step.text + (step.minutes?.let { "（$it 分钟）" } ?: ""),
@@ -175,7 +175,7 @@ fun FirstStepScreen(
                     if (slot == null) onPickTime() else onChange(form.copy(start = slot.start, startLabel = slot.label))
                 }
                 if (form.startLabel != null && form.slots.none { it.label == form.startLabel }) {
-                    Text(form.startLabel, style = UstcTheme.typography.footnote, color = colors.accent, modifier = Modifier.padding(start = UstcDimens.pageGutter + 4.dp, top = 6.dp))
+                    Text(form.startLabel, style = UstcTheme.typography.footnote, color = colors.accent, modifier = Modifier.padding(start = UstcDimens.pageGutter, top = 8.dp))
                 }
             }
         }
@@ -194,7 +194,7 @@ fun FirstStepScreen(
         }
         item(key = "save") {
             Column(Modifier.padding(horizontal = UstcDimens.pageGutter, vertical = 8.dp)) {
-                PillButton(if (form.saving) "正在保存…" else "就这么定", onClick = { if (!form.saving) onSave() }, modifier = Modifier.fillMaxWidth())
+                PillButton(if (form.saving) "正在保存…" else "就这么定", onClick = onSave, enabled = !form.saving, modifier = Modifier.fillMaxWidth())
                 if (form.error != null) Text(form.error, style = UstcTheme.typography.footnote, color = colors.warning, modifier = Modifier.padding(top = 6.dp))
                 Text(WellbeingCopy.FIRST_STEP_NOTE, style = UstcTheme.typography.footnote, color = colors.secondaryLabel, modifier = Modifier.padding(top = 8.dp))
             }
@@ -267,7 +267,7 @@ fun WorriesScreen(ui: WorryUi, actions: WorryActions) {
                     minLines = 2,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                PillButton("记下来", onClick = actions::add, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+                PillButton("记下来", onClick = actions::add, enabled = ui.draft.isNotBlank(), modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
             }
         }
         val worries = ui.worries
@@ -281,7 +281,7 @@ fun WorriesScreen(ui: WorryUi, actions: WorryActions) {
                         header = "清单（${pending.size}）",
                         footer = if (dropped > 0) WellbeingCopy.worryDropped(dropped) else null,
                         rows = if (pending.isEmpty()) {
-                            listOf<@Composable () -> Unit>({ Paragraph(WellbeingCopy.WORRY_EMPTY, secondary = true) })
+                            listOf<@Composable () -> Unit>({ Paragraph(WellbeingCopy.WORRY_EMPTY, secondary = true, vertical = 12.dp) })
                         } else {
                             pending.map { w -> @Composable { WorryRow(w, ui, actions) } }
                         },
@@ -362,7 +362,7 @@ internal fun SmallAction(text: String, secondary: Boolean = false, onClick: () -
     Text(
         text, style = UstcTheme.typography.footnote,
         color = if (secondary) UstcTheme.colors.secondaryLabel else UstcTheme.colors.accent,
-        modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(role = Role.Button, onClick = onClick).padding(vertical = 6.dp),
+        modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(role = Role.Button, onClick = onClick).padding(vertical = 10.dp),
     )
 }
 

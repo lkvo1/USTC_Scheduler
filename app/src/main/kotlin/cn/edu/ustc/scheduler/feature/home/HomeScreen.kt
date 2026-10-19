@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -76,13 +77,15 @@ import cn.edu.ustc.scheduler.feature.wellbeing.WellbeingSettings
 import cn.edu.ustc.scheduler.ui.components.CardHeader
 import cn.edu.ustc.scheduler.ui.components.CheckCircle
 import cn.edu.ustc.scheduler.ui.components.FloatingAddButton
+import cn.edu.ustc.scheduler.ui.components.LinkText
 import cn.edu.ustc.scheduler.ui.components.PillButton
+import cn.edu.ustc.scheduler.ui.components.RowChevron
 import cn.edu.ustc.scheduler.ui.components.SurfaceCard
 import cn.edu.ustc.scheduler.ui.components.TabPage
+import cn.edu.ustc.scheduler.ui.components.UstcIcons
 import cn.edu.ustc.scheduler.ui.theme.DarkUstcColors
 import cn.edu.ustc.scheduler.ui.theme.LightUstcColors
 import cn.edu.ustc.scheduler.ui.theme.UstcColors
-import cn.edu.ustc.scheduler.ui.theme.UstcDimens
 import cn.edu.ustc.scheduler.ui.theme.UstcTheme
 import kotlinx.coroutines.delay
 import java.time.Duration
@@ -102,7 +105,7 @@ interface HomeActions : TaskActions {
     fun demo()
 }
 
-/** Colors for the chrome MainActivity still builds with Views (bottom bar, system bars). */
+/** Colors for what MainActivity and CasLoginActivity still build with Views: bars and dialog content. */
 class ChromePalette(
     @JvmField val background: Int,
     @JvmField val surface: Int,
@@ -110,6 +113,8 @@ class ChromePalette(
     @JvmField val secondaryLabel: Int,
     @JvmField val accent: Int,
     @JvmField val separator: Int,
+    @JvmField val urgent: Int,
+    @JvmField val fill: Int,
     @JvmField val dark: Boolean,
 )
 
@@ -176,6 +181,8 @@ object HomeEmbed {
             secondaryLabel = c.secondaryLabel.toArgb(),
             accent = c.accent.toArgb(),
             separator = c.separator.toArgb(),
+            urgent = c.urgent.toArgb(),
+            fill = c.fill.toArgb(),
             dark = dark,
         )
     }
@@ -221,7 +228,7 @@ fun HomeScreen(
 @Composable
 private fun SetupCard(steps: List<SetupStep>, onFix: (SetupStep) -> Unit) {
     val colors = UstcTheme.colors
-    SurfaceCard(Modifier.border(1.dp, colors.warning.copy(alpha = 0.5f), RoundedCornerShape(UstcDimens.cardCorner))) {
+    SurfaceCard {
         Text("还差 ${steps.size} 步，蜗壳就能自己工作", style = UstcTheme.typography.headline, color = colors.label)
         steps.forEachIndexed { index, step ->
             if (index > 0) Hairline()
@@ -233,7 +240,8 @@ private fun SetupCard(steps: List<SetupStep>, onFix: (SetupStep) -> Unit) {
                     Text(step.title, style = UstcTheme.typography.subheadline, color = colors.label)
                     Text(step.detail, style = UstcTheme.typography.caption, color = colors.secondaryLabel)
                 }
-                Text("去开启 ›", style = UstcTheme.typography.footnote, fontWeight = FontWeight.SemiBold, color = colors.warning)
+                Text("去开启", style = UstcTheme.typography.footnote, fontWeight = FontWeight.SemiBold, color = colors.warning)
+                Icon(UstcIcons.ChevronRight, contentDescription = null, tint = colors.warning, modifier = Modifier.size(14.dp))
             }
         }
     }
@@ -245,29 +253,15 @@ private fun SummaryCard(state: HomeState) {
     SurfaceCard {
         Text(state.headline, style = UstcTheme.typography.headline, color = colors.label)
         if (state.next != null) {
-            Text(state.next, style = UstcTheme.typography.subheadline, color = colors.secondaryLabel, modifier = Modifier.padding(top = 2.dp))
+            Text(state.next, style = UstcTheme.typography.subheadline, color = colors.secondaryLabel, modifier = Modifier.padding(top = 4.dp))
         }
-        Box(Modifier.padding(vertical = 10.dp).fillMaxWidth().height(0.5.dp).background(colors.separator))
-        Row(Modifier.fillMaxWidth()) {
-            Stat("课程", state.courseCount, colors.label, Modifier.weight(1f))
-            Stat("截止", state.dueCount, if (state.dueCount > 0) colors.warning else colors.label, Modifier.weight(1f))
-            Stat("待确认", state.confirmCount, colors.label, Modifier.weight(1f))
-        }
-    }
-}
-
-@Composable
-private fun Stat(label: String, value: Int, color: Color, modifier: Modifier) {
-    Column(modifier.semantics(mergeDescendants = true) {}) {
-        Text(value.toString(), style = UstcTheme.typography.title2, color = color)
-        Text(label, style = UstcTheme.typography.caption, color = UstcTheme.colors.secondaryLabel)
     }
 }
 
 @Composable
 private fun ConfirmCard(state: HomeState, actions: HomeActions) {
     val colors = UstcTheme.colors
-    SurfaceCard(Modifier.border(1.dp, colors.separator, RoundedCornerShape(UstcDimens.cardCorner))) {
+    SurfaceCard {
         CardHeader("待确认", action = if (state.confirmCount > state.confirms.size) "共 ${state.confirmCount} 项" else null)
         state.confirms.forEachIndexed { index, item ->
             if (index > 0) Hairline(Modifier.padding(vertical = 8.dp))
@@ -311,10 +305,7 @@ private fun TimelineCard(
                 style = UstcTheme.typography.subheadline, color = colors.secondaryLabel,
             )
             if (!state.loggedIn) {
-                Text(
-                    "登录统一身份认证 ›", style = UstcTheme.typography.subheadline, color = colors.accent,
-                    modifier = Modifier.clickable(role = Role.Button, onClick = onLogin).padding(vertical = 8.dp),
-                )
+                LinkText("登录统一身份认证", onClick = onLogin, style = UstcTheme.typography.subheadline)
             }
         } else {
             val last = state.timeline.lastIndex
@@ -351,20 +342,20 @@ private fun TimelineRow(entry: TimelineEntry, now: LocalDateTime, gentle: Boolea
             .heightIn(min = 48.dp)
             .height(IntrinsicSize.Min)
             .clip(RoundedCornerShape(8.dp))
-            .clickable(role = Role.Button, onClick = onClick)
-            .alpha(if (faded) 0.45f else 1f),
+            .clickable(role = Role.Button, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             entry.start.format(TIME), style = UstcTheme.typography.caption, color = colors.secondaryLabel,
             textAlign = TextAlign.End, modifier = Modifier.width(TIME_COLUMN).padding(end = 6.dp),
         )
-        Rail(first, last) { Node(entry) }
+        // Past and done entries fade their node; their text turns gray but stays readable.
+        Rail(first, last, Modifier.alpha(if (faded) 0.45f else 1f)) { Node(entry) }
         Column(Modifier.weight(1f).padding(horizontal = 8.dp, vertical = 6.dp)) {
             Text(
                 entry.title, style = UstcTheme.typography.subheadline,
                 fontWeight = if (entry.status == EntryStatus.ONGOING) FontWeight.SemiBold else FontWeight.Normal,
-                color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                color = if (faded) colors.secondaryLabel else colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             if (subtitle.isNotBlank()) {
                 Text(subtitle, style = UstcTheme.typography.caption, color = colors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -391,9 +382,9 @@ private fun Trailing(entry: TimelineEntry, now: LocalDateTime, gentle: Boolean) 
 
 /** The vertical line through the timeline, with [content] (a node) centered on it. */
 @Composable
-private fun Rail(first: Boolean, last: Boolean, content: @Composable () -> Unit) {
+private fun Rail(first: Boolean, last: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val colors = UstcTheme.colors
-    Box(Modifier.width(RAIL_COLUMN).fillMaxHeight(), contentAlignment = Alignment.Center) {
+    Box(modifier.width(RAIL_COLUMN).fillMaxHeight(), contentAlignment = Alignment.Center) {
         Column(Modifier.fillMaxHeight().width(2.dp)) {
             Box(Modifier.weight(1f).fillMaxWidth().background(if (first) Color.Transparent else colors.separator))
             Box(Modifier.weight(1f).fillMaxWidth().background(if (last) Color.Transparent else colors.separator))
@@ -489,7 +480,7 @@ private fun TomorrowCard(state: HomeState, actions: HomeActions, onOpenDay: (Loc
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(state.tomorrowLine, style = UstcTheme.typography.subheadline, color = colors.label, modifier = Modifier.weight(1f))
-            Text("›", style = UstcTheme.typography.headline, color = colors.tertiaryLabel)
+            RowChevron()
         }
         if (state.tomorrowExpanded && state.tomorrow.isNotEmpty()) {
             Column(Modifier.padding(top = 4.dp)) {
@@ -506,15 +497,9 @@ private fun TomorrowCard(state: HomeState, actions: HomeActions, onOpenDay: (Loc
             }
         }
         Hairline(Modifier.padding(vertical = 8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-            Text(
-                "早间计划 ›", style = UstcTheme.typography.footnote, color = colors.accent,
-                modifier = Modifier.clickable(role = Role.Button) { actions.showPlan(false) }.padding(vertical = 4.dp),
-            )
-            Text(
-                "晚间复盘 ›", style = UstcTheme.typography.footnote, color = colors.accent,
-                modifier = Modifier.clickable(role = Role.Button) { actions.showPlan(true) }.padding(vertical = 4.dp),
-            )
+        Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            LinkText("早间计划", onClick = { actions.showPlan(false) }, verticalPadding = 4.dp)
+            LinkText("晚间复盘", onClick = { actions.showPlan(true) }, verticalPadding = 4.dp)
         }
     }
 }

@@ -5,8 +5,8 @@ import android.app.*;
 import android.content.*;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
-import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.*;
@@ -28,6 +28,7 @@ import cn.edu.ustc.scheduler.triage.TriageMode;
 import cn.edu.ustc.scheduler.triage.TriageResult;
 import cn.edu.ustc.scheduler.feature.update.AppUpdater;
 import cn.edu.ustc.scheduler.feature.wellbeing.Overdue;
+import cn.edu.ustc.scheduler.feature.wellbeing.WellbeingCopy;
 import cn.edu.ustc.scheduler.feature.wellbeing.RescheduleChoice;
 import cn.edu.ustc.scheduler.feature.wellbeing.WellbeingActivity;
 import cn.edu.ustc.scheduler.feature.wellbeing.WellbeingAlarms;
@@ -46,8 +47,6 @@ import java.util.concurrent.*;
  */
 // ComponentActivity (still an Activity) so the Compose pages can be embedded.
 public class MainActivity extends androidx.activity.ComponentActivity {
-    // Dialog styling only; the pages take their colors from the design system.
-    private static final int INK=0xFF19372E, MUTED=0xFF718078, GREEN=0xFF176B57, LIGHT=0xFFE6EFE5, WHITE=Color.WHITE;
     private LinearLayout root, nav;
     private TaskStore store;
     // tab: 0 今天, 1 日程, 2 收件箱, 3 设置. scheduleView/filter remember the 日程 page's 清单/月历 and filter.
@@ -73,7 +72,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             // A task past its deadline first asks what to do with it (docs/modules/wellbeing.md).
             if(Overdue.isOverdue(t.dueAt,t.completed,System.currentTimeMillis())&&WellbeingSettings.gentleOverdue(MainActivity.this))overdueDialog(t);else detail(t);
         }
-        @Override public void toggleTask(String id,boolean done){saveWork(()->store.setCompleted(id,done),done?"完成一项，做得不错":"已恢复待办");}
+        @Override public void toggleTask(String id,boolean done){saveWork(()->store.setCompleted(id,done),done?"完成一项，做得不错":"已恢复待办","没能更新任务状态，请重试");}
         @Override public void setTime(String id){Task t=store.get(id);if(t!=null)editTask(t);}
         @Override public void dismiss(String id){Task t=store.get(id);if(t!=null)confirmDelete(t);}
         @Override public void openAllTasks(){tab=1;scheduleView=0;filter=0;render();}
@@ -105,7 +104,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         @Override public void setToggle(String key,boolean value){prefs().edit().putBoolean(key,value).apply();}
         @Override public void demo(){MainActivity.this.demo();}
         @Override public void cleanupDemo(){
-            new AlertDialog.Builder(MainActivity.this).setTitle("清理演示数据？").setMessage("只移除内置示例和调试通知产生的日程。").setNegativeButton("取消",null).setPositiveButton("清理",(d,w)->saveWork(()->{for(Task t:store.all())if("演示示例".equals(t.source)||"自动测试".equals(t.source)||t.source.startsWith("调试通知（模拟消息）"))store.delete(t.id,false);},"演示数据已清理")).show();
+            destructive(new AlertDialog.Builder(MainActivity.this).setTitle("清理演示数据？").setMessage("只移除内置示例和调试通知产生的日程。").setNegativeButton("取消",null).setPositiveButton("清理",(d,w)->saveWork(()->{for(Task t:store.all())if("演示示例".equals(t.source)||"自动测试".equals(t.source)||t.source.startsWith("调试通知（模拟消息）"))store.delete(t.id,false);},"演示数据已清理","没能清理演示数据，请重试")).show());
         }
     };
 
@@ -223,9 +222,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         items.add("改到别的时间…");items.add("已经交了");items.add("不做了");items.add("查看详情");
         final int base=choices.size();
         new AlertDialog.Builder(this).setTitle(t.title+" · "+Overdue.label(t.dueAt,System.currentTimeMillis())).setItems(items.toArray(new String[0]),(d,n)->{
-            if(n<base){RescheduleChoice c=choices.get(n);t.dueAt=c.getDueAt();saveWork(()->store.save(t),"已改到"+c.getLabel());}
+            if(n<base){RescheduleChoice c=choices.get(n);t.dueAt=c.getDueAt();saveWork(()->store.save(t),"已改到"+c.getLabel(),"没能改时间，请重试");}
             else if(n==base)editTask(t);
-            else if(n==base+1)saveWork(()->store.setCompleted(t.id,true),"已标成已交");
+            else if(n==base+1)saveWork(()->store.setCompleted(t.id,true),"已标成已交","没能更新任务状态，请重试");
             else if(n==base+2)confirmDelete(t);
             else detail(t);
         }).setNegativeButton("取消",null).show();
@@ -239,37 +238,37 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         final AlertDialog[] shown=new AlertDialog[1];
         if(!t.completed){
             LinearLayout extra=dialogColumn();
-            extra.addView(link("先做一小步 ›",v->{if(shown[0]!=null)shown[0].dismiss();startActivity(WellbeingActivity.firstStepIntent(this,t.id));}));
+            extra.addView(link(WellbeingCopy.FIRST_STEP_LINK,true,v->{if(shown[0]!=null)shown[0].dismiss();startActivity(WellbeingActivity.firstStepIntent(this,t.id));}));
             b.setView(extra);
         }
         shown[0]=b.show();
     }
     private void confirmDelete(Task t){
-        AlertDialog.Builder b=new AlertDialog.Builder(this).setTitle("删除这项日程？").setNegativeButton("保留",null).setPositiveButton("删除",(x,y)->saveWork(()->store.delete(t.id),"已删除"));
+        AlertDialog.Builder b=new AlertDialog.Builder(this).setTitle("删除这项日程？").setNegativeButton("保留",null).setPositiveButton("删除",(x,y)->saveWork(()->store.delete(t.id),"已删除","没能删除，请重试"));
         // BB is the authority for its tasks: a deleted one returns on the next sync, so offer completing it instead.
         boolean bb="BB".equals(t.source)||(t.source!=null&&t.source.startsWith("BB · "));
-        if(bb&&!t.completed)b.setMessage("这是 BB 上的作业，删除后下次同步还会加回来。不想再提醒可以标为完成。").setNeutralButton("标为完成",(x,y)->saveWork(()->store.setCompleted(t.id,true),"已标为完成"));
+        if(bb&&!t.completed)b.setMessage("这是 BB 上的作业，删除后下次同步还会加回来。不想再提醒可以标为完成。").setNeutralButton("标为完成",(x,y)->saveWork(()->store.setCompleted(t.id,true),"已标为完成","没能更新任务状态，请重试"));
         else b.setMessage("同时移除蜗壳创建的日历事件和提醒。");
-        b.show();
+        destructive(b.show());
     }
 
     private void editTask(Task existing){
         Task t=existing==null?new Task():existing;
         LinearLayout content=dialogColumn();EditText title=input("要完成什么？",t.title,false);content.addView(title);
-        final long[] due={t.dueAt};TextView date=button(due[0]==0?"选择截止日期与时间":format(due[0]),false,null);gap(content,14);content.addView(date,new LinearLayout.LayoutParams(-1,dp(48)));
+        final long[] due={t.dueAt};TextView date=button(due[0]==0?"选择截止日期与时间":format(due[0]),null);gap(content,14);content.addView(date,new LinearLayout.LayoutParams(-1,dp(48)));
         date.setOnClickListener(v->{Calendar cal=Calendar.getInstance();if(due[0]>0)cal.setTimeInMillis(due[0]);else cal.add(Calendar.DAY_OF_MONTH,1);
             new DatePickerDialog(this,(a,y,m,day)->new TimePickerDialog(this,(b,h,min)->{Calendar selected=Calendar.getInstance();selected.set(y,m,day,h,min,0);selected.set(Calendar.MILLISECOND,0);due[0]=selected.getTimeInMillis();date.setText(format(due[0]));},due[0]>0?cal.get(Calendar.HOUR_OF_DAY):18,due[0]>0?cal.get(Calendar.MINUTE):0,true).show(),cal.get(Calendar.YEAR),cal.get(Calendar.MONTH),cal.get(Calendar.DAY_OF_MONTH)).show();});
-        TextView clear=link("暂不设置截止时间",v->{due[0]=0;date.setText("选择截止日期与时间");});content.addView(clear);gap(content,8);
-        content.addView(label("优先级",12,MUTED,false));Spinner priority=new Spinner(this);priority.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"高 · 优先处理","中 · 按时完成","低 · 从容安排"}));priority.setSelection(Math.max(0,Math.min(2,t.priority-1)));content.addView(priority);
+        TextView clear=link("暂不设置截止时间",false,v->{due[0]=0;date.setText("选择截止日期与时间");});content.addView(clear);gap(content,8);
+        content.addView(label("优先级",13,palette().secondaryLabel,false));Spinner priority=new Spinner(this);priority.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"高 · 优先处理","中 · 按时完成","低 · 从容安排"}));priority.setSelection(Math.max(0,Math.min(2,t.priority-1)));content.addView(priority);
         EditText notes=input("补充说明（可选）",t.notes,true);content.addView(notes);
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle(existing==null?"记录一件重要的事":"编辑日程").setView(content).setNegativeButton("取消",null).setPositiveButton("保存",null).create();
         dialog.setOnShowListener(x->dialog.getButton(-1).setOnClickListener(v->{if(title.getText().toString().trim().isEmpty()){title.setError("请填写任务名称");return;}
             t.title=title.getText().toString().trim();t.notes=notes.getText().toString().trim();t.dueAt=due[0];t.priority=priority.getSelectedItemPosition()+1;if(t.source==null||t.source.isEmpty())t.source="手动记录";
-            dialog.dismiss();saveWork(()->store.save(t),"日程已保存");}));dialog.show();
+            dialog.dismiss();saveWork(()->store.save(t),"日程已保存","没能保存，请重试");}));dialog.show();
     }
 
     private void importDialog(String initial,String source){
-        LinearLayout c=dialogColumn();c.addView(label("粘贴群通知、作业要求或活动安排。先预览，再保存。",13,MUTED,false));gap(c,10);
+        LinearLayout c=dialogColumn();c.addView(label("粘贴群通知、作业要求或活动安排。先预览，再保存。",13,palette().secondaryLabel,false));gap(c,10);
         EditText text=input("例如：明天下午3点前提交实验报告",initial,true);text.setMinLines(4);c.addView(text);
         AlertDialog d=new AlertDialog.Builder(this).setTitle("从文字提取日程").setView(c).setNegativeButton("取消",null).setPositiveButton("提取并预览",null).create();
         d.setOnShowListener(x->d.getButton(-1).setOnClickListener(v->{String raw=text.getText().toString().trim();if(raw.isEmpty()){text.setError("先输入一段文字");return;}
@@ -283,7 +282,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                     if(judged==null||judged.getTasks().isEmpty()){text.setError(noTaskMessage(judged));return;}
                     List<Task> found=judged.getTasks();
                     StringBuilder preview=new StringBuilder();for(Task t:found){preview.append("• ").append(t.title).append("\n").append(t.dueAt==0?"待确认截止时间":format(t.dueAt)).append("\n");if(t.notes!=null&&!t.notes.isEmpty())preview.append(t.notes).append("\n");preview.append("\n");}
-                    new AlertDialog.Builder(this).setTitle("识别到 "+found.size()+" 项日程").setMessage(preview.toString()).setNegativeButton("返回修改",null).setPositiveButton("保存日程",(a,b)->{d.dismiss();saveWork(()->store.importParsedText(found,raw,source),"已保存，重复内容会自动合并");}).show();
+                    new AlertDialog.Builder(this).setTitle("识别到 "+found.size()+" 项日程").setMessage(preview.toString()).setNegativeButton("返回修改",null).setPositiveButton("保存日程",(a,b)->{d.dismiss();saveWork(()->store.importParsedText(found,raw,source),"已保存，重复内容会自动合并","没能保存日程，请重试");}).show();
                 });
             });
         }));d.show();
@@ -303,7 +302,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
     @Override public void onRequestPermissionsResult(int r,String[] p,int[] grants){super.onRequestPermissionsResult(r,p,grants);if(r==12)refreshNotificationAccess();if(r==11&&CalendarBridge.hasPermission(this))saveWork(()->store.refreshIntegrations(),"日历已授权并同步");else render();}
 
-    private void saveWork(Runnable action,String success){worker.execute(()->{try{action.run();runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()){render();toast(success);}});}catch(Exception e){runOnUiThread(()->{if(!isFinishing())toast("操作未完成，请重试");});}});}
+    private void saveWork(Runnable action,String success){saveWork(action,success,"操作未完成，请重试");}
+    /** [failure] says which step did not happen, e.g. "没能删除，请重试". */
+    private void saveWork(Runnable action,String success,String failure){worker.execute(()->{try{action.run();runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()){render();toast(success);}});}catch(Exception e){runOnUiThread(()->{if(!isFinishing())toast(failure);});}});}
     private void open(Intent i){try{startActivity(i);}catch(ActivityNotFoundException e){toast("这台手机没有对应的设置页面");}}
     private String format(long time){return Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("M月d日 HH:mm",Locale.CHINA));}
     private int dp(float v){return Math.round(v*getResources().getDisplayMetrics().density);}
@@ -311,10 +312,21 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     private LinearLayout row(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.HORIZONTAL);l.setGravity(Gravity.CENTER_VERTICAL);return l;}
     private TextView label(String t,int size,int color,boolean bold){TextView v=new TextView(this);v.setText(t);v.setTextSize(size);v.setTextColor(color);v.setFontFeatureSettings("kern");v.setLineSpacing(dp(3),1);if(bold)v.setTypeface(Typeface.DEFAULT,Typeface.BOLD);return v;}
     private GradientDrawable shape(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
-    private LinearLayout dialogColumn(){LinearLayout c=column();c.setPadding(dp(22),dp(10),dp(22),dp(8));return c;}
-    private TextView button(String t,boolean primary,View.OnClickListener listener){TextView b=label(t,14,primary?WHITE:GREEN,true);b.setGravity(Gravity.CENTER);b.setPadding(dp(8),dp(8),dp(8),dp(8));b.setBackground(shape(primary?GREEN:LIGHT,13));b.setMinHeight(dp(44));b.setOnClickListener(listener);return b;}
-    private TextView link(String text,View.OnClickListener click){TextView v=label(text,13,GREEN,true);v.setPadding(0,dp(11),0,dp(11));v.setOnClickListener(click);return v;}
-    private EditText input(String hint,String value,boolean multi){EditText e=new EditText(this);e.setTextSize(15);e.setTextColor(INK);e.setHintTextColor(MUTED);e.setHint(hint);e.setText(value==null?"":value);e.setGravity(Gravity.TOP|Gravity.START);e.setInputType(android.text.InputType.TYPE_CLASS_TEXT|(multi?android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE:android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES));if(!multi)e.setSingleLine(true);return e;}
+    // Dialog content takes the design system's colors, so it follows dark mode like the dialog itself.
+    private ChromePalette palette(){return HomeEmbed.palette(this);}
+    private LinearLayout dialogColumn(){LinearLayout c=column();c.setPadding(dp(24),dp(8),dp(24),dp(8));return c;}
+    /** A gray field-like button with accent text, as CompactButton draws it in Compose. */
+    private TextView button(String t,View.OnClickListener listener){ChromePalette p=palette();TextView b=label(t,15,p.accent,false);b.setGravity(Gravity.CENTER);b.setPadding(dp(12),dp(8),dp(12),dp(8));b.setBackground(shape(p.fill,10));b.setMinHeight(dp(48));b.setOnClickListener(listener);return b;}
+    /** Accent text action; [chevron] adds the drawn arrow for links that open another page. */
+    private TextView link(String text,boolean chevron,View.OnClickListener click){
+        int accent=palette().accent;TextView v=label(text,13,accent,true);v.setPadding(0,dp(12),0,dp(12));v.setOnClickListener(click);
+        if(chevron){Drawable arrow=getDrawable(cn.edu.ustc.scheduler.designsystem.R.drawable.ustc_ic_chevron_right);
+            if(arrow!=null){arrow=arrow.mutate();arrow.setTint(accent);arrow.setBounds(0,0,dp(14),dp(14));v.setCompoundDrawablesRelative(null,null,arrow,null);v.setCompoundDrawablePadding(dp(2));}}
+        return v;
+    }
+    private EditText input(String hint,String value,boolean multi){ChromePalette p=palette();EditText e=new EditText(this);e.setTextSize(15);e.setTextColor(p.label);e.setHintTextColor(p.secondaryLabel);e.setHint(hint);e.setText(value==null?"":value);e.setGravity(Gravity.TOP|Gravity.START);e.setInputType(android.text.InputType.TYPE_CLASS_TEXT|(multi?android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE:android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES));if(!multi)e.setSingleLine(true);return e;}
+    /** Paints a shown dialog's confirm button red when it deletes something, as the Compose dialogs do. */
+    private void destructive(AlertDialog d){Button confirm=d.getButton(DialogInterface.BUTTON_POSITIVE);if(confirm!=null)confirm.setTextColor(palette().urgent);}
     private void gap(LinearLayout p,int height){View v=new View(this);p.addView(v,new LinearLayout.LayoutParams(1,dp(height)));}
     private void toast(String text){Toast.makeText(this,text,Toast.LENGTH_SHORT).show();}
 }

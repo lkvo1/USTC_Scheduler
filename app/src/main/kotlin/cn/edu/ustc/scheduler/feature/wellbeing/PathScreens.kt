@@ -1,16 +1,22 @@
 package cn.edu.ustc.scheduler.feature.wellbeing
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
@@ -19,6 +25,8 @@ import cn.edu.ustc.scheduler.campus.CAMPUS_ZONE
 import cn.edu.ustc.scheduler.campus.CampusEvent
 import cn.edu.ustc.scheduler.ui.components.GroupedSection
 import cn.edu.ustc.scheduler.ui.components.LargeTitleScaffold
+import cn.edu.ustc.scheduler.ui.components.LinkText
+import cn.edu.ustc.scheduler.ui.components.UstcIcons
 import cn.edu.ustc.scheduler.ui.components.NavigationRow
 import cn.edu.ustc.scheduler.ui.components.SurfaceCard
 import cn.edu.ustc.scheduler.ui.theme.UstcTheme
@@ -67,7 +75,7 @@ fun PathsScreen(ui: PathUi, actions: PathActions) {
                 header = "第二课堂里的活动",
                 footer = WellbeingCopy.PATH_ACTIVITIES_NOTE,
                 rows = if (ui.activities.isEmpty()) {
-                    listOf<@Composable () -> Unit>({ Paragraph(WellbeingCopy.PATH_ACTIVITIES_EMPTY, secondary = true) })
+                    listOf<@Composable () -> Unit>({ Paragraph(WellbeingCopy.PATH_ACTIVITIES_EMPTY, secondary = true, vertical = 12.dp) })
                 } else {
                     ui.activities.map { event ->
                         @Composable { NavigationRow(event.title, onClick = { actions.addActivity(event) }, subtitle = PathModel.activityLine(event), value = "加入") }
@@ -140,13 +148,22 @@ private fun PathCard(plan: PathPlan, ui: PathUi, actions: PathActions) {
         }
         Text("这个月的小实验", style = UstcTheme.typography.footnote, color = colors.secondaryLabel, modifier = Modifier.padding(top = 10.dp))
         ui.experiments[plan.slot].orEmpty().forEach { e ->
-            Text(
-                (if (e.done) "✓ " else "· ") + e.title +
-                    (if (e.dueAt > 0) " · " + Instant.ofEpochMilli(e.dueAt).atZone(CAMPUS_ZONE).format(EXPERIMENT_DUE) else ""),
-                style = UstcTheme.typography.subheadline,
-                color = if (e.done) colors.secondaryLabel else colors.label,
-                modifier = Modifier.padding(top = 4.dp),
-            )
+            Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                // Done: a drawn check; open: a small dot in the same 16dp slot.
+                Box(Modifier.size(16.dp), contentAlignment = Alignment.Center) {
+                    if (e.done) {
+                        Icon(UstcIcons.Check, contentDescription = "已完成", tint = colors.accent, modifier = Modifier.size(16.dp))
+                    } else {
+                        Box(Modifier.size(5.dp).clip(CircleShape).background(colors.secondaryLabel))
+                    }
+                }
+                Text(
+                    e.title + (if (e.dueAt > 0) " · " + Instant.ofEpochMilli(e.dueAt).atZone(CAMPUS_ZONE).format(EXPERIMENT_DUE) else ""),
+                    style = UstcTheme.typography.subheadline,
+                    color = if (e.done) colors.secondaryLabel else colors.label,
+                    modifier = Modifier.padding(start = 6.dp),
+                )
+            }
         }
         if (ui.adding == plan.slot) {
             PathModel.experimentIdeas.forEach { idea -> SmallAction(idea) { actions.actionText(idea) } }
@@ -162,7 +179,7 @@ private fun PathCard(plan: PathPlan, ui: PathUi, actions: PathActions) {
                 SmallAction("选日期…") { actions.pickExperimentDate() }
             }
         } else {
-            SmallAction("加一个小实验 ›") { actions.startAdding(plan.slot) }
+            LinkText("加一个小实验", onClick = { actions.startAdding(plan.slot) }, modifier = Modifier.padding(top = 4.dp))
         }
     }
 }

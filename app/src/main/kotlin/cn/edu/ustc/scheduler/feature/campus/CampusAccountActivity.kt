@@ -82,7 +82,7 @@ fun CampusAccountScreen(
     var confirmLogout by remember { mutableStateOf(false) }
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    LargeTitleScaffold(title = "校园账号", onBack = onBack, backLabel = "设置") {
+    LargeTitleScaffold(title = "校园账号", onBack = onBack) {
         item(key = "account") {
             GroupedSection(
                 header = "统一身份认证",
@@ -124,11 +124,10 @@ fun CampusAccountScreen(
                                     else -> "验证并开启"
                                 },
                                 onClick = {
-                                    if (!state.autoLoginBusy) {
-                                        onSaveAccount(username, password)
-                                        password = ""
-                                    }
+                                    onSaveAccount(username, password)
+                                    password = ""
                                 },
+                                enabled = !state.autoLoginBusy,
                             )
                         }
                     }

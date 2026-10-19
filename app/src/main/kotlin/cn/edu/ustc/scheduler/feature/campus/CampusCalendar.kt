@@ -4,7 +4,6 @@ import android.content.Intent
 import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -46,6 +45,9 @@ import cn.edu.ustc.scheduler.campus.EventKind
 import cn.edu.ustc.scheduler.campus.Intensity
 import cn.edu.ustc.scheduler.campus.SemesterInfo
 import cn.edu.ustc.scheduler.campus.Urgency
+import cn.edu.ustc.scheduler.ui.components.CompactButton
+import cn.edu.ustc.scheduler.ui.components.PillButton
+import cn.edu.ustc.scheduler.ui.components.UstcIcons
 import cn.edu.ustc.scheduler.ui.theme.UstcColors
 import cn.edu.ustc.scheduler.ui.theme.UstcDimens
 import cn.edu.ustc.scheduler.ui.theme.UstcTheme
@@ -128,24 +130,17 @@ fun CampusCalendarCard(
                 Text(subtitle(state, semester, today), style = UstcTheme.typography.footnote, color = colors.secondaryLabel)
             }
             if (state.loggedIn) {
-                PillButton(if (state.syncing) "同步中…" else "同步", enabled = !state.syncing, onClick = onRefresh)
+                CompactButton(if (state.syncing) "同步中…" else "同步", enabled = !state.syncing, onClick = onRefresh)
                 Spacer(Modifier.width(8.dp))
-                PillButton("账号", onClick = onOpenAccount)
+                CompactButton("账号", onClick = onOpenAccount)
             }
         }
         if (!state.loggedIn || state.needLogin) {
             Spacer(Modifier.height(12.dp))
-            Text(
+            PillButton(
                 if (state.needLogin) "校园账号需要重新登录" else "登录统一身份认证",
-                style = UstcTheme.typography.headline,
-                color = colors.onAccent,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(UstcDimens.buttonCorner))
-                    .background(colors.accent)
-                    .clickable(role = Role.Button, onClick = onLogin)
-                    .padding(vertical = 12.dp),
+                onClick = onLogin,
+                modifier = Modifier.fillMaxWidth(),
             )
         } else if (state.error != null && !state.syncing) {
             Spacer(Modifier.height(8.dp))
@@ -176,11 +171,11 @@ private fun MonthHeader(month: YearMonth, onPrevious: () -> Unit, onNext: () -> 
     val colors = UstcTheme.colors
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text("${month.year}年${month.monthValue}月", style = UstcTheme.typography.headline, color = colors.label, modifier = Modifier.weight(1f))
-        PillButton("今天", onClick = onToday)
-        Spacer(Modifier.width(6.dp))
-        PillButton("‹", description = "上个月", onClick = onPrevious)
-        Spacer(Modifier.width(6.dp))
-        PillButton("›", description = "下个月", onClick = onNext)
+        CompactButton("今天", onClick = onToday)
+        Spacer(Modifier.width(8.dp))
+        CompactButton(null, onClick = onPrevious, icon = UstcIcons.ChevronLeft, description = "上个月")
+        Spacer(Modifier.width(8.dp))
+        CompactButton(null, onClick = onNext, icon = UstcIcons.ChevronRight, description = "下个月")
     }
 }
 
@@ -199,7 +194,7 @@ private fun MonthGrid(
     val weeks = ((java.time.temporal.ChronoUnit.DAYS.between(first, last) + 1) / 7).toInt()
     Column {
         Row {
-            Text("周", style = UstcTheme.typography.caption, color = colors.tertiaryLabel, textAlign = TextAlign.Center, modifier = Modifier.width(28.dp))
+            Text("周", style = UstcTheme.typography.caption, color = colors.secondaryLabel, textAlign = TextAlign.Center, modifier = Modifier.width(28.dp))
             listOf("一", "二", "三", "四", "五", "六", "日").forEach {
                 Text(it, style = UstcTheme.typography.caption, color = colors.secondaryLabel, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
             }
@@ -211,7 +206,7 @@ private fun MonthGrid(
                 Text(
                     semester?.weekOf(monday)?.toString() ?: "",
                     style = UstcTheme.typography.caption,
-                    color = colors.tertiaryLabel,
+                    color = colors.secondaryLabel,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.width(28.dp),
                 )
@@ -269,7 +264,7 @@ private fun DayCell(
                 fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
                 color = when {
                     isToday -> colors.onAccent
-                    !inMonth -> colors.tertiaryLabel
+                    !inMonth -> colors.secondaryLabel
                     else -> colors.label
                 },
             )
@@ -310,20 +305,4 @@ fun LoadLegend() {
         }
         Text("“截”为未完成的截止", style = UstcTheme.typography.caption, color = colors.secondaryLabel)
     }
-}
-
-@Composable
-fun PillButton(text: String, onClick: () -> Unit, enabled: Boolean = true, description: String? = null) {
-    val colors = UstcTheme.colors
-    Text(
-        text,
-        style = UstcTheme.typography.subheadline,
-        color = if (enabled) colors.accent else colors.tertiaryLabel,
-        modifier = Modifier
-            .clip(RoundedCornerShape(UstcDimens.buttonCorner))
-            .border(1.dp, colors.separator, RoundedCornerShape(UstcDimens.buttonCorner))
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-    )
 }
