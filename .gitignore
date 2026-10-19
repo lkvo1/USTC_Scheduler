@@ -16,3 +16,8 @@ artifacts/*.log
 artifacts/*.json
 .kotlin/
 artifacts/
+# impeccable: review captures, decision-page state and sketches are per run; surfaces/ and design.json are kept.
+.impeccable/review/
+.impeccable/questions/
+.impeccable/mocks/
+.impeccable/config.local.json
