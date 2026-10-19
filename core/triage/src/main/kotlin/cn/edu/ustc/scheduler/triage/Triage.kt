@@ -357,7 +357,11 @@ class TriageEngine(http: JsonHttp = JsonHttp(), zone: ZoneId = ZoneId.systemDefa
         val ready = if (config.mode == TriageMode.LLM) config.llm.ready else config.jev.ready
         if (!ready) return fallback(config, text, source, now, "${config.mode.label}还没有配置完整")
         if (config.prefilter && !RuleParser.looksRelevant(text)) {
-            return TriageResult(emptyList(), config.mode, false, "没有日期和任务关键词，没有发送给${config.mode.label}", skippedByPrefilter = true)
+            return TriageResult(
+                emptyList(), config.mode, false,
+                "没有日期和任务关键词，没有发送给${config.mode.label}（可在任务识别方式里改成所有通知都发送）",
+                skippedByPrefilter = true,
+            )
         }
         return try {
             if (config.mode == TriageMode.LLM) llm.judge(config.llm, text, source, now, start) else jev.judge(config.jev, text, source, now, start)

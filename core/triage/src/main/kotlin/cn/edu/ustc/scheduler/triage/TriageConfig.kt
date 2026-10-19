@@ -75,7 +75,10 @@ data class TriageConfig(
     val keyword: KeywordConfig = KeywordConfig(),
     val llm: LlmConfig = LlmConfig(),
     val jev: JevConfig = JevConfig(),
-    /** Cloud modes only see notifications that contain a date or an action word. */
+    /**
+     * Cloud modes only see notifications that contain a date or an action word. The settings page
+     * shows the inverse, “所有通知都交给 AI 判断”.
+     */
     val prefilter: Boolean = true,
     /** When a cloud call fails, decide with the keyword rules instead of dropping the notification. */
     val fallbackToKeywords: Boolean = true,

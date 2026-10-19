@@ -124,9 +124,12 @@ class TriageSettingsActivity : ComponentActivity() {
                     GroupedSection(
                         rows = listOf(
                             {
+                                // Stored as the inverse, `prefilter`, so existing installs keep their choice.
+                                val judge = if (config.mode == TriageMode.JEV) "Jev" else "AI"
                                 ToggleRow(
-                                    "只发送含日期或任务词的通知", config.prefilter, { config = config.copy(prefilter = it) },
-                                    subtitle = "闲聊不会上传，也不产生费用",
+                                    "所有通知都交给 $judge 判断", !config.prefilter, { config = config.copy(prefilter = !it) },
+                                    subtitle = if (config.prefilter) "关闭时只发送含日期或任务词的通知和邮件，闲聊不上传、不花钱"
+                                    else "没有日期和任务词的也发送，由 $judge 决定是不是日程；每条都调用一次接口",
                                 )
                             },
                             {

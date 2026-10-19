@@ -260,6 +260,32 @@ class TriageEngineTest {
         assertEquals(1, api.seen.size)
     } }
 
+    @Test fun sendAllLetsTheJudgeDecideNotificationsWithoutKeywords() { FakeApi().use { api ->
+        // No date and no action word: the prefilter stops it and says how to send everything.
+        val text = "20点中区体育馆体测"
+        val llm = TriageConfig(mode = TriageMode.LLM, llm = LlmConfig(LlmProtocol.OPENAI, api.base, "m", "k"))
+        val skipped = engine().judge(llm, text, "QQ · 班群", NOW)
+        assertTrue(skipped.skippedByPrefilter)
+        assertTrue(skipped.explanation.contains("所有通知都发送"))
+        assertTrue(api.seen.isEmpty())
+
+        val byLlm = engine().judge(llm.copy(prefilter = false), text, "QQ · 班群", NOW)
+        assertTrue(byLlm.isTask)
+        assertEquals(TriageMode.LLM, byLlm.decidedBy)
+        assertFalse(byLlm.fallback)
+        assertEquals(1, api.seen.size)
+        api.llmReply = """{"is_task": false, "tasks": []}"""
+        assertFalse(engine().judge(llm.copy(prefilter = false), "哈哈哈好的", "QQ · 班群", NOW).isTask)
+        assertEquals(2, api.seen.size)
+
+        val jev = TriageConfig(mode = TriageMode.JEV, jev = JevConfig(JevProvider.CUSTOM, baseUrl = api.base + "/v1/systemone", model = "jev", apiKey = "k"))
+        assertTrue(engine().judge(jev, text, "QQ · 班群", NOW).skippedByPrefilter)
+        val byJev = engine().judge(jev.copy(prefilter = false), text, "QQ · 班群", NOW)
+        assertTrue(byJev.isTask)
+        assertEquals(TriageMode.JEV, byJev.decidedBy)
+        assertEquals(3, api.seen.size)
+    } }
+
     @Test fun pastedTextSkipsPrefilterAndKeepsUndatedTasks() { FakeApi().use { api ->
         val config = TriageConfig(mode = TriageMode.LLM, llm = LlmConfig(LlmProtocol.OPENAI, api.base, "m", "k"))
         // A clock time is not a date, and 体测 is not an action word, so a notification stops at the prefilter.
