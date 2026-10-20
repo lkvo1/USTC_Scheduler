@@ -1,5 +1,6 @@
 package cn.edu.ustc.scheduler.ui.components
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -56,6 +57,8 @@ fun TabPage(
     horizontalPadding: Dp = UstcDimens.pageGutter,
     bottomPadding: Dp = 24.dp,
     maxWidth: Dp = MaxContentWidth,
+    /** Pass one in to keep the position when MainActivity rebuilds the page. */
+    scrollState: ScrollState = rememberScrollState(),
     header: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -64,7 +67,7 @@ fun TabPage(
         modifier
             .fillMaxSize()
             .background(colors.background)
-            .verticalScroll(rememberScrollState()),
+            .verticalScroll(scrollState),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.fillMaxWidth().background(colors.shell), contentAlignment = Alignment.TopCenter) {

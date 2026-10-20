@@ -18,6 +18,8 @@ data class SystemStatus(
     val exactAlarms: Boolean,
     /** Access granted, not connected yet, and the app is still waiting for its own rebind attempt. */
     val listenerReconnecting: Boolean = false,
+    /** Exempt from Android's battery optimization (Doze, App Standby). */
+    val batteryUnrestricted: Boolean = false,
 ) {
     companion object {
         fun read(context: Context): SystemStatus {
@@ -29,12 +31,13 @@ data class SystemStatus(
                 notifications = ReminderReceiver.canNotify(context),
                 exactAlarms = Build.VERSION.SDK_INT < 31 || ReminderScheduler.hasExactAlarmAccess(context),
                 listenerReconnecting = ListenerConnection.reconnecting,
+                batteryUnrestricted = BatteryOptimization.isUnrestricted(context),
             )
         }
 
-        /** HarmonyOS/EMUI block background service binding unless the app is set to manual launch management. */
-        val huaweiFamily: Boolean
-            get() = Build.MANUFACTURER.equals("HUAWEI", ignoreCase = true) || Build.MANUFACTURER.equals("HONOR", ignoreCase = true)
+        /** This phone's maker when it adds its own autostart and background switches; see [BackgroundHint]. */
+        val phoneFamily: PhoneFamily?
+            get() = BackgroundHint.family(Build.MANUFACTURER.orEmpty(), Build.BRAND.orEmpty())
     }
 }
 
@@ -68,6 +71,8 @@ interface SystemActions {
     fun openExactAlarm()
     fun openAppDetails()
     fun openAppNotifications(packageName: String)
+    /** The system dialog that exempts the app from battery optimization, or the system list once it is. */
+    fun requestBatteryUnrestricted()
 }
 
 /** Routes a setup step to the system action that fixes it. */

@@ -5,11 +5,15 @@ import android.content.Intent
 import android.os.Build
 import android.view.View
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.tooling.preview.Preview
@@ -65,7 +69,8 @@ data class SettingsState(
     val morningHour: Int,
     val eveningHour: Int,
     val system: SystemStatus,
-    val huawei: Boolean,
+    /** Null on stock Android and makers without their own background switches. */
+    val phoneFamily: PhoneFamily?,
     val version: String,
     /** False in builds without an update URL (debug); the 检查更新 row is hidden then. */
     val updateEnabled: Boolean = false,
@@ -91,7 +96,7 @@ data class SettingsState(
                 morningHour = p.getInt("morning_hour", 8),
                 eveningHour = p.getInt("evening_hour", 21),
                 system = SystemStatus.read(context),
-                huawei = SystemStatus.huaweiFamily,
+                phoneFamily = SystemStatus.phoneFamily,
                 version = BuildConfig.VERSION_NAME,
                 updateEnabled = AppUpdater.enabled,
                 newVersion = AppUpdater.availableVersion,
@@ -122,15 +127,22 @@ data class WellbeingState(
     }
 }
 
+/** MainActivity keeps the page's scroll position, so a rebuild (e.g. back from a system dialog) stays in place. */
+fun interface SettingsScrollListener {
+    fun scrolled(position: Int)
+}
+
 /** Entry point for MainActivity's 设置 tab. */
 object SettingsEmbed {
     @JvmStatic
-    fun create(activity: ComponentActivity, actions: SettingsActions): View = ComposeView(activity).apply {
+    fun create(activity: ComponentActivity, actions: SettingsActions, scrollY: Int, listener: SettingsScrollListener): View = ComposeView(activity).apply {
         val state = SettingsState.read(activity)
         setContent {
+            val scroll = rememberScrollState(scrollY)
+            LaunchedEffect(scroll) { snapshotFlow { scroll.value }.collect { listener.scrolled(it) } }
             UstcTheme {
                 SettingsScreen(
-                    state, actions,
+                    state, actions, scrollState = scroll,
                     open = { target -> activity.startActivity(Intent(activity, target)) },
                     checkUpdate = { AppUpdater.checkNow(activity) },
                     openWellbeing = { page -> activity.startActivity(WellbeingActivity.intent(activity, page)) },
@@ -149,6 +161,7 @@ fun SettingsScreen(
     state: SettingsState,
     actions: SettingsActions,
     open: (Class<*>) -> Unit,
+    scrollState: ScrollState = rememberScrollState(),
     checkUpdate: () -> Unit = {},
     openWellbeing: (WellbeingPage) -> Unit = {},
     setWellbeing: (String, Boolean) -> Unit = { _, _ -> },
@@ -164,7 +177,7 @@ fun SettingsScreen(
     var eveningQuestion by remember { mutableStateOf(state.wellbeing.eveningQuestion) }
     var weekLoad by remember { mutableStateOf(state.wellbeing.weekLoad) }
 
-    TabPage(title = "设置", horizontalPadding = 0.dp) {
+    TabPage(title = "设置", horizontalPadding = 0.dp, scrollState = scrollState) {
         GroupedSection(
             header = "账号",
             footer = "登录后自动同步课表、教学周、第二课堂和 BB 作业；填好科大邮箱后，会从新邮件里识别任务。",
@@ -254,21 +267,31 @@ fun SettingsScreen(
         }
         GroupedSection(
             header = "权限与系统",
-            footer = buildString {
-                append("收不到群消息时，检查 QQ“设置 → 消息通知”里的“系统消息通知”和“通知显示消息预览”，以及群免打扰；微信也要允许通知显示内容。")
-                if (state.huawei) append("本机还要在“设置 → 应用和服务 → 应用启动管理”里把蜗壳日程改为手动管理，并允许自启动、关联启动和后台活动。")
-                append("系统省电策略可能推迟提醒，可以在“后台运行与电池”里放宽。")
-            },
+            footer = "收不到群消息时，检查 QQ“设置 → 消息通知”里的“系统消息通知”和“通知显示消息预览”，以及群免打扰；微信也要允许通知显示内容。",
             rows = buildList<@Composable () -> Unit> {
                 add { StatusRow("读取通知", listen, onClick = { actions.openNotificationAccess() }) }
                 add { StatusRow("系统日历", status(sys.calendar), onClick = { actions.fixCalendar() }) }
                 add { StatusRow("通知提醒", status(sys.notifications), onClick = { actions.fixNotifications() }) }
                 // Exact alarms became a special permission in Android 12.
                 if (Build.VERSION.SDK_INT >= 31) add { StatusRow("准时提醒", status(sys.exactAlarms), onClick = { actions.openExactAlarm() }) }
-                add { NavigationRow("后台运行与电池", onClick = { actions.openAppDetails() }) }
                 add { NavigationRow("QQ 通知设置", onClick = { actions.openAppNotifications(QQ) }) }
                 add { NavigationRow("微信通知设置", onClick = { actions.openAppNotifications(WECHAT) }) }
             },
+        )
+        GroupedSection(
+            header = "后台运行",
+            footer = BackgroundHint.footer(state.phoneFamily),
+            rows = listOf(
+                {
+                    val battery = status(sys.batteryUnrestricted)
+                    NavigationRow(
+                        "不受电池优化限制", onClick = { actions.requestBatteryUnrestricted() },
+                        value = battery.first, valueColor = battery.second,
+                        subtitle = if (sys.batteryUnrestricted) "要撤销，在系统的电池优化列表里改回" else "由系统弹框确认，同步和提醒少被推迟",
+                    )
+                },
+                { NavigationRow("后台运行与电池", onClick = { actions.openAppDetails() }, subtitle = "本应用的系统设置页") },
+            ),
         )
         GroupedSection(
             header = "关于",
@@ -304,6 +327,7 @@ private object PreviewSettingsActions : SettingsActions {
     override fun openExactAlarm() {}
     override fun openAppDetails() {}
     override fun openAppNotifications(packageName: String) {}
+    override fun requestBatteryUnrestricted() {}
     override fun chooseHour(evening: Boolean) {}
     override fun setToggle(key: String, value: Boolean) {}
     override fun demo() {}
@@ -313,7 +337,7 @@ private object PreviewSettingsActions : SettingsActions {
 private fun previewState() = SettingsState(
     loggedIn = true, autoImport = true, listenApps = "QQ、微信", groups = "已选 3 个", triage = "关键词规则",
     lastNotificationAt = 0, importedCount = 0, morningHour = 8, eveningHour = 21,
-    system = SystemStatus(true, true, true, false, false), huawei = false, version = "0.7.0",
+    system = SystemStatus(true, true, true, false, false), phoneFamily = PhoneFamily.XIAOMI, version = "0.7.0",
     updateEnabled = true, newVersion = "0.7.1", mail = "已开启",
 )
 

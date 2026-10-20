@@ -16,6 +16,7 @@ import cn.edu.ustc.scheduler.feature.inbox.InboxActions;
 import cn.edu.ustc.scheduler.feature.inbox.InboxEmbed;
 import cn.edu.ustc.scheduler.feature.schedule.ScheduleEmbed;
 import cn.edu.ustc.scheduler.feature.settings.LegacySettings;
+import cn.edu.ustc.scheduler.feature.settings.BatteryOptimization;
 import cn.edu.ustc.scheduler.feature.settings.SettingsActions;
 import cn.edu.ustc.scheduler.feature.settings.SettingsEmbed;
 import cn.edu.ustc.scheduler.feature.background.BackgroundSync;
@@ -60,6 +61,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     private TaskStore store;
     // tab: 0 今天, 1 日程, 2 收件箱, 3 设置. scheduleView/filter remember the 日程 page's 清单/月历 and filter.
     private int tab=0, scheduleView=0, filter=0;
+    // The settings page is rebuilt on resume; coming back from a system dialog keeps its place.
+    private int settingsScroll=0;
     // The 收件箱 paste box's text, kept across the page rebuilds.
     private String inboxDraft="";
     private boolean registered=false;
@@ -110,6 +113,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         @Override public void openExactAlarm(){if(Build.VERSION.SDK_INT>=31)open(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,Uri.parse("package:"+getPackageName())));}
         @Override public void openAppDetails(){open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName())));}
         @Override public void openAppNotifications(String packageName){open(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,packageName));}
+        @Override public void requestBatteryUnrestricted(){open(BatteryOptimization.intent(MainActivity.this));}
         @Override public void chooseHour(boolean evening){MainActivity.this.chooseHour(evening);}
         @Override public void setToggle(String key,boolean value){prefs().edit().putBoolean(key,value).apply();}
         @Override public void demo(){MainActivity.this.demo();}
@@ -203,8 +207,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if(tab==0)page=HomeEmbed.create(this,store.all(),homeActions,settingsActions);
         else if(tab==1)page=ScheduleEmbed.create(this,store.all(),homeActions,scheduleView,filter,(view,f)->{scheduleView=view;filter=f;});
         else if(tab==2)page=InboxEmbed.create(this,inboxDraft,inboxActions);
-        else page=SettingsEmbed.create(this,settingsActions);
-        View nav=ShellEmbed.navigation(this,tab,wide,index->{tab=index;render();});
+        else page=SettingsEmbed.create(this,settingsActions,settingsScroll,y->settingsScroll=y);
+        View nav=ShellEmbed.navigation(this,tab,wide,index->{if(index!=tab)settingsScroll=0;tab=index;render();});
         if(wide){
             frame.addView(nav,new LinearLayout.LayoutParams(-2,-1));
             frame.addView(page,new LinearLayout.LayoutParams(0,-1,1));

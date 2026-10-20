@@ -112,7 +112,26 @@ data class RawItem(
   - 邮箱：`MailRepository.refresh(force = false)`，规则不变（距上次同步或尝试超过 30 分钟），每次运行基本都会读一次。
   - 都不强制：邮箱密码被拒（`auth_failed`）后不再尝试；统一身份认证的自动登录被拒或要验证码后（`auto_login_blocked`）也不再尝试。`loginLock` 和两个单线程照旧，后台运行和页面触发的同步不会并行登录。
   - 结果写进 SharedPreferences `background_sync`：`started_at`、`finished_at` 和三项结果（通知监听：没有权限 / 本来就已连接 / 已重新连接 / 请求重连后仍未连接；校园和邮箱：未设置 / 不久前同步过 / 密码被拒 / 已同步 / 需要重新登录 / 同步失败 / 没有在时限内完成）。只有状态词，没有账号数据，现在只给 debug 阶段看，界面上不显示。
-- 局限：厂商系统（小米/HyperOS、华为/鸿蒙等）清理后台或不允许自启动时，JobScheduler 的任务也可能不运行，这时只能靠用户放开自启动和电池限制（设置页现有的提示只写了华为）；待机分组（App Standby Buckets）会让很少打开的应用一天只运行几次。
+- 局限：厂商系统（小米/HyperOS、华为/鸿蒙等）清理后台或不允许自启动时，JobScheduler 的任务也可能不运行，这时只能靠用户放开自启动和电池限制，见下一节；待机分组（App Standby Buckets）会让很少打开的应用一天只运行几次。
+
+## 设置页“后台运行”分组（2026-10-20，未发版）
+
+设置页在“权限与系统”下面加了“后台运行”分组：
+
+- “不受电池优化限制”：Android 自带的电池优化（Doze、待机分组），各品牌都有。没豁免时值是“去开启”，点了弹出系统的确认框（`ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`，模拟器上是“要允许应用一直在后台运行吗？”和“拒绝 / 允许”）；已豁免时值是“已开启”，点了打开系统的电池优化列表，用户可以在那里改回。状态由 `PowerManager.isIgnoringBatteryOptimizations` 读（`SystemStatus.batteryUnrestricted`），首页的“还差 N 步”不算它。清单里加了 `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`。Google Play 只允许少数类型的应用申请它，lint 的 `BatteryLife` 会因此警告；应用从自己的更新服务器安装、不上 Play，所以在清单和 `BatteryOptimization.intent` 上忽略了这条检查。它管不了厂商自己的自启动和后台开关。
+- “后台运行与电池”：原来在“权限与系统”里，挪到这里，打开本应用的系统设置页。
+- 说明文字：先说为什么（不打开应用时，同步 BB 和邮箱、重连通知读取都要靠后台运行），再按 `Build.MANUFACTURER` 和 `Build.BRAND` 只给本机品牌一句做法，最后一句“清理后台前，可以先在多任务界面把蜗壳日程锁住”。原生 Android 和没列出的品牌只有第一句。纯逻辑在 `BackgroundHint`（`BackgroundHintTest`）。各品牌的菜单路径随系统版本变化，所以都写成“在系统设置里搜索……”，这也是华为、OPPO、vivo 自己的帮助页的写法。原来只给华为的那句（`SystemStatus.huaweiFamily`）去掉了。
+
+| 品牌 | 识别 | 提示要点 | 依据（2026-10-20 网上查的） |
+| --- | --- | --- | --- |
+| 华为 | 厂商 HUAWEI | 搜索“应用启动管理”，关掉“自动管理”，打开允许自启动、允许关联启动、允许后台活动 | 华为官网（适用 HarmonyOS 2.0–4.3）；HarmonyOS 5 及以上官网另有文章，链接打不开，没核实 |
+| 荣耀 | 厂商或品牌 HONOR（老荣耀报的厂商是 HUAWEI） | 搜索“启动管理”，同样三项 | 荣耀官网 |
+| 小米、红米、POCO | 厂商 Xiaomi，或品牌 Redmi、POCO | 搜索“自启动”允许；“省电与电池”的应用智能省电里设为“无限制” | 省电那条是小米澎湃 OS 开发者平台的 Powerkeeper 说明；自启动的位置来自第三方资料 |
+| OPPO、一加、realme | 厂商 OPPO、OnePlus、realme | 搜索“应用耗电管理”，允许后台运行和自启动（没引用开关原名） | 华为官网写给“华为运动健康”的 OPPO 手机说明（英文），中文开关名没核实 |
+| vivo、iQOO | 厂商 vivo 或品牌 iQOO | 搜索“后台耗电管理”或“后台高耗电”，允许后台运行；再搜“自启动” | 前一条来自华为官网的 vivo 说明，自启动来自第三方 |
+| 三星 | 厂商 samsung | 搜索“后台使用限制”，加入“永不休眠的应用” | 三星开发者文档确认有这个列表，路径来自第三方 |
+
+设置页的滚动位置记在 `MainActivity` 字段里：停在设置页时页面重建（从系统确认框或设置页回来、任务变化）会回到原来的位置，从别的页签切过来仍从顶部开始。以前从系统设置回来总是跳到顶部，放在最下面的这一组看不到点完的结果。
 
 ```kotlin
 object BackgroundSync {
@@ -135,11 +154,12 @@ object ListenerConnection {
     const val FULL_WAIT_MS = 9_000L                        // 后台任务
 }
 ```
-- 华为和荣耀（HarmonyOS、EMUI）：要在“应用启动管理”里把应用改成手动管理，并允许自启动、关联启动、后台活动。否则应用进程被回收后，系统拒绝重新绑定监听服务，通知就收不到了。设置页的提示文字在这类设备上会多出这一步。
+- 华为和荣耀（HarmonyOS、EMUI）：要在“应用启动管理”里把应用改成手动管理，并允许自启动、关联启动、后台活动。否则应用进程被回收后，系统拒绝重新绑定监听服务，通知就收不到了。设置页“后台运行”分组的说明在这类设备上写了这一步，其他品牌见上面的表。
 
 ## 测试
 
 - `GroupAllowlistPolicyTest`（JVM）：两种模式、空标题、跨应用同名。
+- `BackgroundHintTest`（JVM）：各品牌的厂商和品牌字符串、原生 Android 不给品牌提示、每条提示都是“在系统设置里搜索……”且没有感叹号。
 - `BackgroundPolicyTest`（JVM）：保留参数相同的任务、时间参数在 JobScheduler 的限制内、校园 / 邮箱 / 监听的各种结果。
 - 后台任务：`scripts/test-background-device.py`（2026-10-20 在 `ustc_phone`、`ustc_tablet` 两台模拟器上通过，见 [真机检查手册](../testing/device-checks.md#后台任务)）。AOSP 的通知服务在监听的绑定断开后约 10 秒会自己重绑一次，国产系统不会；脚本在 instrumentation 结束后立刻强制运行任务，并用通知服务的日志确认这次重绑是任务的组件切换引起的。
 - 真机：外部脚本 `test-notification-device.py`、`test-notification-batch-device.py` 在默认模式下照常通过（2026-10-09，MatePad Pro）。

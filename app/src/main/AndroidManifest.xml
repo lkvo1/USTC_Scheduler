@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
     <permission android:name="cn.edu.ustc.scheduler.INTERNAL" android:protectionLevel="signature"/>
     <uses-permission android:name="cn.edu.ustc.scheduler.INTERNAL"/>
     <uses-permission android:name="android.permission.INTERNET" />
@@ -9,6 +9,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- The 不受电池优化限制 row asks for it through the system dialog. Play restricts it; the app is not on Play. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" tools:ignore="BatteryLife" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- In-app updates hand the downloaded APK to the system installer (feature/update). -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
