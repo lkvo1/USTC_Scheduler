@@ -121,29 +121,34 @@ object CampusRepository {
         }
     }
 
-    /** Both sources decide independently whether they need a refresh or already have one running. */
-    fun refresh(context: Context, force: Boolean) {
+    /**
+     * Both sources decide independently whether they need a refresh or already have one running.
+     * Without [force], a source syncs once its last result is older than [maxAgeMillis] (the
+     * background job passes a shorter age than the pages). Returns whether a campus sync started.
+     */
+    fun refresh(context: Context, force: Boolean, maxAgeMillis: Long = STALE_MILLIS): Boolean {
         val app = context.applicationContext
-        refreshTam(app, force)
+        refreshTam(app, force, maxAgeMillis)
         synchronized(accountLock) {
             val current = load(app)
-            if (!current.loggedIn || current.syncing) return
+            if (!current.loggedIn || current.syncing) return false
             val age = System.currentTimeMillis() - (current.snapshot?.syncedAt ?: 0)
-            if (!force && age in 0 until STALE_MILLIS) return
+            if (!force && age in 0 until maxAgeMillis) return false
             mutableState.update { it.copy(syncing = true, error = null) }
             val generation = accountGeneration
             worker.execute { sync(app, generation) }
+            return true
         }
     }
 
     /** The assistant page and its toggle never wait for another campus source. */
-    fun refreshTam(context: Context, force: Boolean = true) {
+    fun refreshTam(context: Context, force: Boolean = true, maxAgeMillis: Long = STALE_MILLIS) {
         val app = context.applicationContext
         synchronized(accountLock) {
             val current = load(app)
             if (!current.loggedIn || !tamEnabled(app) || current.tamSyncing) return
             val age = System.currentTimeMillis() - (current.snapshot?.tamSyncedAt ?: 0)
-            if (!force && age in 0 until STALE_MILLIS) return
+            if (!force && age in 0 until maxAgeMillis) return
             mutableState.update { it.copy(tamSyncing = true, tamError = null, tamProgress = "正在读取助教数据…") }
             val generation = accountGeneration
             val requestGeneration = tamGeneration

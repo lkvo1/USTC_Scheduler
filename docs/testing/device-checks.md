@@ -101,6 +101,9 @@ adb -s SERIAL shell am instrument -w -e phase <阶段名> cn.edu.ustc.scheduler/
 | `seed_screens` | 截图用的合成数据：7 个任务（来源“自动测试”，今天的、明天的、三天后的、一项没日期、一项今天已完成），输出 `SEED <id>`；设备上没有校园登录、也没有缓存快照时，再写一份合成课表（学期名“合成学期（截图用）”，今明两天各 3 节课和 1 场讲座） | 2026-10-19 加入，给界面截图用，主要在模拟器上跑。任务用 `cleanup` 按输出的 id 删除；写入快照后要强停应用再打开才会读到 |
 | `unseed_screens` | 删除 `seed_screens` 写的合成课表 | 只删学期名是合成学期的快照，真实快照不动 |
 | `snapshot` | 输出本机任务标题 | 会暴露个人数据，只在必要时用，不作为常规日志 |
+| `background_status` | 后台任务是否排上、参数（周期、弹性、网络、开机保留）和上次运行的结果；没排上时带上 `schedule_error` | 只读，不会自己排任务。2026-10-20 加入，见下文“后台任务” |
+| `background_seed_campus` | 没有校园登录时写一份合成的统一身份认证凭据，让后台任务真的发起校园同步 | 已有真实登录时失败、不写；只在测试设备或模拟器上用 |
+| `background_unseed_campus` | 删除上面那份合成凭据 | 本机凭据不是合成的就不动 |
 
 用 Python 包装运行并写报告：
 
@@ -181,6 +184,22 @@ python3 scripts/test-reboot-device.py -s SERIAL --report artifacts/reboot-device
 ```
 
 会真的重启设备，只在允许中断的测试设备上跑。要求初始已解锁、无安全锁、通知/精确闹钟/日历条件齐全。重启后在打开应用或跑任何 instrumentation 之前先观察提醒，之后才核对数据和清理。失败时保留恢复 JSON，不要先打开主界面再把提醒算作通过。
+
+### 后台任务
+
+```bash
+python scripts/test-background-device.py -s SERIAL --adb D:/DevTools/Android/Sdk/platform-tools/adb.exe --seed-campus --report artifacts/background-device-<设备>.log
+# 在模拟器上另外验证开机后重排（会取消任务再重启设备）：
+python scripts/test-background-device.py -s SERIAL --adb ... --seed-campus --check-boot --report artifacts/background-device-<设备>-boot.log
+```
+
+要求通知读取已授权。脚本依次：`background_seed_campus`（加 `--seed-campus` 时）→ `background_status` 确认任务已排上 → 确认这次 instrumentation 让通知监听断开 → 立刻 `cmd jobscheduler run -f cn.edu.ustc.scheduler 4101`，在全新进程里跑一次后台任务 → 读 `shared_prefs/background_sync.xml` 里这次运行的结果，要求通知监听是“已重新连接”、`dumpsys notification` 的 Live notification listeners 里有本应用；加了 `--seed-campus` 时还要求校园同步真的发起了（合成凭据会被统一身份认证当成过期登录，结果是“需要重新登录”，只发一个请求、不涉及密码）→ `--check-boot` 时取消任务、重启、不打开应用检查任务回来了 → 清理：`background_unseed_campus`，再跑一次后台任务把监听连回来。只输出状态词。
+
+- AOSP 的通知服务在监听的绑定断开后约 10 秒会自己重绑一次（国产系统不会），后台任务的组件切换在它启动后约 4 秒。脚本读通知服务的日志（只看本应用监听的几行）：重绑前有 “enabling notification listener” 的才算任务做的，系统自己先重绑时再试一次。
+- 刚开机时系统的广播很慢，组件切换引起的包变化广播 10 多秒后才到通知服务，所以开机检查放在最后，清理时最多等 60 秒。
+- 跑完以后模拟器的时区可能回到 GMT，用 `service call alarm 3 s16 Asia/Shanghai` 改回来。
+- 只想看排没排上、不想断开监听，用 `adb -s SERIAL shell cmd jobscheduler get-job-state cn.edu.ustc.scheduler 4101`（`waiting` 表示在等下一次运行，`unknown` 表示没有这个任务）。
+- 早晚计划闹钟这条路径没有脚本。模拟器上 `adb root` 后可以 `am broadcast -n cn.edu.ustc.scheduler/.ReminderReceiver -a cn.edu.ustc.scheduler.EVENING` 直接触发（接收器不导出，普通 shell 发不了），会发一条真实的晚间复盘通知。
 
 ### 通知权限
 

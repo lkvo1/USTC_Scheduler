@@ -18,6 +18,7 @@ import cn.edu.ustc.scheduler.feature.schedule.ScheduleEmbed;
 import cn.edu.ustc.scheduler.feature.settings.LegacySettings;
 import cn.edu.ustc.scheduler.feature.settings.SettingsActions;
 import cn.edu.ustc.scheduler.feature.settings.SettingsEmbed;
+import cn.edu.ustc.scheduler.feature.background.BackgroundSync;
 import cn.edu.ustc.scheduler.feature.listen.ListenerConnection;
 import cn.edu.ustc.scheduler.feature.recurring.RecurringRule;
 import cn.edu.ustc.scheduler.feature.recurring.RecurringTasks;
@@ -126,6 +127,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         LegacySettings.clear(this);
         ReminderScheduler.scheduleDaily(this);
         WellbeingAlarms.schedule(this);
+        BackgroundSync.schedule(this);
         ListenerConnection.ensure(this);
         shell=new FrameLayout(this);
         setContentView(shell);

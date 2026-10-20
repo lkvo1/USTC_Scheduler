@@ -4,6 +4,7 @@ import android.app.AlarmManager;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import cn.edu.ustc.scheduler.feature.background.BackgroundSync;
 import cn.edu.ustc.scheduler.feature.recurring.RecurringTasks;
 import cn.edu.ustc.scheduler.feature.settings.LegacySettings;
 import cn.edu.ustc.scheduler.feature.wellbeing.WellbeingAlarms;
@@ -11,7 +12,7 @@ import cn.edu.ustc.scheduler.feature.wellbeing.WellbeingAlarms;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/** Recreates alarms from local tasks after device/app updates or wall-clock changes. */
+/** Recreates alarms from local tasks, and the background sync job, after device/app updates or wall-clock changes. */
 public final class BootReceiver extends BroadcastReceiver {
     private static final ExecutorService WORK = Executors.newSingleThreadExecutor();
 
@@ -33,6 +34,8 @@ public final class BootReceiver extends BroadcastReceiver {
                 try { RecurringTasks.sync(app, store); } catch (RuntimeException ignored) { }
                 ReminderScheduler.scheduleDaily(app);
                 WellbeingAlarms.schedule(app);
+                // Keeps a matching pending job (persisted across reboots); adds it after an update from a version without it.
+                BackgroundSync.schedule(app);
             } catch (RuntimeException ignored) {
                 // Keep the receiver finishable even if local storage is temporarily unavailable.
             } finally {

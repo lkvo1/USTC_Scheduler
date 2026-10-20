@@ -32,7 +32,8 @@ class CredentialVault(context: Context) {
         null
     }
 
-    fun clear() = prefs.edit { remove(KEY_TGC) }
+    /** Synchronous as well: the debug checks and the background job may end the process right after. */
+    fun clear() = prefs.edit(commit = true) { remove(KEY_TGC) }
 
     fun hasAccount(): Boolean = prefs.contains(KEY_ACCOUNT)
 

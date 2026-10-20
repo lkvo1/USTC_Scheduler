@@ -86,7 +86,8 @@ flowchart LR
 | `CalendarBridge` | `:app` | Java | 写 Calendar Provider，维护独立的本地日历 |
 | `ReminderScheduler` | `:app` | Java | 用 AlarmManager 安排任务提醒和每日早晚通知 |
 | `ReminderReceiver` | `:app` | Java | 闹钟到点后发通知，记录已提醒 |
-| `BootReceiver` | `:app` | Java | 开机、升级、改时间/时区、精确闹钟权限变化后重排提醒 |
+| `BootReceiver` | `:app` | Java | 开机、升级、改时间/时区、精确闹钟权限变化后重排提醒，并排上后台任务 |
+| `feature.background.BackgroundSync`、`BackgroundSyncService`、`BackgroundPolicy` | `:app` | Kotlin | 后台任务（2026-10-20，未发版）：JobScheduler 每 2 小时，校园和邮箱同步、通知监听重连，见 [通知监听](../modules/notification-listener.md#后台任务2026-10-20未发版) |
 | `update.UpdateClient`、`UpdatePolicy`、`SignedManifest` | `:core:update` | Kotlin | 拉取并验签 `update.json`、判断是否强制更新、下载安装包并核对 SHA-256，见 [应用内更新](../modules/app-update.md) |
 | `feature.update.AppUpdater`、`UpdateDialogHost`、`UpdateInstaller` | `:app` | Kotlin + Compose | 启动时检查更新、更新弹窗、PackageInstaller 安装 |
 | `feature.wellbeing.*` | `:app` | Kotlin + Compose | 心情与休息（2026-10-16，编译和单元测试通过，真机未验证）：求助页、心情签到、一分钟呼吸和 5-4-3-2-1、心情记录；过了截止的任务换措辞并可直接改时间；首页本周负荷、先做一小步、担心清单；去向规划。纯逻辑在 `MoodModel`、`DistressSignals`、`Relax`、`Overdue`、`LoadModel`、`FirstStep`、`WorryModel`、`PathModel`，页面都在 `WellbeingActivity`，见 [情绪支持与压力疏导](../modules/wellbeing.md) |
@@ -183,7 +184,7 @@ sequenceDiagram
 
 ### 早晚计划
 
-`ReminderScheduler.scheduleDaily` 按 `morning_hour`、`evening_hour` 各排一个闹钟，到点由 `ReminderReceiver` 调 `DailyPlanner.summary(tasks, now, evening)` 生成正文并发通知，然后预约第二天。点通知会打开对应的计划对话框。
+`ReminderScheduler.scheduleDaily` 按 `morning_hour`、`evening_hour` 各排一个闹钟，到点由 `ReminderReceiver` 调 `DailyPlanner.summary(tasks, now, evening)` 生成正文并发通知，然后预约第二天。点通知会打开对应的计划对话框。发完通知后，如果通知读取已授权但监听没连上，就请求重连（`ListenerConnection.ensureAndWait`，最多等 5 秒）。
 
 ## 提取规则（RuleParser）
 

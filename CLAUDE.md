@@ -41,7 +41,7 @@ python3 -m unittest discover -s tests/device -p 'test_*.py' -v   # 真机脚本�
 
 - 跑 `ui`、`reminder_lifecycle` 前先 `adb shell am force-stop cn.edu.ustc.scheduler`，否则会回到上次停留的子页面而超时。
 - 小米/HyperOS：主应用要开“后台弹出界面”，否则 `ui` 卡在“启动主界面”；`adb install -r` 后几秒内运行时权限会被清掉，要等几秒再 `pm grant` 并确认 `granted=true`。
-- 主应用的 instrumentation（包括脚本最后的 `cleanup`）会断开通知监听；0.7.2 起打开主界面会自动重连（`ListenerConnection`），没连上再去系统设置里重新连接。
+- 主应用的 instrumentation（包括脚本最后的 `cleanup`）会断开通知监听；0.7.2 起打开主界面会自动重连（`ListenerConnection`），后台任务和早晚计划闹钟也会（`cmd jobscheduler run -f cn.edu.ustc.scheduler 4101` 立刻跑一次后台任务），没连上再去系统设置里重新连接。
 - 群白名单是“只收集勾选的群”时，合成测试群会被挡掉，要用 `allowlist_allow` / `allowlist_remove` 阶段临时放行。
 
 ## 架构
@@ -83,6 +83,8 @@ python3 -m unittest discover -s tests/device -p 'test_*.py' -v   # 真机脚本�
 
 校园数据：`CampusRepository`（单线程 `object`，暴露 `StateFlow<CampusState>`）→ `CampusSync` 依次跑 CAS、教务课表、考试安排、第二课堂、BB，单个源失败保留上次结果 → 快照以 JSON 文件缓存（`SnapshotCodec`）。BB 作业只取当前学期的课（REST 接口：学期、选课、成绩列；没设截止时间的从作业说明里识别，REST 不可用时退回日程表），经 `TaskStore.upsertExternal` 变成普通任务，键为 `bb:<成绩列 id>`（等于日程表的 itemSourceId）；完整同步后用快照里的 `bbKnown` 移除 BB 上已经没有的作业。教务同步得到的第 1 教学周周一会传给 `RuleParser.Options`，用于换算“第 8 周周三”。用户在账号页开启“过期后自动重新登录”时，TGC 失效后 `CampusRepository.relogin` 用保存的学号密码经 `CasLogin` 在后台登录一次（两个同步线程共用 `loginLock`）；密码被拒、要验证码或短信验证就设 `auto_login_blocked` 停止自动登录，直到用户手动登录或重新保存密码。
 
+后台任务（`feature/background`，见 `docs/modules/notification-listener.md`）：JobScheduler 周期任务（id 4101，每 2 小时、弹性 1 小时、要有网络、开机后保留），在打开应用、开机、升级后由 `BackgroundSync.schedule` 排上，已有同样参数的任务就不重排（重排会推迟下一次）。每次运行在全新进程里：`CampusRepository.refresh(force = false, maxAgeMillis = 6 小时)`（页面仍是 12 小时）和 `MailRepository.refresh(force = false)` 在各自的单线程里跑，同时 `ListenerConnection.ensureAndWait` 在已授权但没连上时请求重连；等两个同步结束（最多 8 分钟），结果写进 `background_sync` 设置。从不强制同步，所以邮箱密码被拒、`auto_login_blocked` 之后不会重试。早晚计划闹钟（`ReminderReceiver`）发完通知也调 `ensureAndWait`，只等到组件切换做完（5 秒）。纯规则在 `BackgroundPolicy`（JVM 单元测试）。
+
 ### TaskStore 的约束
 
 SQLite（schema 3）是唯一的真相来源，日历和提醒失败不影响本地保存。改它时注意：
@@ -94,7 +96,7 @@ SQLite（schema 3）是唯一的真相来源，日历和提醒失败不影响本
 
 ### 设置和密钥
 
-SharedPreferences：`settings`（通用设置和计数）、`recurring`（重复任务规则）、`group_allowlist`（白名单，会话键是“包名 + `\u001F` + 标题”）、`triage`（识别方式）、`mail`（邮箱地址、游标、处理过的邮件）、`wellbeing`（心情与休息的开关和签到缓存）。心情签到存在单独的 `wellbeing.db`，备注用自己的 Keystore 密钥加密（`WellbeingCipher`）；这个模块的句子集中在 `WellbeingCopy`，单元测试检查不出现感叹号和“应该”。API 密钥和邮箱专用密码用 `SecretStore`、统一身份认证的 `SOURCEID_TGC`（以及开启自动重新登录时的学号密码）用 `CredentialVault`，都是 Android Keystore AES-GCM。已删除功能留下的旧设置（聊天辅助的 `model_key` 等）由 `LegacySettings.clear` 在启动和升级后清掉。会被 instrumentation 切换的设置要用同步 `commit()`，`apply()` 在进程马上被杀时不落盘。
+SharedPreferences：`settings`（通用设置和计数）、`background_sync`（后台任务上次运行的时间和各项结果、排任务失败的原因，不含账号数据）、`recurring`（重复任务规则）、`group_allowlist`（白名单，会话键是“包名 + `\u001F` + 标题”）、`triage`（识别方式）、`mail`（邮箱地址、游标、处理过的邮件）、`wellbeing`（心情与休息的开关和签到缓存）。心情签到存在单独的 `wellbeing.db`，备注用自己的 Keystore 密钥加密（`WellbeingCipher`）；这个模块的句子集中在 `WellbeingCopy`，单元测试检查不出现感叹号和“应该”。API 密钥和邮箱专用密码用 `SecretStore`、统一身份认证的 `SOURCEID_TGC`（以及开启自动重新登录时的学号密码）用 `CredentialVault`，都是 Android Keystore AES-GCM。已删除功能留下的旧设置（聊天辅助的 `model_key` 等）由 `LegacySettings.clear` 在启动和升级后清掉。会被 instrumentation 切换的设置要用同步 `commit()`，`apply()` 在进程马上被杀时不落盘。
 
 ### 发布和应用内更新（见 `docs/modules/app-update.md`）
 
@@ -106,6 +108,7 @@ SharedPreferences：`settings`（通用设置和计数）、`recurring`（重复
 
 - `app/src/debug/`：`DeviceChecks` instrumentation 及各阶段检查类；`debug_network_security.xml` 只对 127.0.0.1 放行明文，用于 `adb reverse` 到电脑上的假 AI/Jev 服务（`scripts/test-triage-device.py`）。release 禁止明文 HTTP。
 - 只有 debug 版接受 `cn.edu.ustc.scheduler.fixture` 的通知，来源标成“调试通知（模拟消息）”。
+- 后台任务的检查是 `scripts/test-background-device.py`（阶段 `background_status`、`background_seed_campus`、`background_unseed_campus`）。合成校园凭据只在设备上没有校园登录时写入，清理时只删它；AOSP 会在监听断开约 10 秒后自己重绑一次，脚本靠通知服务的日志区分是不是后台任务重连的。
 - debug 版默认不检查更新（`BuildConfig.UPDATE_BASE_URL` 为空），真机检查不会被更新弹窗挡住；要测更新时用 `-PupdateDebugBaseUrl=http://127.0.0.1:<端口>/` 构建。
 - 真机检查只创建、只清理合成来源的任务（“自动测试”“调试通知（模拟消息）”“蜗壳 · 测试通知”），按本轮 UUID 定向删除，绝不批量删除用户数据。新增合成来源时要同步更新 `DeviceChecks` 里 `cleanup` 的来源白名单；会改用户设置的脚本要先备份、结束时恢复（参考 `triage_backup` / `triage_restore`）。
 

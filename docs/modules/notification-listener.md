@@ -99,11 +99,49 @@ data class RawItem(
 - 群免打扰、正文隐藏、消息折叠、正在前台聊天时，通知里可能没有正文。免打扰的群不发通知，怎么补上见 [免打扰群聊调研](../third%20party%20techniques/muted-group-messages.md)：推荐让 QQ/微信照常发通知，由蜗壳提取后移除，即“托管免打扰”。
 - 跑过主应用的 instrumentation 后监听可能停止回调。0.7.2 起打开主界面时会自动重连，见下一条。
 - 自动重连（0.7.2，`feature/listen/ListenerConnection`）：进程被系统或厂商省电策略杀掉后，很多手机不再自动绑定监听服务，虽然通知使用权还在。现在主界面创建和每次回到前台时，已授权但没连上就先调 `NotificationListenerService.requestRebind`；4 秒后还没连上，就把监听组件停用再恢复，系统会重新绑定，相当于在设置里关掉再打开；8 秒后仍没连上，首页才显示“重新连接通知读取”。30 秒内最多尝试一次。重连期间首页不显示这一步，设置页显示“连接中…”。服务被系统断开时（`onListenerDisconnected`）也会立即请求重新绑定。真机未验证。
+- 不打开应用也重连（2026-10-20，未发版）：后台任务（见下一节）每次运行都检查一次；早晚计划闹钟发完通知后也检查。两处都在工作线程里调 `ListenerConnection.ensureAndWait`，它和主界面走同一套步骤，只是阻塞等待，免得进程在 4 秒后的组件切换之前就结束：后台任务最多等 9 秒（看到连上或放弃），闹钟只等到切换做完（5 秒），之后由系统去绑定。`ensure` 加了 `synchronized`，主界面和后台同时调用时不会切换两次。
+
+## 后台任务（2026-10-20，未发版）
+
+`feature/background`：`BackgroundSync`（排任务、一次运行）、`BackgroundSyncService`（`JobService`，在自己的线程里跑）、`BackgroundPolicy`（纯规则）。用平台自带的 JobScheduler，没有加 WorkManager 依赖。
+
+- 任务：id 4101，周期 2 小时、弹性 1 小时（每个周期的最后一小时里由系统挑时间），要有任意网络，`setPersisted(true)` 开机后保留。带网络条件的任务需要 `ACCESS_NETWORK_STATE` 权限，没有时 `schedule` 抛 `SecurityException`（模拟器上第一次就是这样没排上）。
+- 什么时候排：主界面创建、`BootReceiver`（开机、升级、改时间或时区、精确闹钟权限变化）。系统里已经有参数相同的任务就不动它，因为重排会让周期从头算，经常打开应用的人就永远等不到它运行；参数变了（以后改周期）才重排。排失败时把系统给的原因写进 `background_sync` 的 `schedule_error`。不取消任何东西。
+- 每次运行：先让校园和邮箱同步在各自的单线程里开始，再检查通知监听，最后等两个同步结束（最多 8 分钟，JobScheduler 给一次运行 10 分钟）。
+  - 校园（含 BB、考试、第二课堂，开了助教同步时也包括助教）：`CampusRepository.refresh(force = false, maxAgeMillis = 6 小时)`。页面上仍是超过 12 小时才同步；后台用 6 小时，免得应用一直不打开时新的 BB 作业半天后才出现，按 2 小时的周期大约每三次运行同步一次。
+  - 邮箱：`MailRepository.refresh(force = false)`，规则不变（距上次同步或尝试超过 30 分钟），每次运行基本都会读一次。
+  - 都不强制：邮箱密码被拒（`auth_failed`）后不再尝试；统一身份认证的自动登录被拒或要验证码后（`auto_login_blocked`）也不再尝试。`loginLock` 和两个单线程照旧，后台运行和页面触发的同步不会并行登录。
+  - 结果写进 SharedPreferences `background_sync`：`started_at`、`finished_at` 和三项结果（通知监听：没有权限 / 本来就已连接 / 已重新连接 / 请求重连后仍未连接；校园和邮箱：未设置 / 不久前同步过 / 密码被拒 / 已同步 / 需要重新登录 / 同步失败 / 没有在时限内完成）。只有状态词，没有账号数据，现在只给 debug 阶段看，界面上不显示。
+- 局限：厂商系统（小米/HyperOS、华为/鸿蒙等）清理后台或不允许自启动时，JobScheduler 的任务也可能不运行，这时只能靠用户放开自启动和电池限制（设置页现有的提示只写了华为）；待机分组（App Standby Buckets）会让很少打开的应用一天只运行几次。
+
+```kotlin
+object BackgroundSync {
+    const val JOB_ID = 4101
+    @JvmStatic fun schedule(context: Context)              // 已有同样的任务就不动
+    fun run(context: Context, stopped: () -> Boolean)      // 阻塞，JobService 的线程里调用
+}
+object BackgroundPolicy {                                  // JVM 单元测试覆盖
+    val SPEC: JobSpec                                      // 2 小时 / 1 小时 / 要网络 / 开机保留
+    const val CAMPUS_MAX_AGE_MILLIS                        // 6 小时
+    fun needsSchedule(pending: JobSpec?): Boolean
+    fun campusOutcome(ran, before, after, finished): SyncOutcome
+    fun mailOutcome(ran, before, after, finished): SyncOutcome
+    fun listenerOutcome(granted, connectedBefore, connectedAfter): ListenerOutcome
+}
+object ListenerConnection {
+    @JvmStatic fun ensure(context: Context)                                    // 主界面，立即返回
+    @JvmStatic @WorkerThread fun ensureAndWait(context: Context, maxWaitMs: Long): Boolean
+    const val TOGGLE_WAIT_MS = 5_000L                      // 早晚计划闹钟
+    const val FULL_WAIT_MS = 9_000L                        // 后台任务
+}
+```
 - 华为和荣耀（HarmonyOS、EMUI）：要在“应用启动管理”里把应用改成手动管理，并允许自启动、关联启动、后台活动。否则应用进程被回收后，系统拒绝重新绑定监听服务，通知就收不到了。设置页的提示文字在这类设备上会多出这一步。
 
 ## 测试
 
 - `GroupAllowlistPolicyTest`（JVM）：两种模式、空标题、跨应用同名。
+- `BackgroundPolicyTest`（JVM）：保留参数相同的任务、时间参数在 JobScheduler 的限制内、校园 / 邮箱 / 监听的各种结果。
+- 后台任务：`scripts/test-background-device.py`（2026-10-20 在 `ustc_phone`、`ustc_tablet` 两台模拟器上通过，见 [真机检查手册](../testing/device-checks.md#后台任务)）。AOSP 的通知服务在监听的绑定断开后约 10 秒会自己重绑一次，国产系统不会；脚本在 instrumentation 结束后立刻强制运行任务，并用通知服务的日志确认这次重绑是任务的组件切换引起的。
 - 真机：外部脚本 `test-notification-device.py`、`test-notification-batch-device.py` 在默认模式下照常通过（2026-10-09，MatePad Pro）。
 - 真机：2026-10-09 在 MatePad Pro 上切到“只收集勾选的群”，fixture 以两个标题各发一条任务通知，只有勾选的群产生任务；切回全部模式后未勾选的群恢复导入。最近列表里只存包名、群名和时间。步骤见 [真机检查手册](../testing/device-checks.md#群白名单检查手动)。
 - 真实 QQ/微信各验证一次。

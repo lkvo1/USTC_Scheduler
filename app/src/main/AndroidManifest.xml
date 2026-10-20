@@ -2,6 +2,8 @@
     <permission android:name="cn.edu.ustc.scheduler.INTERNAL" android:protectionLevel="signature"/>
     <uses-permission android:name="cn.edu.ustc.scheduler.INTERNAL"/>
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- JobScheduler refuses a job with a network constraint without it (feature/background). -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <uses-permission android:name="android.permission.WRITE_CALENDAR" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -36,6 +38,8 @@
         <service android:name=".MessageListener" android:label="蜗壳日程 · 群通知提取" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE" android:exported="true">
             <intent-filter><action android:name="android.service.notification.NotificationListenerService"/></intent-filter>
         </service>
+        <!-- Periodic campus/mail sync and listener reconnect while the app stays closed (feature/background). -->
+        <service android:name=".feature.background.BackgroundSyncService" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false"/>
         <receiver android:name=".ReminderReceiver" android:exported="false"/>
         <receiver android:name=".feature.wellbeing.WellbeingReceiver" android:exported="false"/>
         <receiver android:name=".feature.update.UpdateInstallReceiver" android:exported="false"/>

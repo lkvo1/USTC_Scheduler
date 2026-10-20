@@ -127,19 +127,21 @@ object MailRepository {
     /**
      * Starts a sync unless one is running or, when not [force]d, the last attempt is recent or the
      * password was refused. USTC has blocked client logins from an address after repeated
-     * failures, so a refused password is only retried when the user asks.
+     * failures, so a refused password is only retried when the user asks (the background job
+     * never forces). Returns whether a sync started.
      */
-    fun refresh(context: Context, force: Boolean) {
+    fun refresh(context: Context, force: Boolean): Boolean {
         val app = context.applicationContext
         synchronized(lock) {
             val current = load(app)
-            if (!current.configured || current.syncing) return
+            if (!current.configured || current.syncing) return false
             val now = System.currentTimeMillis()
-            if (!force && (current.authFailed || now - maxOf(current.syncedAt, attemptedAt) in 0 until STALE_MILLIS)) return
+            if (!force && (current.authFailed || now - maxOf(current.syncedAt, attemptedAt) in 0 until STALE_MILLIS)) return false
             attemptedAt = now
             mutableState.update { it.copy(syncing = true, error = null) }
             val started = generation
             worker.execute { sync(app, started) }
+            return true
         }
     }
 

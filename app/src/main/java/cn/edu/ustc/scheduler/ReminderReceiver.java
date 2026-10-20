@@ -3,6 +3,7 @@ package cn.edu.ustc.scheduler;
 import android.Manifest;
 import android.app.Notification;
 import cn.edu.ustc.scheduler.feature.campus.ExamTasks;
+import cn.edu.ustc.scheduler.feature.listen.ListenerConnection;
 import cn.edu.ustc.scheduler.feature.wellbeing.WellbeingNotices;
 import cn.edu.ustc.scheduler.feature.wellbeing.WellbeingSettings;
 import android.app.NotificationChannel;
@@ -53,6 +54,9 @@ public final class ReminderReceiver extends BroadcastReceiver {
                             + (evening ? WellbeingNotices.eveningLines(app, now) : "");
                     post(app, CHANNEL_DAILY, evening ? "daily:evening" : "daily:morning", 2,
                             evening ? "晚间复盘与明日计划" : "今日任务与优先级", text, null);
+                    // The listener may have been left unbound since the process was killed. Wait only until
+                    // the attempt has toggled the component: the system then binds it without this receiver.
+                    try { ListenerConnection.ensureAndWait(app, ListenerConnection.TOGGLE_WAIT_MS); } catch (RuntimeException ignored) { }
                 }
             } catch (RuntimeException ignored) {
                 // Notification or calendar access may disappear while the app is in the background.
