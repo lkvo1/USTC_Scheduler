@@ -411,6 +411,7 @@ Material outlined text fields (`OutlinedTextField`) with no fill, an 8dp radius 
 - **Tablet from 600dp (`NavigationRail`):** moss shell, the honey spiral shell mark (32dp) at the top, selected item on `shell-indicator` with on-shell icon and label, unselected in on-shell-muted.
 - **Top app bars (`ShellTopBar`):** moss, at least 64dp, back arrow in a 48dp target read as "返回", `title-large` title in on-shell; it reaches under the status bar, whose icons are light in both themes. Pages that end with a text action ("完成") put it on the trailing side instead of the arrow.
 - **Feedback:** Material snackbars (`Feedback` / `FeedbackHost`) for short confirmations, never toasts.
+- **Close (`CloseButton`):** the close icon of full-screen dialogs in a 48dp target, `ShellTopBar(close = true)`.
 
 ### Moss Header (Today)
 The Today header on moss: the spiral mark (30dp, header honey, phones only) beside the date in Display, a muted line with the teaching week and today's counts ("第 8 周 · 3 节课，…"), then the next item: its start time in Headline with tabular figures in header honey, its title in `title-large` on-shell, and where and how long until it starts or ends in muted on-shell.
@@ -418,8 +419,15 @@ The Today header on moss: the spiral mark (30dp, header honey, phones only) besi
 ### Growth-Line Timeline (Signature)
 The Today page's vertical axis. Time already lived is hatched with 1dp `growth-line` ticks 14dp wide every 4dp; "now" is the honey lip, a 22×5dp fully rounded bar drawn over the rows; time still ahead is a solid 2dp brand-green line. During a class the lip sits inside that class's row at the elapsed share; between items a 32dp "现在 HH:mm" row in honey text holds it. Past and done rows fade to muted ink and outline-colored nodes. On the day's first open the lip slides once from the top of the day to now (900ms, `cubic-bezier(0.16, 1, 0.3, 1)`); with system animations off it is placed directly. The 24-hour view continues the grammar: 64dp per hour, 1dp hour hairlines, growth hatching in the gutter for hours already passed today, a 2dp honey now line under the event blocks, and a 16×5dp honey lip in the gutter on top. Event blocks there are 8dp-radius tints of their urgency color (18% light, 32% dark, composited opaque over the ground) with no side stripe.
 
-### Framework View Dialogs
-The remaining View `AlertDialog`s (record, edit, details, paste extraction, plan times) and the system date and time pickers use the `AppDialog` theme: raised surface, brand-green accent, ink text, a 28dp-radius background inset 16dp. Picker headers are moss in light and mint in dark, so the platform's header text stays legible.
+### Dialogs and Sheets (`feature.task`)
+MainActivity's task surfaces are Compose, opened one at a time by `TaskDialogs` from a host view that survives the page rebuilds. The form follows how much the task interrupts:
+- **Full-screen form (`FormDialog`):** recording or editing a task and "从文字提取日程". Below 600dp it fills the window: a moss top bar (close icon read as "关闭", `title-large` title, a "保存" text action in on-shell) over the ground, the form padded 16dp, scrolling above the keyboard. From 600dp it floats as a 28dp raised-surface dialog (max 560dp wide, `headline-small` title, "取消" / "保存" text buttons at the bottom end) and shrinks above the keyboard. A tap beside it does nothing, so typed text is never thrown away.
+- **Form fields:** outlined text fields; group headings ("截止时间", "优先级") in brand-green `title-small`; date and time as two 56dp outlined picker fields (the time with tabular figures) with a "暂不设置截止时间" link; priority as the segmented control "高 / 中 / 低" with its meaning below in `body-small`.
+- **Pickers:** Material 3 `DatePickerDialog` ("选择截止日期") and a 24-hour `TimePicker` dialog ("选择截止时间", sized to the picker, with a keyboard / clock toggle). The dial and the unselected time box sit on the ground color and the selected box is tonal mint, so the three stay apart on the raised surface.
+- **Bottom sheets (`TaskSheet`):** task details, the past-deadline choices, the morning plan / evening review and the reminder hour. Raised surface, skip the half-expanded state, `title-large` or `headline-small` heading, 56dp text rows like the add sheet; an action slides the sheet away before it runs. The hour sheet is a grid of 40dp chips (4 columns, 6 from 600dp), the chosen hour tonal, the others outlined.
+- **Alert dialogs (`ConfirmDialog`):** only decisions that must interrupt: deleting a task and clearing the demo tasks. Raised surface, `headline-small` title, muted text, text buttons with the destructive action in urgent red.
+
+The few View dialogs left in the wellbeing pages and their system date and time pickers still use the `AppDialog` theme: raised surface, brand-green accent, ink text, a 28dp-radius background inset 16dp, picker headers moss in light and mint in dark.
 
 ## Do's and Don'ts
 

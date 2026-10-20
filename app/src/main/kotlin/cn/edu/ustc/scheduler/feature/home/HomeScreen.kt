@@ -126,16 +126,11 @@ interface HomeActions : TaskActions {
     fun demo()
 }
 
-/** Colors for what MainActivity and CasLoginActivity still build with Views: bars and dialog content. */
+/** Colors for what MainActivity and CasLoginActivity still build with Views: the page frame and the system bars. */
 class ChromePalette(
     @JvmField val background: Int,
     @JvmField val surface: Int,
-    @JvmField val label: Int,
     @JvmField val secondaryLabel: Int,
-    @JvmField val accent: Int,
-    @JvmField val separator: Int,
-    @JvmField val urgent: Int,
-    @JvmField val fill: Int,
     /** The moss of headers and the navigation rail; the main window's status bar takes it. */
     @JvmField val shell: Int,
     @JvmField val onShell: Int,
@@ -201,12 +196,7 @@ object HomeEmbed {
         return ChromePalette(
             background = c.background.toArgb(),
             surface = c.surface.toArgb(),
-            label = c.onSurface.toArgb(),
             secondaryLabel = c.onSurfaceVariant.toArgb(),
-            accent = c.primary.toArgb(),
-            separator = c.hairline.toArgb(),
-            urgent = c.urgent.toArgb(),
-            fill = c.tonal.toArgb(),
             shell = c.shell.toArgb(),
             onShell = c.onShell.toArgb(),
             dark = dark,

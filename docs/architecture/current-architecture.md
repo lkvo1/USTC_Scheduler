@@ -61,7 +61,7 @@ flowchart LR
 
 | 类 | 模块 | 语言 | 做什么 |
 | --- | --- | --- | --- |
-| `MainActivity` | `:app` | Java | 导航（`ShellEmbed`：手机底部导航栏、平板侧边导航栏）、Snackbar 消息层和系统栏颜色；按页签放入四个 Compose 页面；实现各页的回调接口：任务表单、详情和删除确认、粘贴提取、早晚时间、权限请求和系统设置跳转；分享入口（直接打开提取对话框）和通知跳转 |
+| `MainActivity` | `:app` | Java | 导航（`ShellEmbed`：手机底部导航栏、平板侧边导航栏）、Snackbar 消息层和系统栏颜色；按页签放入四个 Compose 页面；实现各页的回调接口，经 `TaskDialogs`（`feature.task`，Compose）打开任务表单、详情和删除确认、粘贴提取、早晚计划和提醒时刻；权限请求和系统设置跳转；分享入口（直接打开提取对话框）和通知跳转。内容根 `shell` 只建一次，放对话框宿主和每次重建的页面 |
 | `feature.schedule.ScheduleModel`、`ScheduleScreen`、`ScheduleEmbed`、`TaskActions` | `:app` | Kotlin + Compose | 日程页：清单按到期时间分组（纯逻辑有单元测试）、月历复用 `CampusCalendarCard`；`TaskActions` 是今天和日程共用的任务回调 |
 | `feature.inbox.InboxScreen`、`InboxEmbed`、`InboxActions` | `:app` | Kotlin + Compose | 收件箱：粘贴框（提取日程）、`TriageService.log` 的识别记录 |
 | `feature.settings.SettingsScreen`、`SettingsEmbed`、`SettingsActions`、`SystemStatus` | `:app` | Kotlin + Compose | 设置页分组列表；`SystemStatus` 读通知读取、日历、通知、准时提醒的状态，`missingSetup()` 给首页的“还差 N 步”卡片用；`LegacySettings` 清掉已删除功能留下的旧设置 |
@@ -265,5 +265,5 @@ sequenceDiagram
 - 通知不是聊天记录接口，拿不到被隐藏、折叠的正文，也拿不到历史消息、语音、图片和附件。
 - 日期解析是规则，覆盖面有限；延期通知不会自动改旧任务。
 - 日历单向同步；本地数据没有云同步，卸载即丢失。
-- 对话框（记录和编辑任务、详情、粘贴提取等）还是 View 写的系统对话框，样式和 Compose 页面不完全一致，只有浅色。
+- 心情与休息页（`WellbeingActivity`）的几个对话框和日期、时间选择器还是 View 写的系统对话框，靠 `AppDialog` 主题和 Compose 页面配色一致；主界面的对话框 2026-10-19 起都是 Compose。
 - 页面在每次任务变化时整页重建，滚动位置会回到顶部；日程页的清单/月历和筛选由 `MainActivity` 记住，不会丢。

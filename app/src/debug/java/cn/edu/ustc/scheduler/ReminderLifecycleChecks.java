@@ -161,14 +161,14 @@ public final class ReminderLifecycleChecks {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
             step = "在其他页打开早间通知的实际 PendingIntent";
             tap(node -> "设置".contentEquals(chars(node.getContentDescription())), "设置页签");
-            awaitNode(node -> "让蜗壳开始工作".contentEquals(chars(node.getText())), "设置页面");
+            awaitNode(node -> "账号".contentEquals(chars(node.getText())), "设置页面");
             morning.getNotification().contentIntent.send();
             awaitNode(node -> "今日任务与优先级".contentEquals(chars(node.getText())), "早间计划对话框");
             dismissPlan("今日任务与优先级");
 
             step = "在其他页打开晚间通知的实际 PendingIntent";
             tap(node -> "设置".contentEquals(chars(node.getContentDescription())), "设置页签");
-            awaitNode(node -> "让蜗壳开始工作".contentEquals(chars(node.getText())), "设置页面");
+            awaitNode(node -> "账号".contentEquals(chars(node.getText())), "设置页面");
             evening.getNotification().contentIntent.send();
             awaitNode(node -> "完成复盘与明日计划".contentEquals(chars(node.getText())), "晚间复盘对话框");
             dismissPlan("完成复盘与明日计划");
@@ -176,8 +176,8 @@ public final class ReminderLifecycleChecks {
         }
 
         void dismissPlan(String title) throws Exception {
-            tap(node -> "android:id/button1".equals(node.getViewIdResourceName())
-                    && "知道了".contentEquals(chars(node.getText())), "计划确认按钮");
+            // The plan is a Compose sheet (TaskDialogs); its own window is the active one while it shows.
+            tap(node -> "知道了".contentEquals(chars(node.getText())), "计划确认按钮");
             await("计划对话框关闭", 8000, () -> !nodeExists(node -> title.contentEquals(chars(node.getText()))));
         }
 

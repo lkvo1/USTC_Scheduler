@@ -21,7 +21,11 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 
-/** Debug-only black-box form checks. All tested writes originate from actual UI actions. */
+/**
+ * Debug-only black-box form checks. All tested writes originate from actual UI actions. The task
+ * dialogs are Compose (feature/task/TaskDialogs): each opens its own window, which becomes the
+ * active window searched here; buttons are found by their text, the title field by its test tag.
+ */
 @SuppressWarnings("deprecation")
 public final class UiChecks {
     private static final long STEP_TIMEOUT_MS = 15000;
@@ -29,7 +33,10 @@ public final class UiChecks {
     private static final String PACKAGE = "cn.edu.ustc.scheduler";
     private static final String MANUAL_SOURCE = "手动记录";
     private static final String SHARE_SOURCE = "分享文字";
-    private static final DateTimeFormatter DISPLAY_TIME = DateTimeFormatter.ofPattern("M月d日 HH:mm", Locale.CHINA);
+    // The task form shows a set deadline as two fields, described "截止日期：10月20日 周二" and "截止时间：18:00".
+    private static final DateTimeFormatter FORM_DATE = DateTimeFormatter.ofPattern("M月d日 EEE", Locale.CHINA);
+    // Compose test tags, reported as view ids by TaskDialogs' forms.
+    private static final String TITLE_FIELD = "task_title";
 
     private UiChecks() { }
 
@@ -129,22 +136,23 @@ public final class UiChecks {
             select(text("待完成"), "待完成筛选", true);
             tap(description("添加任务"), "添加按钮", false);
             tap(text("记录任务"), "记录任务选项", false);
-            awaitNode(text("记录一件重要的事"), "新建任务对话框", false);
+            awaitNode(text("记录一件重要的事"), "新建任务表单", false);
 
             step = "填写手动任务";
             String title = manualMarker + "手动报告";
-            setText(editableWithHint("要完成什么？"), title, "任务名称输入框");
+            setText(resource(TITLE_FIELD), title, "任务名称输入框");
 
             step = "确认默认明天18:00";
             LocalDate expectedDate = LocalDate.now().plusDays(1);
             long expectedDue = expectedDate.atTime(18, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
             tap(text("选择截止日期与时间"), "日期时间入口", false);
-            awaitNode(className("android.widget.DatePicker"), "日期选择器", false);
-            tap(resource("android:id/button1"), "确认默认日期", false);
-            awaitNode(className("android.widget.TimePicker"), "时间选择器", false);
-            tap(resource("android:id/button1"), "确认默认18:00", false);
-            awaitNode(text(expectedDate.atTime(18, 0).format(DISPLAY_TIME)), "已选择的明天18:00", false);
-            tap(resource("android:id/button1"), "保存手动任务", false);
+            awaitNode(text("选择截止日期"), "日期选择器", false);
+            tap(text("确定"), "确认默认日期", false);
+            awaitNode(text("选择截止时间"), "时间选择器", false);
+            tap(text("确定"), "确认默认18:00", false);
+            awaitNode(description("截止日期：" + expectedDate.format(FORM_DATE)), "表单里的明天", false);
+            awaitNode(description("截止时间：18:00"), "表单里的18:00", false);
+            tap(text("保存"), "保存手动任务", false);
 
             step = "验证手动保存与真实日历";
             Task created = awaitTask(manualMarker, MANUAL_SOURCE, title, false, true);
@@ -155,11 +163,11 @@ public final class UiChecks {
 
             step = "通过详情编辑标题";
             tap(description("日程详情：" + title), "本轮手动任务详情", true);
-            tap(resource("android:id/button1"), "详情编辑按钮", false);
-            awaitNode(text("编辑日程"), "编辑任务对话框", false);
+            tap(text("编辑"), "详情编辑按钮", false);
+            awaitNode(text("编辑日程"), "编辑任务表单", false);
             String editedTitle = manualMarker + "已编辑报告";
-            setText(editableWithHint("要完成什么？"), editedTitle, "编辑任务名称");
-            tap(resource("android:id/button1"), "保存编辑", false);
+            setText(resource(TITLE_FIELD), editedTitle, "编辑任务名称");
+            tap(text("保存"), "保存编辑", false);
             Task edited = awaitTask(manualMarker, MANUAL_SOURCE, editedTitle, false, true);
             if (!taskId.equals(edited.id)) throw new UiFailure("编辑操作错误地生成了另一项任务");
             assertCalendar(edited, editedTitle);
@@ -187,9 +195,10 @@ public final class UiChecks {
             if (beforeDelete == null) throw new UiFailure("待删除的本轮任务不存在");
             long eventId = beforeDelete.calendarEventId;
             tap(description("日程详情：" + editedTitle), "待删除的本轮任务详情", true);
-            tap(resource("android:id/button3"), "详情删除按钮", false);
+            tap(text("删除"), "详情删除按钮", false);
+            // The sheet closes first; the title is only in the confirmation, so "删除" below is its button.
             awaitNode(text("删除这项日程？"), "删除确认对话框", false);
-            tap(resource("android:id/button1"), "确认删除本轮任务", false);
+            tap(text("删除"), "确认删除本轮任务", false);
             await("删除后的本地任务", () -> store.get(taskId) == null);
             await("删除后的系统日历事件", () -> calendarDeleted(eventId));
             report.append("PASS: UI 二次确认删除，同时移除任务与对应日历事件\n");
@@ -203,14 +212,14 @@ public final class UiChecks {
                     .putExtra(Intent.EXTRA_TEXT, sharedText)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
             context.startActivity(share);
-            awaitNode(text("从文字提取日程"), "分享文本导入对话框", false);
+            awaitNode(text("从文字提取日程"), "分享文本提取表单", false);
             awaitNode(node -> node.isEditable() && sharedText.equals(chars(node.getText())), "已填入的本轮分享文本", false);
-            tap(resource("android:id/button1"), "提取并预览", false);
+            tap(text("提取并预览"), "提取并预览", false);
 
             step = "分享文本预览与保存";
             awaitNode(text("识别到 1 项日程"), "单任务提取预览", false);
             awaitNode(node -> chars(node.getText()).contains(shareMarker) && !node.isEditable(), "预览中的本轮分享任务", false);
-            tap(resource("android:id/button1"), "保存预览日程", false);
+            tap(text("保存日程"), "保存预览日程", false);
             Task shared = awaitTask(shareMarker, SHARE_SOURCE, null, false, true);
             long expected = LocalDate.now().plusDays(1).atTime(18, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
             if (shared.dueAt != expected) throw new UiFailure("分享文本的截止时间解析不一致");
@@ -225,11 +234,13 @@ public final class UiChecks {
                     .setType("text/plain").putExtra(Intent.EXTRA_PROCESS_TEXT,selected)
                     .putExtra(Intent.EXTRA_PROCESS_TEXT_READONLY,true)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP));
-            awaitNode(text("从文字提取日程"),"选中文字后的提取对话框",false);
+            awaitNode(text("从文字提取日程"),"选中文字后的提取表单",false);
             awaitNode(node->node.isEditable()&&selected.equals(chars(node.getText())),"选中文字已传入",false);
-            tap(resource("android:id/button1"),"无日期文本预览",false);
-            awaitNode(node->chars(node.getText()).contains(processMarker)&&chars(node.getText()).contains("待确认截止时间"),"预览明确披露日期待确认",false);
-            tap(resource("android:id/button1"),"保存待确认任务",false);
+            tap(text("提取并预览"),"无日期文本预览",false);
+            awaitNode(text("识别到 1 项日程"),"选中文字的单任务预览",false);
+            awaitNode(node->chars(node.getText()).contains(processMarker)&&!node.isEditable(),"预览中的选中文字任务",false);
+            awaitNode(text("待确认截止时间"),"预览明确披露日期待确认",false);
+            tap(text("保存日程"),"保存待确认任务",false);
             Task saved=awaitTask(processMarker,SHARE_SOURCE,null,false,false);
             if(saved.dueAt!=0||saved.calendarEventId>=0)throw new UiFailure("无日期任务被错误分配截止时间或日历事件");
             report.append("PASS: ACTION_PROCESS_TEXT → 日期待确认预览 → 本地保存且不创建日历事件\n");
@@ -429,8 +440,6 @@ public final class UiChecks {
     private static NodeMatch text(String value) { return node -> value.equals(chars(node.getText())); }
     private static NodeMatch description(String value) { return node -> value.equals(chars(node.getContentDescription())); }
     private static NodeMatch resource(String value) { return node -> value.equals(node.getViewIdResourceName()); }
-    private static NodeMatch className(String value) { return node -> value.equals(chars(node.getClassName())); }
-    private static NodeMatch editableWithHint(String hint) { return node -> node.isEditable() && hint.equals(chars(node.getHintText())); }
     private static String safeReason(Exception error) {
         // Only this class's fixed diagnostic strings are shown; arbitrary framework errors may contain UI text.
         if (error instanceof UiFailure && error.getMessage() != null) return error.getMessage();

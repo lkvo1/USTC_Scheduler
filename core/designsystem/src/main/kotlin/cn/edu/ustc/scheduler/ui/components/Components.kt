@@ -80,7 +80,8 @@ fun SubpageScaffold(
 /**
  * Material top app bar in the moss shell color: back arrow (read as "返回"), title and trailing
  * [actions]. With [underStatusBar] it paints behind the status bar of an edge-to-edge window.
- * [backLabel] replaces the arrow with a trailing text action that ends the page.
+ * [backLabel] replaces the arrow with a trailing text action that ends the page. A full-screen
+ * dialog passes [close] for Material's close icon (read as "关闭") instead of the arrow.
  */
 @Composable
 fun ShellTopBar(
@@ -89,6 +90,7 @@ fun ShellTopBar(
     modifier: Modifier = Modifier,
     backLabel: String? = null,
     underStatusBar: Boolean = true,
+    close: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val colors = UstcTheme.colors
@@ -101,7 +103,11 @@ fun ShellTopBar(
             .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (onBack != null && backLabel == null) BackButton(onBack) else Spacer(Modifier.size(12.dp))
+        when {
+            onBack == null || backLabel != null -> Spacer(Modifier.size(12.dp))
+            close -> CloseButton(onBack)
+            else -> BackButton(onBack)
+        }
         Text(
             text = title.orEmpty(),
             style = UstcTheme.typography.titleLarge,
@@ -126,13 +132,21 @@ fun PageHeader(
     backLabel: String? = null,
     underStatusBar: Boolean = true,
     actions: @Composable RowScope.() -> Unit = {},
-) = ShellTopBar(title, onBack, modifier, backLabel, underStatusBar, actions)
+) = ShellTopBar(title, onBack, modifier, backLabel, underStatusBar, actions = actions)
 
 /** Android back arrow in a 48dp target, read as "返回"; [tint] defaults to the text on the moss bar. */
 @Composable
 fun BackButton(onClick: () -> Unit, modifier: Modifier = Modifier, tint: Color = UstcTheme.colors.onShell) {
     IconButton(onClick = onClick, modifier = modifier.semantics { contentDescription = "返回" }, colors = IconButtonDefaults.iconButtonColors(contentColor = tint)) {
         Icon(UstcIcons.Back, contentDescription = null)
+    }
+}
+
+/** Material's close icon for full-screen dialogs, in a 48dp target read as "关闭". */
+@Composable
+fun CloseButton(onClick: () -> Unit, modifier: Modifier = Modifier, tint: Color = UstcTheme.colors.onShell) {
+    IconButton(onClick = onClick, modifier = modifier.semantics { contentDescription = "关闭" }, colors = IconButtonDefaults.iconButtonColors(contentColor = tint)) {
+        Icon(UstcIcons.Close, contentDescription = null)
     }
 }
 
