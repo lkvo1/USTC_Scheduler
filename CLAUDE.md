@@ -68,7 +68,7 @@ python3 -m unittest discover -s tests/device -p 'test_*.py' -v   # 真机脚本�
 - 给 Java 调的 Kotlin 入口用 `object` + `@JvmStatic`；不向 Java 暴露 `suspend` 函数，需要时另写阻塞或回调版本。
 - `:core:rules` 和 `:app` 用同一个包名，跨模块也能用 Java 包级访问（目前没有用到）。把 `:core:rules` 的类改成 Kotlin 时要注意可见性。
 - 四个页签都是整页 Compose：今天 `feature/home`、日程 `feature/schedule`、收件箱 `feature/inbox`、设置 `feature/settings`。每个包里有纯逻辑（`HomeModel`、`ScheduleModel`、`SystemStatus.missingSetup`，都有 JVM 单元测试）、无状态的 `*Screen` 和给 Java 的 `*Embed` 入口。页面骨架用 `:core:designsystem` 的 `TabPage`（苔绿顶区）。`MainActivity` 只放导航（`feature/shell` 的 `ShellEmbed`：手机底部导航栏，600dp 起侧边导航栏）和 Snackbar 消息层（`Feedback`），并实现 `HomeActions` / `TaskActions` / `InboxActions` / `SettingsActions`。任务的对话框和面板都是 Compose，在 `feature/task`：`TaskDialogs` 一次开一个（记录 / 编辑和“从文字提取日程”在手机上是全屏对话框、600dp 起居中；详情、过了截止、早晚计划、提醒时刻是底部面板；删除和清理演示数据是 `AlertDialog`；日期时间用 Material 3 选择器），组合在 `TaskDialogs.host` 里，这个 View 在 `onCreate` 放进内容根 `shell`，`render()` 只替换旁边的页面，所以页面重建不打断正在填的表单。每次任务变化整页重建，所以要跨重建保留的页面状态（日程的清单/月历和筛选、收件箱的草稿）存在 `MainActivity` 字段里，输入框的按键不触发重建。
-- `UiChecks` 靠无障碍文字定位：页签描述“今天”“日程”、加号“添加任务”、任务行“日程详情：…”、勾选圈“完成任务：…”“恢复任务：…”、分享文字后的“从文字提取日程”；对话框里的按钮和标题都按文字找（“记录一件重要的事”“选择截止日期与时间”“选择截止日期”“选择截止时间”“确定”“保存”“编辑”“删除”“删除这项日程？”“提取并预览”“识别到 1 项日程”“保存日程”），名称输入框用测试标签 `task_title`（`testTagsAsResourceId`，报告成 view id），选好的截止时间用字段描述“截止日期：10月20日 周二”“截止时间：18:00”。`ReminderLifecycleChecks` 按文字点计划面板的“知道了”。改界面时保留这些文字。页面要用普通竖向滚动（报告成 ScrollView）而不是 LazyColumn，测试才能滚动查找。选中的分段/筛选在无障碍里不可点击，测试用 `select()`。
+- `UiChecks` 靠无障碍文字定位：页签描述“今天”“日程”、加号“添加任务”、任务行“日程详情：…”、勾选圈“完成任务：…”“恢复任务：…”、分享文字后的“从文字提取日程”；对话框里的按钮和标题都按文字找（“记录一件重要的事”“记录重复任务”“选择截止日期与时间”“选择截止日期”“选择截止时间”“确定”“保存”“编辑”“删除”“删除这项日程？”“提取并预览”“识别到 1 项日程”“保存日程”），名称输入框用测试标签 `task_title`、重复任务的一句话用 `repeat_text`（`testTagsAsResourceId`，报告成 view id），选好的截止时间用字段描述“截止日期：10月20日 周二”“截止时间：18:00”。`ReminderLifecycleChecks` 按文字点计划面板的“知道了”。改界面时保留这些文字。页面要用普通竖向滚动（报告成 ScrollView）而不是 LazyColumn，测试才能滚动查找。选中的分段/筛选在无障碍里不可点击，测试用 `select()`。
 - 其他 Compose 页面（群白名单、监听的应用、任务识别方式、校园账号、科大邮箱、24 小时视图）是独立 Activity。界面方向和已定的设计决策见 `docs/modules/ui-design.md`。
 - 界面按 [impeccable](https://impeccable.style/) 做（技能装在 `.claude/skills/impeccable`）：产品事实在 `PRODUCT.md`，设计系统在 `DESIGN.md`，今天页等主界面的方向说明在 `.impeccable/surfaces/`。改界面前先读 `DESIGN.md`；新页面沿用“蜗壳 · 生长纹”，不要退回卡片堆叠和 iOS 式排版。这台电脑上 impeccable 的下载走不了代理，技能包要用 curl 下载后通过 `IMPECCABLE_BUNDLE_PATH` 安装。
 - 例外：统一身份认证登录页 `CasLoginActivity` 故意用普通 View 承载 WebView。放在 Compose 的 `AndroidView` 里时，学校页面输入框里每个字都插到最前面（“PB”变“BP”），系统浏览器里同一页面正常；不要改回 Compose。
@@ -76,6 +76,8 @@ python3 -m unittest discover -s tests/device -p 'test_*.py' -v   # 真机脚本�
 ### 数据流
 
 通知导入：`MessageListener`（NotificationListenerService）→ 按 `ListenApps` 过滤包名 → `GroupAllowlistStore` 记录会话并检查白名单 → `TriageService.judge`（关键词 / AI / Jev，云模式失败可退回关键词）→ `TaskStore.importParsedNotification` → `CalendarBridge` 写“蜗壳日程”本地日历 + `ReminderScheduler` 排提前 15 分钟的提醒。
+
+重复任务（见 `docs/modules/recurring-tasks.md`）：规则存在 SharedPreferences `recurring`，一句话由 `RecurrenceParser`（本机规则）识别；`RecurringTasks.sync` 只把未来 7 天内的每一次（没有就下一次）经 `upsertExternal` 建成普通任务，键 `repeat:<规则 id>:<日期>T<时刻>`、来源“重复任务”；打开应用、回到前台、早晚计划闹钟、开机后补建。删掉一次＝跳过那周；在设置里停止规则会删掉还没到时间的那一次。
 
 邮箱：`MailRepository`（单线程 `object`）→ `MailClient` 用客户端专用密码登录 `mail.ustc.edu.cn:993`，`EXAMINE INBOX` 只读、按 UID 增量、`BODY.PEEK` 只取正文部分 → 每封新邮件“主题 + 正文”交给 `TriageService.judge`（以邮件时间为参照）→ `TaskStore.importParsedNotification`，来源“邮箱 · 发件人”。处理过的邮件按 Message-ID 记在 `mail` 设置里；服务器拒绝密码后不自动重试（学校曾封禁连续登录失败的地址）。见 `docs/modules/mail.md`。
 
@@ -86,13 +88,13 @@ python3 -m unittest discover -s tests/device -p 'test_*.py' -v   # 真机脚本�
 SQLite（schema 3）是唯一的真相来源，日历和提醒失败不影响本地保存。改它时注意：
 
 - 锁顺序固定为“实例 `synchronized` → 全局 `WRITE_LOCK`”。`ReminderScheduler.scheduleCurrent` / `cancelCurrent` 只能在持有 `WRITE_LOCK` 时调用（有 `Thread.holdsLock` 检查）。恢复提醒只传任务 ID，在锁内重读当前任务（`rescheduleReminder`、`withCurrentTask`）。
-- 导入入口语义不同：`importText`（用户主动，不查忽略表，内置关键词规则）、`importParsedText`（用户主动，任务由 `TriageService.judgePasted` 按识别方式提取好；粘贴框、分享、选中文字走这里）、`importNotification` / `importParsedNotification`（自动导入，遵守 `ignored_imports`）、`upsertExternal`（外部数据源，按键更新；BB 传 `honorDeletions=false`，以 BB 为准，用户删掉的作业只要 BB 上还有就会加回来，助教管理和考试安排仍遵守删除；考试的键是 `exam:<课堂号>:<课程名>:<考试类型>`，规则在 `ExamTasks`）。自动导入按来源、标题、原文、截止时间算 SHA-256 指纹，`import_key` 唯一约束防并发重复。
+- 导入入口语义不同：`importText`（用户主动，不查忽略表，内置关键词规则）、`importParsedText`（用户主动，任务由 `TriageService.judgePasted` 按识别方式提取好；粘贴框、分享、选中文字走这里）、`importNotification` / `importParsedNotification`（自动导入，遵守 `ignored_imports`）、`upsertExternal`（外部数据源，按键更新；BB 传 `honorDeletions=false`，以 BB 为准，用户删掉的作业只要 BB 上还有就会加回来，助教管理和考试安排仍遵守删除；考试的键是 `exam:<课堂号>:<课程名>:<考试类型>`，规则在 `ExamTasks`）。自动导入按来源、标题、原文、截止时间算 SHA-256 指纹，`import_key` 唯一约束防并发重复。所有导入（`insertLocked`）存之前还查同名同时间（到分钟）的已有任务，有就跳过（`TaskMatch`、`findDuplicate`；提取预览标出、保存提示跳过了几项）。
 - `delete(id)` 会把自动导入任务的指纹记进 `ignored_imports`，同一通知不会再导入；`delete(id, false)` 只给测试清理和 `removeExternal` 用；`removeExternal` 在 BB 完整同步后移除 BB 上已经没有的作业（规则在 `BbCleanup`），不记入忽略表，作业重新出现时会再导入。
 - 每次变更发包内广播 `TaskStore.ACTION_CHANGED`。`dueAt=0` 表示截止时间待确认，不写日历、不排提醒。
 
 ### 设置和密钥
 
-SharedPreferences：`settings`（通用设置和计数）、`group_allowlist`（白名单，会话键是“包名 + `\u001F` + 标题”）、`triage`（识别方式）、`mail`（邮箱地址、游标、处理过的邮件）、`wellbeing`（心情与休息的开关和签到缓存）。心情签到存在单独的 `wellbeing.db`，备注用自己的 Keystore 密钥加密（`WellbeingCipher`）；这个模块的句子集中在 `WellbeingCopy`，单元测试检查不出现感叹号和“应该”。API 密钥和邮箱专用密码用 `SecretStore`、统一身份认证的 `SOURCEID_TGC`（以及开启自动重新登录时的学号密码）用 `CredentialVault`，都是 Android Keystore AES-GCM。已删除功能留下的旧设置（聊天辅助的 `model_key` 等）由 `LegacySettings.clear` 在启动和升级后清掉。会被 instrumentation 切换的设置要用同步 `commit()`，`apply()` 在进程马上被杀时不落盘。
+SharedPreferences：`settings`（通用设置和计数）、`recurring`（重复任务规则）、`group_allowlist`（白名单，会话键是“包名 + `\u001F` + 标题”）、`triage`（识别方式）、`mail`（邮箱地址、游标、处理过的邮件）、`wellbeing`（心情与休息的开关和签到缓存）。心情签到存在单独的 `wellbeing.db`，备注用自己的 Keystore 密钥加密（`WellbeingCipher`）；这个模块的句子集中在 `WellbeingCopy`，单元测试检查不出现感叹号和“应该”。API 密钥和邮箱专用密码用 `SecretStore`、统一身份认证的 `SOURCEID_TGC`（以及开启自动重新登录时的学号密码）用 `CredentialVault`，都是 Android Keystore AES-GCM。已删除功能留下的旧设置（聊天辅助的 `model_key` 等）由 `LegacySettings.clear` 在启动和升级后清掉。会被 instrumentation 切换的设置要用同步 `commit()`，`apply()` 在进程马上被杀时不落盘。
 
 ### 发布和应用内更新（见 `docs/modules/app-update.md`）
 

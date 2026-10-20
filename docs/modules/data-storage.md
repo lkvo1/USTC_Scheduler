@@ -6,7 +6,7 @@
 
 ## 现在
 
-- `TaskStore`（Java，`SQLiteOpenHelper`，schema 3）：表 `tasks`、`pending_calendar_deletes`、`ignored_imports`。导入指纹去重、删除后抑制、跨实例全局写锁、变更广播 `TASKS_CHANGED`。
+- `TaskStore`（Java，`SQLiteOpenHelper`，schema 3）：表 `tasks`、`pending_calendar_deletes`、`ignored_imports`。导入指纹去重、删除后抑制、跨实例全局写锁、变更广播 `TASKS_CHANGED`。2026-10-20 起导入前还按 `TaskMatch` 查同名同时间的已有任务，有就跳过（见 [重复任务](recurring-tasks.md) 的去重一节）；重复任务的规则存在 SharedPreferences `recurring`。
 - `SharedPreferences("settings")`：开关、早晚时刻、模型配置（密钥明文）、计数。
 - `SharedPreferences("group_allowlist")`：本次新增的群白名单（模式、勾选的群、最近出现的群）。
 - 应用禁用备份和数据迁移。

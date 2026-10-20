@@ -12,6 +12,9 @@ import android.os.SystemClock;
 import android.provider.CalendarContract;
 import android.view.accessibility.AccessibilityNodeInfo;
 
+import cn.edu.ustc.scheduler.feature.recurring.RecurringRule;
+import cn.edu.ustc.scheduler.feature.recurring.RecurringTasks;
+
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -33,6 +36,7 @@ public final class UiChecks {
     private static final String PACKAGE = "cn.edu.ustc.scheduler";
     private static final String MANUAL_SOURCE = "手动记录";
     private static final String SHARE_SOURCE = "分享文字";
+    private static final String REPEAT_SOURCE = RecurringTasks.SOURCE;
     // The task form shows a set deadline as two fields, described "截止日期：10月20日 周二" and "截止时间：18:00".
     private static final DateTimeFormatter FORM_DATE = DateTimeFormatter.ofPattern("M月d日 EEE", Locale.CHINA);
     // Compose test tags, reported as view ids by TaskDialogs' forms.
@@ -57,6 +61,7 @@ public final class UiChecks {
         final String manualMarker = "UI测试" + UUID.randomUUID();
         final String shareMarker = "UI测试" + UUID.randomUUID();
         final String processMarker = "UI测试" + UUID.randomUUID();
+        final String repeatMarker = "UI测试" + UUID.randomUUID();
         final Set<String> ownedIds = new LinkedHashSet<>();
         final StringBuilder report = new StringBuilder();
         UiAutomation automation;
@@ -92,6 +97,7 @@ public final class UiChecks {
                 TriageDebugChecks.useKeywordRules(context);
                 shareFlow();
                 selectedTextFlow();
+                repeatingFlow();
             } catch (Exception error) {
                 failure = new Exception("UI 回归失败 [" + step + "]：" + safeReason(error), error);
             } finally {
@@ -121,7 +127,7 @@ public final class UiChecks {
                 if (store != null) store.close();
             }
             if (failure != null) throw failure;
-            report.append("PASS: UI 回归完成；仅清理本轮手动/分享测试任务，不读真实聊天\n");
+            report.append("PASS: UI 回归完成；仅清理本轮手动/分享/重复测试任务，不读真实聊天\n");
             return report.toString();
         }
 
@@ -246,6 +252,45 @@ public final class UiChecks {
             report.append("PASS: ACTION_PROCESS_TEXT → 日期待确认预览 → 本地保存且不创建日历事件\n");
         }
 
+        void repeatingFlow() throws Exception {
+            step = "记录重复任务";
+            context.startActivity(new Intent(context, MainActivity.class).setAction(Intent.ACTION_MAIN)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+            tap(description("添加任务"), "添加按钮", false);
+            tap(text("记录重复任务"), "记录重复任务选项", false);
+            // Tomorrow's weekday, until 20 days from now: tomorrow, +8 and +15 days, so 3 times.
+            LocalDate tomorrow = LocalDate.now().plusDays(1);
+            LocalDate end = LocalDate.now().plusDays(20);
+            String sentence = "每周" + "一二三四五六日".charAt(tomorrow.getDayOfWeek().getValue() - 1) + "上午9:45提交"
+                    + repeatMarker + "周报，到" + end.getMonthValue() + "月" + end.getDayOfMonth() + "日";
+            setText(resource("repeat_text"), sentence, "一句话描述");
+            awaitNode(node -> chars(node.getText()).startsWith("共 3 次"), "识别出的次数", false);
+            tap(text("保存"), "保存重复任务", false);
+
+            step = "验证重复任务只生成最近一次";
+            Task first = awaitTask(repeatMarker, REPEAT_SOURCE, null, false, true);
+            long expected = tomorrow.atTime(9, 45).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
+            if (first.dueAt != expected) throw new UiFailure("重复任务的第一次不是明天 09:45");
+            if (!first.title.equals("提交" + repeatMarker + "周报")) throw new UiFailure("重复任务的名称没有从一句话里取对");
+            assertCalendar(first, first.title);
+            RecurringRule rule = ownedRule();
+            if (rule == null || rule.getDays().size() != 1) throw new UiFailure("没有保存本轮的重复规则");
+            report.append("PASS: 一句话记录重复任务 → 只生成最近一次（明天 09:45）并写入系统日历\n");
+
+            step = "停止重复任务";
+            long eventId = first.calendarEventId;
+            RecurringTasks.remove(context, store, rule.getId());
+            await("停止后删除未到期的那一次", () -> store.get(first.id) == null);
+            await("停止后删除对应日历事件", () -> calendarDeleted(eventId));
+            if (ownedRule() != null) throw new UiFailure("停止后规则仍在");
+            report.append("PASS: 停止重复任务，删除还没到时间的那一次和日历事件\n");
+        }
+
+        RecurringRule ownedRule() {
+            for (RecurringRule rule : RecurringTasks.rules(context)) if (rule.getTitle().contains(repeatMarker)) return rule;
+            return null;
+        }
+
         Task awaitTask(String marker, String source, String expectedTitle, boolean completed, boolean needCalendar) throws Exception {
             final Task[] found = new Task[1];
             await("本轮测试任务持久化", () -> {
@@ -289,6 +334,10 @@ public final class UiChecks {
 
         void cleanup() throws Exception {
             if (store == null) return;
+            // A rule left by a failed run: only this invocation's marker.
+            for (RecurringRule rule : RecurringTasks.rules(context)) {
+                if (rule.getTitle().contains(repeatMarker)) RecurringTasks.remove(context, store, rule.getId());
+            }
             // Discover only this invocation's UUIDs and their exact expected sources, including partial UI saves.
             for (Task task : store.all()) if (isOwned(task)) ownedIds.add(task.id);
             for (String id : ownedIds) {
@@ -304,7 +353,8 @@ public final class UiChecks {
 
         boolean isOwned(Task task) {
             return MANUAL_SOURCE.equals(task.source) && hasMarker(task, manualMarker)
-                    || SHARE_SOURCE.equals(task.source) && (hasMarker(task, shareMarker)||hasMarker(task,processMarker));
+                    || SHARE_SOURCE.equals(task.source) && (hasMarker(task, shareMarker)||hasMarker(task,processMarker))
+                    || REPEAT_SOURCE.equals(task.source) && hasMarker(task, repeatMarker);
         }
 
         void setText(NodeMatch match, String value, String label) throws Exception {

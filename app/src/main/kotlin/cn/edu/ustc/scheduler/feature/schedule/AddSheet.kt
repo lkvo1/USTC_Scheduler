@@ -29,8 +29,9 @@ import cn.edu.ustc.scheduler.ui.theme.UstcTheme
 
 /**
  * The page's one floating action: the honey add button, which opens a Material bottom sheet with
- * "记录任务" and "粘贴通知". A sheet rather than a dialog, since choosing what to add needs no
- * interruption. The device UI checks tap "添加任务" and then the text "记录任务"; keep both.
+ * "记录任务", "记录重复任务" and "粘贴通知". A sheet rather than a dialog, since choosing what to add
+ * needs no interruption. The device UI checks tap "添加任务" and then the texts "记录任务" and
+ * "记录重复任务"; keep them.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -56,6 +57,10 @@ fun AddButton(actions: TaskActions, modifier: Modifier = Modifier) {
             SheetItem("记录任务") {
                 open = false
                 actions.record()
+            }
+            SheetItem("记录重复任务") {
+                open = false
+                actions.recordRepeating()
             }
             SheetItem("粘贴通知") {
                 open = false

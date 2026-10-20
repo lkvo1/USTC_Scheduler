@@ -154,7 +154,7 @@ internal fun EditTaskDialog(task: Task?, onSave: (TaskEdit) -> Unit, onDismiss: 
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DueDatePicker(start: LocalDate, onPick: (LocalDate) -> Unit, onDismiss: () -> Unit) {
+internal fun DueDatePicker(start: LocalDate, onPick: (LocalDate) -> Unit, onDismiss: () -> Unit, title: String = "选择截止日期") {
     val state = rememberDatePickerState(initialSelectedDateMillis = TaskText.pickerMillis(start))
     val pickerColors = DatePickerDefaults.colors(containerColor = UstcTheme.colors.surfaceHigh)
     DatePickerDialog(
@@ -170,7 +170,7 @@ private fun DueDatePicker(start: LocalDate, onPick: (LocalDate) -> Unit, onDismi
         DatePicker(
             state = state,
             colors = pickerColors,
-            title = { Text("选择截止日期", modifier = Modifier.padding(start = 24.dp, end = 12.dp, top = 16.dp)) },
+            title = { Text(title, modifier = Modifier.padding(start = 24.dp, end = 12.dp, top = 16.dp)) },
         )
     }
 }
@@ -181,7 +181,7 @@ private fun DueDatePicker(start: LocalDate, onPick: (LocalDate) -> Unit, onDismi
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DueTimePicker(start: LocalTime, onPick: (LocalTime) -> Unit, onDismiss: () -> Unit) {
+internal fun DueTimePicker(start: LocalTime, onPick: (LocalTime) -> Unit, onDismiss: () -> Unit, title: String = "选择截止时间") {
     val colors = UstcTheme.colors
     val state = rememberTimePickerState(initialHour = start.hour, initialMinute = start.minute, is24Hour = true)
     var typing by remember { mutableStateOf(false) }
@@ -200,7 +200,7 @@ private fun DueTimePicker(start: LocalTime, onPick: (LocalTime) -> Unit, onDismi
         Surface(shape = RoundedCornerShape(28.dp), color = colors.surfaceHigh, contentColor = colors.onSurface, modifier = Modifier.width(IntrinsicSize.Min)) {
             Column(Modifier.padding(top = 24.dp, start = 24.dp, end = 24.dp, bottom = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
-                    "选择截止时间",
+                    title,
                     style = UstcTheme.typography.labelLarge,
                     color = colors.onSurfaceVariant,
                     modifier = Modifier.align(Alignment.Start).padding(bottom = 20.dp),

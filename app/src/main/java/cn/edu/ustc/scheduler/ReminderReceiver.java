@@ -17,6 +17,7 @@ import android.os.Build;
 
 import java.text.DateFormat;
 import java.util.Date;
+import cn.edu.ustc.scheduler.feature.recurring.RecurringTasks;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -43,6 +44,8 @@ public final class ReminderReceiver extends BroadcastReceiver {
                     deliverTaskReminder(app, store, intent.getStringExtra("task_id"), intent.getLongExtra("due_at", -1));
                 } else {
                     boolean evening = ReminderScheduler.ACTION_EVENING.equals(action);
+                    // This week's repeating tasks appear (with their reminders) even if the app stays closed.
+                    try { RecurringTasks.sync(app, store); } catch (RuntimeException ignored) { }
                     List<Task> tasks = store.all();
                     long now = System.currentTimeMillis();
                     String text = "根据本机蜗壳日程任务生成 · 本地规则\n\n"

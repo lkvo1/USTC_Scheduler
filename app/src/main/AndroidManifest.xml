@@ -30,6 +30,7 @@
         <activity android:name=".feature.mail.MailAccountActivity" android:exported="false" android:label="科大邮箱" android:windowSoftInputMode="adjustResize"/>
         <activity android:name=".feature.campus.DayScheduleActivity" android:exported="false" android:label="当天安排"/>
         <activity android:name=".feature.listen.ListenAppsActivity" android:exported="false" android:label="监听的应用" android:windowSoftInputMode="adjustResize"/>
+        <activity android:name=".feature.recurring.RecurringListActivity" android:exported="false" android:label="重复任务"/>
         <activity android:name=".feature.triage.TriageSettingsActivity" android:exported="false" android:label="任务识别方式" android:windowSoftInputMode="adjustResize"/>
         <activity android:name=".feature.wellbeing.WellbeingActivity" android:exported="false" android:label="心情与休息" android:windowSoftInputMode="adjustResize"/>
         <service android:name=".MessageListener" android:label="蜗壳日程 · 群通知提取" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE" android:exported="true">

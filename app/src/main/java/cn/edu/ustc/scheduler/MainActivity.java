@@ -19,6 +19,8 @@ import cn.edu.ustc.scheduler.feature.settings.LegacySettings;
 import cn.edu.ustc.scheduler.feature.settings.SettingsActions;
 import cn.edu.ustc.scheduler.feature.settings.SettingsEmbed;
 import cn.edu.ustc.scheduler.feature.listen.ListenerConnection;
+import cn.edu.ustc.scheduler.feature.recurring.RecurringRule;
+import cn.edu.ustc.scheduler.feature.recurring.RecurringTasks;
 import cn.edu.ustc.scheduler.feature.shell.ShellEmbed;
 import cn.edu.ustc.scheduler.feature.task.DetailActions;
 import cn.edu.ustc.scheduler.feature.task.ExtractOutcome;
@@ -40,6 +42,7 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
+import java.util.*;
 import java.util.concurrent.*;
 
 /**
@@ -71,6 +74,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     // 今天 and 日程 call back here for the task dialogs.
     private final HomeActions homeActions=new HomeActions(){
         @Override public void record(){editTask(null);}
+        @Override public void recordRepeating(){repeating("");}
         @Override public void paste(){importDialog("","粘贴通知");}
         @Override public void openTask(String id){
             Task t=store.get(id);if(t==null)return;
@@ -126,6 +130,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         shell=new FrameLayout(this);
         setContentView(shell);
         // Zero-size: the dialogs and sheets it composes open their own windows.
+        dialogs.setSaveRule(this::saveRule);
         shell.addView(TaskDialogs.host(this,dialogs),new FrameLayout.LayoutParams(-2,-2));
         render();
         handleShare(getIntent());
@@ -158,6 +163,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         ListenerConnection.ensure(this);
         // Pages read permission and listener status when built, so coming back from system settings refreshes them.
         if(tab!=2)render();
+        // This week's repeating tasks; the broadcast re-renders the page if any were added.
+        worker.execute(()->{try{RecurringTasks.sync(this,store);}catch(RuntimeException ignored){}});
         boolean calendarGranted=CalendarBridge.hasPermission(this);
         boolean previouslyGranted=prefs().getBoolean("calendar_access_last_seen",false);
         prefs().edit().putBoolean("calendar_access_last_seen",calendarGranted).apply();
@@ -265,7 +272,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     private void confirmDelete(Task t){
         // BB is the authority for its tasks: a deleted one returns on the next sync, so offer completing it instead.
         boolean bb="BB".equals(t.source)||(t.source!=null&&t.source.startsWith("BB · "));
-        dialogs.confirmDelete(bb&&!t.completed,()->saveWork(()->store.delete(t.id),"已删除","没能删除，请重试"),
+        dialogs.confirmDelete(bb&&!t.completed,RecurringTasks.SOURCE.equals(t.source),()->saveWork(()->store.delete(t.id),"已删除","没能删除，请重试"),
                 ()->saveWork(()->store.setCompleted(t.id,true),"已标为完成","没能更新任务状态，请重试"));
     }
 
@@ -277,16 +284,27 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         });
     }
 
+    /** "记录重复任务", also offered when pasted or shared text repeats; [initial] is the sentence. */
+    private void repeating(String initial){dialogs.recurring(initial,RecurringTasks.term(this));}
+    private void saveRule(RecurringRule rule){
+        saveReporting(()->{java.time.LocalDateTime next=RecurringTasks.add(this,store,rule);
+            return next==null?"已记录，但结束日期前没有要做的了":"已记录重复任务，下一次是 "+next.format(java.time.format.DateTimeFormatter.ofPattern("M月d日 EEE HH:mm",Locale.CHINA));},"没能记录重复任务，请重试");
+    }
+
     private void importDialog(String initial,String source){
         Context app=getApplicationContext();
         dialogs.extract(initial,(raw,done)->{
             // Judged with the saved 任务识别方式 like a notification; an AI call can take seconds, so it gets its own thread and saves are not held up.
             judging.execute(()->{TriageResult result;try{result=TriageService.judgePasted(app,raw,source);}catch(Exception e){result=null;}
                 TriageResult judged=result;
+                // Marked in the preview: the schedule already has the same task at the same time.
+                List<Boolean> existing=new ArrayList<>();
+                if(judged!=null)for(Task t:judged.getTasks())existing.add(store.findDuplicate(t)!=null);
                 runOnUiThread(()->{if(isFinishing()||isDestroyed())return;
-                    done.accept(judged==null||judged.getTasks().isEmpty()?ExtractOutcome.none(noTaskMessage(judged)):ExtractOutcome.found(judged.getTasks()));});
+                    done.accept(judged==null||judged.getTasks().isEmpty()?ExtractOutcome.none(noTaskMessage(judged)):ExtractOutcome.found(judged.getTasks(),existing));});
             });
-        },(raw,found)->saveWork(()->store.importParsedText(found,raw,source),"已保存，重复内容会自动合并","没能保存日程，请重试"));
+        },(raw,found)->saveReporting(()->{int saved=store.importParsedText(found,raw,source).size(),skipped=found.size()-saved;
+            return skipped==0?"已保存 "+saved+" 项日程":saved==0?"日程里都已经有了，没有重复保存":"已保存 "+saved+" 项，跳过 "+skipped+" 项重复的";},"没能保存日程，请重试"));
     }
     /** The old hint when the keyword rules found nothing; otherwise the AI or Jev judge's own reason. */
     private static String noTaskMessage(TriageResult r){
@@ -304,7 +322,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
 
     private void saveWork(Runnable action,String success){saveWork(action,success,"操作未完成，请重试");}
     /** [failure] says which step did not happen, e.g. "没能删除，请重试". */
-    private void saveWork(Runnable action,String success,String failure){worker.execute(()->{try{action.run();runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()){render();toast(success);}});}catch(Exception e){runOnUiThread(()->{if(!isFinishing())toast(failure);});}});}
+    private void saveWork(Runnable action,String success,String failure){saveReporting(()->{action.run();return success;},failure);}
+    /** Like saveWork, but [action] returns the confirmation, e.g. how many tasks it saved. */
+    private void saveReporting(java.util.function.Supplier<String> action,String failure){worker.execute(()->{try{String success=action.get();runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()){render();toast(success);}});}catch(Exception e){runOnUiThread(()->{if(!isFinishing())toast(failure);});}});}
     private void open(Intent i){try{startActivity(i);}catch(ActivityNotFoundException e){toast("这台手机没有对应的设置页面");}}
     private LinearLayout column(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);return l;}
     private LinearLayout row(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.HORIZONTAL);l.setGravity(Gravity.CENTER_VERTICAL);return l;}

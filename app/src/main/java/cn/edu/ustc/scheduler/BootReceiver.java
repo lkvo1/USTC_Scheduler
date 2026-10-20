@@ -4,6 +4,7 @@ import android.app.AlarmManager;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import cn.edu.ustc.scheduler.feature.recurring.RecurringTasks;
 import cn.edu.ustc.scheduler.feature.settings.LegacySettings;
 import cn.edu.ustc.scheduler.feature.wellbeing.WellbeingAlarms;
 
@@ -29,6 +30,7 @@ public final class BootReceiver extends BroadcastReceiver {
                 // An update from a version with the removed chat assistant drops its leftover settings.
                 if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) LegacySettings.clear(app);
                 store.rescheduleReminders();
+                try { RecurringTasks.sync(app, store); } catch (RuntimeException ignored) { }
                 ReminderScheduler.scheduleDaily(app);
                 WellbeingAlarms.schedule(app);
             } catch (RuntimeException ignored) {

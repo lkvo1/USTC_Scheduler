@@ -61,6 +61,8 @@ import java.time.LocalDateTime
 interface TaskActions {
     /** "记录任务" in the add sheet: opens the task editor for a new task. */
     fun record()
+    /** "记录重复任务" in the add sheet: a task on fixed weekdays, written as one sentence. */
+    fun recordRepeating()
     /** Opens the paste-and-extract dialog. */
     fun paste()
     fun openTask(taskId: String)

@@ -86,4 +86,6 @@ dependencies {
     debugImplementation(libs.compose.ui.tooling)
 
     testImplementation(libs.junit)
+    // Android ships org.json; unit tests need the real one to read and write stored rules.
+    testImplementation(libs.org.json)
 }

@@ -722,6 +722,7 @@ private fun previewState(): Pair<HomeState, LocalDateTime> {
 
 private object PreviewActions : HomeActions {
     override fun record() {}
+    override fun recordRepeating() {}
     override fun paste() {}
     override fun openTask(taskId: String) {}
     override fun toggleTask(taskId: String, done: Boolean) {}

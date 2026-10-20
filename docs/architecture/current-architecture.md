@@ -220,7 +220,9 @@ sequenceDiagram
 - `pendingCalendarDeletionCount()`：待清理的日历事件数量。
 - 每次变更发包内广播 `cn.edu.ustc.scheduler.TASKS_CHANGED`。
 
-自动导入按来源、标题、原文、截止时间算 SHA-256 指纹，数据库唯一约束防止并发重复。日历或提醒出错不影响本地保存。
+自动导入按来源、标题、原文、截止时间算 SHA-256 指纹，数据库唯一约束防止并发重复。2026-10-20 起所有导入（通知、邮件、粘贴、分享）存之前还查同名同时间（到分钟）的已有任务，有就跳过（`TaskMatch`、`findDuplicate`）。日历或提醒出错不影响本地保存。
+
+重复任务（`feature.recurring`）：规则存在 SharedPreferences `recurring`，`RecurringTasks.sync` 只把未来 7 天内的每一次（没有就下一次）用 `upsertExternal` 建成普通任务，键 `repeat:<规则 id>:<日期>T<时刻>`；打开应用、回到前台、早晚计划闹钟、开机后都会补建。见 [重复任务](../modules/recurring-tasks.md)。
 
 ### 通知监听
 

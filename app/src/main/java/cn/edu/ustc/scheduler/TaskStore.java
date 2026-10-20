@@ -7,6 +7,8 @@ import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
 
+import cn.edu.ustc.scheduler.feature.task.TaskMatch;
+
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -339,6 +341,8 @@ public final class TaskStore extends SQLiteOpenHelper {
             normalize(task);
             if (task.originalText.isEmpty()) task.originalText = boundedText;
             if (task.source.isEmpty()) task.source = safe(source);
+            // The same task at the same time is already here (from another group, a paste or BB): keep one.
+            if (duplicateLocked(task.title, task.dueAt) != null) continue;
             String key = fingerprint(task);
             if (notification) {
                 try (Cursor ignored = db.query("ignored_imports", new String[]{"import_key"},
@@ -357,6 +361,30 @@ public final class TaskStore extends SQLiteOpenHelper {
         }
         if (!inserted.isEmpty()) changed();
         return inserted;
+    }
+
+    /**
+     * An existing task, done or not, that {@code candidate} would duplicate: the same deadline to the
+     * minute and the same title by {@link TaskMatch}. Imports skip such tasks; the extraction preview
+     * marks them.
+     */
+    public synchronized Task findDuplicate(Task candidate) {
+        if (candidate == null) return null;
+        synchronized (WRITE_LOCK) { return duplicateLocked(safe(candidate.title).trim(), Math.max(0, candidate.dueAt)); }
+    }
+
+    private Task duplicateLocked(String title, long dueAt) {
+        long minute = TaskMatch.minute(dueAt);
+        String from = String.valueOf(minute * 60_000L);
+        String to = String.valueOf(minute == 0 ? 0 : minute * 60_000L + 59_999L);
+        try (Cursor cursor = getReadableDatabase().query("tasks", null, "due_at BETWEEN ? AND ?",
+                new String[]{from, to}, null, null, null)) {
+            while (cursor.moveToNext()) {
+                Task existing = read(cursor);
+                if (TaskMatch.same(title, dueAt, existing.title, existing.dueAt)) return existing;
+            }
+        }
+        return null;
     }
 
     /** Call after granting calendar or exact-alarm access and after changing reminder settings. */

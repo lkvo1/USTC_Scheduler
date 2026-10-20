@@ -17,6 +17,8 @@ import androidx.compose.ui.unit.dp
 import cn.edu.ustc.scheduler.BuildConfig
 import cn.edu.ustc.scheduler.feature.campus.CampusAccountActivity
 import cn.edu.ustc.scheduler.feature.campus.CampusRepository
+import cn.edu.ustc.scheduler.feature.recurring.RecurringListActivity
+import cn.edu.ustc.scheduler.feature.recurring.RecurringTasks
 import cn.edu.ustc.scheduler.feature.groups.GroupAllowlistActivity
 import cn.edu.ustc.scheduler.feature.groups.GroupAllowlistStore
 import cn.edu.ustc.scheduler.feature.listen.ListenApps
@@ -72,6 +74,8 @@ data class SettingsState(
     /** The mailbox row's value, e.g. "未设置" or "已开启". */
     val mail: String = "",
     val wellbeing: WellbeingState = WellbeingState(),
+    /** The 重复任务 row's value: "2 个" or "未设置". */
+    val repeating: String = "",
 ) {
     companion object {
         fun read(context: Context): SettingsState {
@@ -93,6 +97,7 @@ data class SettingsState(
                 newVersion = AppUpdater.availableVersion,
                 mail = MailRepository.summary(context),
                 wellbeing = WellbeingState.read(context),
+                repeating = RecurringTasks.rules(context).size.let { if (it == 0) "未设置" else "$it 个" },
             )
         }
     }
@@ -192,6 +197,7 @@ fun SettingsScreen(
             rows = listOf(
                 { NavigationRow("早间计划", onClick = { actions.chooseHour(false) }, value = hour(state.morningHour)) },
                 { NavigationRow("晚间复盘", onClick = { actions.chooseHour(true) }, value = hour(state.eveningHour)) },
+                { NavigationRow("重复任务", onClick = { open(RecurringListActivity::class.java) }, value = state.repeating) },
             ),
         )
         GroupedSection(
