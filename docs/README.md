@@ -20,6 +20,7 @@ docs/
 │   ├── data-storage.md          数据与存储
 │   ├── teaching-assistant.md    助教管理
 │   ├── app-update.md            应用内更新
+│   ├── recurring-tasks.md       重复任务和导入去重
 │   └── wellbeing.md             情绪支持与压力疏导
 ├── third party techniques/      第三方技术调研
 │   ├── jev-decision-model.md    Jev 判断模型和 Jev Chat Jarvis，接入设计
@@ -27,6 +28,7 @@ docs/
 │   ├── bb-assignments.md        BB 平台作业截止时间的获取方法
 │   ├── muted-group-messages.md  免打扰的 QQ/微信群怎么拿到消息：端上方案、官方机器人、第三方框架
 │   └── mail-schedule.md         从科大邮箱收取日程，和 mail-calendar-bridge 的对照与融合方案
+├── presentations/               余庆杯答辩幻灯片（LaTeX Beamer）：midterm/ 中期汇报，final/ 决赛模板
 ├── testing/
 │   ├── acceptance.md            每项需求验证到了哪一步
 │   └── device-checks.md         单元测试、真机检查脚本的用法和故障恢复

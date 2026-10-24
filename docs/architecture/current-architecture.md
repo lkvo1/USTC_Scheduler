@@ -1,4 +1,4 @@
-# 当前架构（0.7.0）
+# 当前架构（0.13.0）
 
 这份文档描述仓库里已经实现的代码，合并了原来的 `architecture.md`（接口约定）、`core-rules.md`（提取和安排规则）、`platform-integration.md`（Android 平台模块）和 `chat-assistant.md`（聊天辅助，2026-10-16 整个删除）。要做的新设计写在 [目标架构](target-architecture.md)，Kotlin 迁移的步骤写在 [Kotlin 迁移方案](kotlin-migration.md)，各功能模块的设计写在 [模块文档](../modules/README.md)。
 
@@ -7,33 +7,42 @@
 - 原生 Android，包名 `cn.edu.ustc.scheduler`，minSdk 26，targetSdk/compileSdk 35。字节码目标 Java 17。
 - 0.2.0 起是 Kotlin 和 Java 混合工程：构建脚本改成 Kotlin DSL，依赖版本在 `gradle/libs.versions.toml`；引入了 AndroidX、Kotlin 2.1.21 和 Jetpack Compose。新功能用 Kotlin 写，旧的 Java 类原样保留。
 - Gradle 模块：`:app`（应用）、`:core:rules`（纯 Java 规则，JVM 库）、`:core:campus`（统一身份认证、教务、第二课堂，0.3.0）、`:core:triage`（通知任务识别的三种方式，0.4.0）、`:core:mail`（只读 IMAP 读科大邮箱，2026-10-15）、`:core:designsystem`（Compose 主题和组件）、`:core:update`（应用内更新的清单、签名和下载，0.7.0）、`:tools:update-publisher`（发布更新的桌面工具，不进 APK）、`:fixture`（测试应用）。
-- 2026-10-12 起四个页签（今天、日程、收件箱、设置）都是整页 Compose，分别在 `feature.home`、`feature.schedule`、`feature.inbox`、`feature.settings`；原来的“沟通”页并进了收件箱。`MainActivity` 只画底部标签栏，并保留 View 写的对话框。Xiaomi Pad 8 上 `ui` 真机阶段通过。
+- 2026-10-12 起四个页签（今天、日程、收件箱、设置）都是整页 Compose，分别在 `feature.home`、`feature.schedule`、`feature.inbox`、`feature.settings`；原来的“沟通”页并进了收件箱，Xiaomi Pad 8 上 `ui` 真机阶段通过。2026-10-19（0.11.0）起导航（`feature.shell`）和任务的对话框（`feature.task`）也是 Compose，`MainActivity` 只放导航、Snackbar 消息层和各页回调。
 - debug 构建另有一组真机检查类，由 `DeviceChecks` 按阶段分派。
 - 本地规则可以完全离线运行；通知识别的 AI 接口和 Jev 是可选项，默认用关键词规则。
 - 2026-10-16 删掉了聊天辅助（QQ/微信聊天页浮层、收件箱的沟通分析、聊天云分析），连同 `ChatAssistantService`、`ModelClient`、`ChatAnalyzer`、`LiveCloudThrottle` 和它们的设置。
+- 0.13.0 起有后台任务（JobScheduler，每 2 小时），应用不打开也会同步校园数据和邮箱，并重连通知监听。
 - 手机装好后独立运行，不需要电脑。
 
 ## 架构图
 
 ```mermaid
 flowchart LR
-    subgraph EXT["外部输入"]
-        QQN["QQ / 微信<br/>系统通知"]
-        SHARE["系统分享<br/>选中文字"]
+    subgraph IN["输入"]
+        QQN["QQ / 微信 / 其他应用<br/>系统通知"]
+        SHARE["粘贴 / 系统分享<br/>选中文字"]
+        USER["手动记录<br/>重复任务"]
     end
 
-    subgraph APP["蜗壳日程（app 进程，:app + :core:rules）"]
-        ML["MessageListener<br/>通知监听"]
-        MA["MainActivity<br/>今天 / 日程 / 收件箱 / 设置"]
+    subgraph APP["蜗壳日程（:app）"]
+        ML["MessageListener<br/>通知监听 + 群白名单"]
+        MA["MainActivity + Compose 页面<br/>今天 / 日程 / 收件箱 / 设置"]
+        BG["BackgroundSyncService<br/>JobScheduler 每 2 小时"]
+        CR["CampusRepository<br/>:core:campus"]
+        MR["MailRepository<br/>:core:mail"]
+        TRS["TriageService<br/>:core:triage + :core:rules"]
+        RT["RecurringTasks"]
         TS[("TaskStore<br/>SQLite schema 3")]
-        RP["RuleParser<br/>中文截止日期规则"]
-        DP["DailyPlanner<br/>排序 / 计划 / 复盘"]
         CB["CalendarBridge"]
         RS["ReminderScheduler"]
-        RR["ReminderReceiver"]
+        RR["ReminderReceiver<br/>提醒 · 早晚计划"]
         BR["BootReceiver"]
-        SP[("SharedPreferences<br/>settings")]
-        GA["GroupAllowlistStore<br/>群白名单（Kotlin）"]
+    end
+
+    subgraph NET["外部服务"]
+        USTC["统一身份认证<br/>教务 · 第二课堂 · BB · 助教"]
+        MAILS["科大邮箱 IMAP"]
+        LLM["AI 接口 / Jev（可选）"]
     end
 
     subgraph SYS["Android 系统"]
@@ -42,17 +51,25 @@ flowchart LR
         NB["通知栏"]
     end
 
-    QQN --> ML -->|importNotification| TS
-    ML -->|shouldImport| GA
-    MA -->|设置页| GA
-    SHARE --> MA -->|"judgePasted → importParsedText / save"| TS
-    TS --> RP
+    QQN --> ML -->|judge| TRS
+    SHARE --> MA -->|judgePasted| TRS
+    USER --> MA
+    MA --> RT
+    BG --> CR
+    BG --> MR
+    BG -.->|重连| ML
+    BR --> BG
+    MR -->|judge| TRS
+    TRS -->|importParsed*| TS
+    CR -->|upsertExternal| TS
+    RT -->|upsertExternal| TS
+    MA --> TS
+    CR --> USTC
+    MR --> MAILS
+    TRS -.-> LLM
     TS --> CB --> CP
     TS --> RS --> AM --> RR --> NB
-    RR --> DP
     BR --> RS
-    MA --> DP
-    MA --- SP
 ```
 
 图的源文件是 [diagrams/current-architecture.mmd](diagrams/current-architecture.mmd)，不支持 Mermaid 的查看器可以打开 [SVG 版](diagrams/current-architecture.svg)。
@@ -65,6 +82,8 @@ flowchart LR
 | `feature.schedule.ScheduleModel`、`ScheduleScreen`、`ScheduleEmbed`、`TaskActions` | `:app` | Kotlin + Compose | 日程页：清单按到期时间分组（纯逻辑有单元测试）、月历复用 `CampusCalendarCard`；`TaskActions` 是今天和日程共用的任务回调 |
 | `feature.inbox.InboxScreen`、`InboxEmbed`、`InboxActions` | `:app` | Kotlin + Compose | 收件箱：粘贴框（提取日程）、`TriageService.log` 的识别记录 |
 | `feature.settings.SettingsScreen`、`SettingsEmbed`、`SettingsActions`、`SystemStatus` | `:app` | Kotlin + Compose | 设置页分组列表；`SystemStatus` 读通知读取、日历、通知、准时提醒的状态，`missingSetup()` 给首页的“还差 N 步”卡片用；`LegacySettings` 清掉已删除功能留下的旧设置 |
+| `feature.task.TaskDialogs`、`feature.shell.ShellEmbed` | `:app` | Kotlin + Compose | 任务的对话框和底部面板（记录、编辑、详情、删除、提取、过了截止、早晚计划、提醒时刻），一次开一个；导航栏（手机底部、600dp 起侧边） |
+| `feature.recurring.RecurringRule`、`RecurrenceParser`、`RecurringTasks`、`RecurringListActivity` | `:app` | Kotlin + Compose | 重复任务（0.12.0）：一句话识别规则，提前建未来 7 天内的每一次，设置里列出和停止，见 [重复任务](../modules/recurring-tasks.md) |
 | `feature.home.HomeModel` | `:app` | Kotlin | 首页的纯逻辑：一句话总结、时间线、待确认、待办、明日概要，有 JVM 单元测试 |
 | `feature.home.HomeScreen`、`HomeEmbed`、`HomeActions` | `:app` | Kotlin + Compose | “今天”页的界面、给 `MainActivity` 的入口和回调接口；`HomeEmbed.palette` 把设计令牌的颜色交给 Java 的标签栏 |
 | `Task` | `:core:rules` | Java | 任务数据对象 |
@@ -73,7 +92,9 @@ flowchart LR
 | `DailyPlanner` | `:core:rules` | Java | 任务排序，生成早间计划和晚间复盘 |
 | `MessageListener` | `:app` | Java | NotificationListenerService，只收“监听的应用”里选中的应用（默认 QQ、微信，debug 另收 fixture），遵守群白名单，交给 `TriageService` 判断 |
 | `feature.listen.ListenApps`、`ListenAppsActivity` | `:app` | Kotlin + Compose | 监听哪些应用；应用名作为来源标签 |
-| `campus.BbClient` | `:core:campus` | Kotlin | BB 登录（校外网关、统一身份认证）、日程表作业、提交状态 |
+| `campus.CasClient`、`EamsClient`、`ExamParser`、`YoungClient`、`CampusSync` | `:core:campus` | Kotlin | 用 TGC 换票据登录教务和第二课堂；课表、教学周、考试安排、第二课堂活动；`CampusSync` 依次跑各数据源，单个失败保留上次结果 |
+| `campus.BbClient` | `:core:campus` | Kotlin | BB 登录（校外网关、统一身份认证）、按学期读 REST 接口的作业、提交状态，退路是日程表 |
+| `feature.campus.CampusRepository`、`CasLoginActivity`、`CredentialVault`、`ExamTasks`、`BbCleanup` | `:app` | Kotlin（登录页是 View） | 校园同步的单线程入口（`StateFlow<CampusState>`，JSON 快照缓存）、WebView 登录、Keystore 加密保存 TGC 和学号密码、考试和 BB 作业变成任务、BB 上没有了的作业移除 |
 | `campus.CasLogin` | `:core:campus` | Kotlin | 用学号密码登录统一身份认证（AES 加密密码后提交），给“过期后自动重新登录”用，见 [校园账号与数据源](../modules/ustc-sources.md) |
 | `triage.TriageEngine`、`KeywordJudge`、`LlmJudge`、`JevJudge`、`JsonHttp` | `:core:triage` | Kotlin | 通知任务识别：关键词规则、AI 接口（OpenAI 兼容 / Anthropic / Gemini）、Jev（OpenRouter 或 TypeSafe 兼容网关） |
 | `feature.triage.TriageService`、`TriageSettingsActivity`、`SecretStore` | `:app` | Kotlin + Compose | 识别设置、识别记录、加密保存 API 密钥和邮箱专用密码 |
@@ -143,6 +164,17 @@ int priority;   // 1 高，2 中，3 低
 ### 邮箱（SharedPreferences `mail`，2026-10-15）
 
 地址、游标（`uid_validity`、`last_uid`）、上次同步时间和错误、`auth_failed`、处理过的邮件键（最多 500 个）和最近 30 封的识别记录，字段见 [邮箱日程](../modules/mail.md)。专用密码在 `SecretStore` 的 `mail_password`。
+
+### 其他 SharedPreferences
+
+| 文件 | 内容 |
+| --- | --- |
+| `campus_prefs` | 校园同步的开关（`bb_enabled`、`tam_enabled`）和自动重新登录的状态（`auto_login_blocked`、`auto_login_error`） |
+| `campus_vault` | `CredentialVault`：Keystore 加密的 `SOURCEID_TGC`，开启自动重新登录时还有学号密码 |
+| `triage`、`triage_secrets` | 任务识别方式和识别记录；Keystore 加密的 API 密钥和邮箱专用密码（`SecretStore`） |
+| `listen_apps` | 监听哪些应用 |
+| `recurring` | 重复任务的规则（0.12.0），见 [重复任务](../modules/recurring-tasks.md) |
+| `background_sync` | 后台任务上次运行的时间、各项结果和排任务失败的原因（0.13.0），只有状态词，不含账号数据 |
 
 ### 心情与休息（`wellbeing.db` 和 SharedPreferences `wellbeing`，2026-10-16）
 
@@ -215,11 +247,12 @@ sequenceDiagram
 - `all()`、`get(id)`、`save(task)`、`delete(id)`、`setCompleted(id, done)`。
 - `importText(text, source)`：用户主动导入，不查忽略表，也不打自动导入标记；用内置关键词规则解析。
 - `importParsedText(parsed, text, source)`：同样是用户主动导入，但任务已经由 `TriageService.judgePasted` 按“任务识别方式”提取好（粘贴框、分享和选中文字用它，保存的就是预览里的任务）。
-- `importNotification(text, source, receivedAt)`：自动通知导入，遵守 `ignored_imports`。
-- `delete(id)` 会把自动导入任务的指纹记进忽略表；`delete(id, false)` 只给测试和演示清理用，不新增忽略记录。
+- `importNotification(text, source, receivedAt)` / `importParsedNotification(tasks, text, source)`：自动导入（通知、邮件），遵守 `ignored_imports`；现在通知和邮件都先经 `TriageService.judge` 再走 `importParsedNotification`。
+- `upsertExternal(...)`：外部数据源（BB、考试、助教、重复任务）按键更新；BB 传 `honorDeletions=false`，以 BB 为准。`removeExternal` 在 BB 完整同步后移除 BB 上已经没有的作业，不记入忽略表。
+- `delete(id)` 会把自动导入任务的指纹记进忽略表；`delete(id, false)` 只给测试清理和 `removeExternal` 用，不新增忽略记录。
 - `refreshIntegrations()`：拿到日历或精确闹钟权限后调用，补写未同步的日历事件、重试待删除事件、重排提醒。
 - `pendingCalendarDeletionCount()`：待清理的日历事件数量。
-- 每次变更发包内广播 `cn.edu.ustc.scheduler.TASKS_CHANGED`。
+- 每次变更发包内广播 `TaskStore.ACTION_CHANGED`（`cn.edu.ustc.scheduler.TASKS_CHANGED`）。
 
 自动导入按来源、标题、原文、截止时间算 SHA-256 指纹，数据库唯一约束防止并发重复。2026-10-20 起所有导入（通知、邮件、粘贴、分享）存之前还查同名同时间（到分钟）的已有任务，有就跳过（`TaskMatch`、`findDuplicate`）。日历或提醒出错不影响本地保存。
 
@@ -227,9 +260,9 @@ sequenceDiagram
 
 ### 通知监听
 
-只接受 QQ（`com.tencent.mobileqq`）和微信（`com.tencent.mm`），debug 构建另外接受 `cn.edu.ustc.scheduler.fixture` 并把来源标成“调试通知（模拟消息）”。支持单条、长正文、Inbox 多行和 Android 11+ 的 MessagingStyle 多条消息。来源取自会话标题，例如 `QQ · 某课程群`。通知里有单条消息时间时，“明天”等相对日期以那条消息的时间为基准。
+只接受“监听的应用”里选中的应用（`ListenApps`，默认 QQ `com.tencent.mobileqq` 和微信 `com.tencent.mm`），debug 构建另外接受 `cn.edu.ustc.scheduler.fixture` 并把来源标成“调试通知（模拟消息）”。支持单条、长正文、Inbox 多行和 Android 11+ 的 MessagingStyle 多条消息。来源取自会话标题，例如 `QQ · 某课程群`。通知里有单条消息时间时，“明天”等相对日期以那条消息的时间为基准。
 
-华为和荣耀设备上，应用进程不在时系统会拒绝绑定监听服务，用户要把应用改成手动启动管理，设置页“后台运行”分组的说明会按品牌写出做法（2026-10-20 起也覆盖小米、OPPO、vivo、三星）（`MainActivity.huaweiFamily()`）。
+华为和荣耀设备上，应用进程不在时系统会拒绝绑定监听服务，用户要把应用改成手动启动管理。设置页“后台运行”分组（0.13.0）由 `BackgroundHint` 按 `Build.MANUFACTURER` / `Build.BRAND` 给出本机品牌的做法（华为、荣耀、小米、OPPO、vivo、三星），并能申请不受电池优化限制。监听断开后，打开主界面、后台任务和早晚计划闹钟都会经 `ListenerConnection` 请求重连。
 
 它不读聊天数据库，不扫描服务连上之前已有的通知，不把正文写进日志。纯图片、语音、只显示“N 条新消息”的通知会被过滤。群免打扰、正文隐藏、消息折叠、正在前台聊天时，系统通知里可能根本没有正文。
 
@@ -252,7 +285,7 @@ sequenceDiagram
 
 ### Manifest 权限
 
-`INTERNET`、`READ_CALENDAR`、`WRITE_CALENDAR`、`POST_NOTIFICATIONS`、`RECEIVE_BOOT_COMPLETED`、`SCHEDULE_EXACT_ALARM`、`VIBRATE`、`REQUEST_INSTALL_PACKAGES`（0.7.0，应用内更新），以及自定义的签名级权限 `cn.edu.ustc.scheduler.INTERNAL`（保护内部广播）。`MessageListener` 用 `BIND_NOTIFICATION_LISTENER_SERVICE`；没有无障碍服务。应用禁用备份和数据迁移，禁止明文 HTTP。0.7.0 起有 `network_security_config.xml`：只对更新服务器 `frp-end.com` 额外信任两张固定的自签名证书，见 [应用内更新](../modules/app-update.md)。
+`INTERNET`、`ACCESS_NETWORK_STATE`（0.13.0，带网络条件的后台任务）、`READ_CALENDAR`、`WRITE_CALENDAR`、`POST_NOTIFICATIONS`、`RECEIVE_BOOT_COMPLETED`、`SCHEDULE_EXACT_ALARM`、`REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`（0.13.0，“不受电池优化限制”）、`VIBRATE`、`REQUEST_INSTALL_PACKAGES`（0.7.0，应用内更新），以及自定义的签名级权限 `cn.edu.ustc.scheduler.INTERNAL`（保护内部广播）。`MessageListener` 用 `BIND_NOTIFICATION_LISTENER_SERVICE`，`BackgroundSyncService` 用 `BIND_JOB_SERVICE`；没有无障碍服务。应用禁用备份和数据迁移，禁止明文 HTTP。0.7.0 起有 `network_security_config.xml`：只对更新服务器 `frp-end.com` 额外信任两张固定的自签名证书，见 [应用内更新](../modules/app-update.md)。
 
 ## 模块分工（首版开发时的约定）
 
@@ -269,4 +302,4 @@ sequenceDiagram
 - 日期解析是规则，覆盖面有限；延期通知不会自动改旧任务。
 - 日历单向同步；本地数据没有云同步，卸载即丢失。
 - 心情与休息页（`WellbeingActivity`）的几个对话框和日期、时间选择器还是 View 写的系统对话框，靠 `AppDialog` 主题和 Compose 页面配色一致；主界面的对话框 2026-10-19 起都是 Compose。
-- 页面在每次任务变化时整页重建，滚动位置会回到顶部；日程页的清单/月历和筛选由 `MainActivity` 记住，不会丢。
+- 页面在每次任务变化时整页重建，今天和日程页的滚动位置会回到顶部；日程页的清单/月历和筛选、收件箱的草稿、设置页的滚动位置（0.13.0）由 `MainActivity` 记住，不会丢。

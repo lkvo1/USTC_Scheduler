@@ -7,8 +7,11 @@
 ## 现在
 
 - `TaskStore`（Java，`SQLiteOpenHelper`，schema 3）：表 `tasks`、`pending_calendar_deletes`、`ignored_imports`。导入指纹去重、删除后抑制、跨实例全局写锁、变更广播 `TASKS_CHANGED`。2026-10-20 起导入前还按 `TaskMatch` 查同名同时间的已有任务，有就跳过（见 [重复任务](recurring-tasks.md) 的去重一节）；重复任务的规则存在 SharedPreferences `recurring`。
-- `SharedPreferences("settings")`：开关、早晚时刻、模型配置（密钥明文）、计数。
-- `SharedPreferences("group_allowlist")`：本次新增的群白名单（模式、勾选的群、最近出现的群）。
+- `SharedPreferences("settings")`：开关、早晚时刻、计数。聊天辅助留下的模型配置和明文密钥在 2026-10-16 随功能删掉，`LegacySettings.clear` 会清掉旧值。
+- `SharedPreferences("group_allowlist")`：群白名单（模式、勾选的群、最近出现的群）。
+- 其他设置文件：`campus_prefs`、`triage`、`listen_apps`、`mail`、`recurring`、`background_sync`、`update`、`wellbeing`，字段见 [当前架构](../architecture/current-architecture.md#数据)。
+- 凭据和密钥：统一身份认证 TGC 和学号密码（`CredentialVault`）、API 密钥和邮箱专用密码（`SecretStore`）都用 Android Keystore 的 AES-GCM 密钥加密。
+- 校园数据（课表、考试、第二课堂、BB）以 JSON 快照缓存（`SnapshotCodec`）；心情记录在单独的 `wellbeing.db`。
 - 应用禁用备份和数据迁移。
 
 ## 设计

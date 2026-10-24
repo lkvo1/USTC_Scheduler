@@ -96,7 +96,7 @@ data class RawItem(
 
 ### 账号
 
-用 WebView 打开统一身份认证登录页，用户自己登录，应用只取 `SOURCEID_TGC` Cookie，用 Android Keystore 加密保存。需要访问教务或 BB 时用它换 ticket。凭据失效时，首页提示重新登录，不在后台反复尝试。
+用 WebView 打开统一身份认证登录页，用户自己登录，应用只取 `SOURCEID_TGC` Cookie，用 Android Keystore 加密保存。需要访问教务或 BB 时用它换 ticket。凭据失效时，首页提示重新登录，不在后台反复尝试。0.9.0 起用户可以选择保存学号密码（同样加密），凭据失效时在后台登录一次；密码被拒、要验证码或短信验证就停下，等用户手动登录。
 
 ### ② 理解管线
 
@@ -133,7 +133,7 @@ data class RawItem(
 
 ### ⑤ 界面
 
-参考 iOS 的视觉语言：大标题导航、分组圆角列表、留白多、系统字体、细分隔线、毛玻璃底栏、克制的强调色、深色模式。建议用 Jetpack Compose 重写界面层，自己定义一套主题和组件，而不是直接套 Material 默认样式。
+最初的设想是参考 iOS 的视觉语言。2026-10-19 改为 Material 3 加自己的配色（“蜗壳 · 生长纹”：苔绿、地衣、蜂蜜色），导航、控件和对话框都用 Android 标准件，手机和平板都适配（600dp 起侧边导航）。界面层已经全部用 Jetpack Compose 重写，主题和组件在 `:core:designsystem`，设计决策见 [界面与设计系统](../modules/ui-design.md) 和仓库根目录的 `DESIGN.md`。
 
 | 页面 | 内容 |
 | --- | --- |
@@ -185,17 +185,17 @@ sequenceDiagram
 
 ## 技术选型建议
 
-| 方面 | 现在（0.2.0） | 建议 |
+| 方面 | 现在（0.13.0） | 建议 |
 | --- | --- | --- |
-| 语言 | Kotlin 和 Java 混合，新代码用 Kotlin | 旧 Java 类在重构对应模块时再改写，纯规则类保留 Java |
-| 界面 | 旧页面代码拼装 View；新页面用 Compose 和 `:core:designsystem` | K5 阶段用 Compose 替换旧页面 |
-| 存储 | 手写 SQLite | Room，写迁移保留旧数据 |
-| 后台 | AlarmManager | 提醒继续用 AlarmManager；同步任务用 WorkManager |
-| 网络 | HttpsURLConnection | OkHttp，统一处理 Cookie、超时和重试 |
-| 密钥 | SharedPreferences 明文 | Android Keystore 加密 |
-| 依赖注入 | 无 | 规模变大后再考虑 Hilt，第一阶段手动构造即可 |
+| 语言 | Kotlin 为主，`MainActivity`、`TaskStore`、日历、提醒、通知监听和 `:core:rules` 仍是 Java | 旧 Java 类在重构对应模块时再改写，纯规则类保留 Java |
+| 界面 | 全部页面和对话框是 Compose 加 `:core:designsystem`（Material 3），只有统一身份认证登录页故意用 View 承载 WebView，心情与休息页还有几个 View 对话框 | 把剩下的 View 对话框换掉 |
+| 存储 | 手写 SQLite（schema 3），设置在 SharedPreferences，校园数据是 JSON 快照 | Room，写迁移保留旧数据 |
+| 后台 | 提醒用 AlarmManager；0.13.0 起同步用平台 JobScheduler（每 2 小时，要有网络），没有引入 WorkManager | 先在国产系统真机上看 JobScheduler 够不够用，再决定要不要换 WorkManager |
+| 网络 | `HttpURLConnection`，自写 `CookieJar`，各客户端在纯 JVM 模块里，对着本地假服务器测试 | 需要统一重试和缓存时再考虑 OkHttp |
+| 密钥 | Android Keystore AES-GCM（`CredentialVault`、`SecretStore`、心情记录用的 `WellbeingCipher`） | 保持 |
+| 依赖注入 | 无，单例 `object` 加手动构造 | 规模变大后再考虑 Hilt |
 
-0.2.0 已经引入 AndroidX、Kotlin 和 Compose，minSdk 仍是 26。迁移步骤和依赖版本见 [Kotlin 迁移方案](kotlin-migration.md)，各模块的详细设计见 [模块文档](../modules/README.md)。
+0.2.0 引入了 AndroidX、Kotlin 和 Compose，minSdk 仍是 26。迁移步骤和依赖版本见 [Kotlin 迁移方案](kotlin-migration.md)，各模块的详细设计见 [模块文档](../modules/README.md)。
 
 ## 隐私和合规
 

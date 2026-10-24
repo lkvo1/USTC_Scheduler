@@ -1,0 +1,887 @@
+%!TEX program = xelatex
+% 蜗壳日程（USTC Scheduler）余庆杯中期汇报
+% 编译：在本目录运行 latexmk -xelatex main.tex（或 make）。截图放进 figures/shots/，
+% 文件名见 SHOTS.md；放进去之后对应的占位框会自动换成图片。
+\documentclass[aspectratio=169]{ctexbeamer}
+\usepackage[bluetheme]{ustcbeamer}
+
+% Brand colours from DESIGN.md (蜗壳 · 生长纹). themecolor drives the template's bars and logo.
+\definecolor{themecolor}{HTML}{1E4A3B}  % moss-shell
+\definecolor{brand}{HTML}{176B57}       % brand-green
+\definecolor{honey}{HTML}{B8780F}
+\definecolor{honeytext}{HTML}{8A5A00}
+\definecolor{honeybg}{HTML}{F6E3BC}
+\definecolor{lichen}{HTML}{EEF2EC}
+\definecolor{mint}{HTML}{D5E5DB}
+\definecolor{growth}{HTML}{9DB0A4}
+\definecolor{inkmuted}{HTML}{45524A}
+\definecolor{urgent}{HTML}{B3261E}
+
+\input{ustctheme.tex}
+
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usetikzlibrary{positioning,arrows.meta,calc,shapes.geometric}
+
+% Fonts: YaHei reads better on a projector than the default SimHei.
+\IfFontExistsTF{Microsoft YaHei}{\setCJKsansfont{Microsoft YaHei}[BoldFont={Microsoft YaHei Bold}]}{}
+\IfFontExistsTF{Segoe UI}{\setsansfont{Segoe UI}}{}
+\IfFontExistsTF{Consolas}{\setmonofont{Consolas}[Scale=0.92]}{}
+% Circled numbers ①–⑳ come from the CJK font; Segoe UI has no glyphs for them.
+\xeCJKDeclareCharClass{CJK}{"2460->"2473}
+
+\setbeamertemplate{blocks}[rounded][shadow=false]
+\setbeamercolor{block title}{fg=white,bg=brand}
+\setbeamercolor{block body}{fg=black,bg=lichen}
+\setbeamercolor{block title alerted}{fg=white,bg=honey}
+\setbeamercolor{block body alerted}{fg=black,bg=honeybg}
+\setbeamercolor{alerted text}{fg=honeytext}
+\setbeamertemplate{navigation symbols}{}
+\setlength{\leftmargini}{1.2em}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+
+% ---------- helpers ----------
+% \shot{file}{width}{height}{what to capture}
+% Inserts figures/shots/<file>.png (or .jpg) when it exists, otherwise a dashed placeholder.
+\newcommand{\shot}[4]{%
+  \IfFileExists{figures/shots/#1.png}{\raisebox{-0.5\height}{\includegraphics[width=#2,height=#3,keepaspectratio]{figures/shots/#1.png}}}{%
+  \IfFileExists{figures/shots/#1.jpg}{\raisebox{-0.5\height}{\includegraphics[width=#2,height=#3,keepaspectratio]{figures/shots/#1.jpg}}}{%
+  \begin{tikzpicture}[baseline=(b.center)]
+    \node[draw=themecolor!50, dashed, line width=0.6pt, rounded corners=3pt, fill=lichen,
+          minimum width=#2, minimum height=#3, inner sep=0pt] (b) {};
+    \node[align=flush center, text width=#2-8pt, font=\tiny, text=inkmuted] at (b.center)
+      {\textbf{待补截图}\\[2pt]#4\\[3pt]{\fontsize{4.5}{5}\selectfont\ttfamily #1}};
+  \end{tikzpicture}}}}
+\newcommand{\shotcap}[1]{{\scriptsize\color{inkmuted}#1}}
+\newcommand{\pill}[2]{\tikz[baseline=(t.base)]\node[fill=#1, text=white, rounded corners=2pt, inner sep=1.4pt, font=\tiny\bfseries](t){#2};}
+\newcommand{\stdone}{\pill{brand}{完成}}
+\newcommand{\stpart}{\pill{honey}{部分}}
+\newcommand{\sttodo}{\pill{inkmuted!80}{未做}}
+\newcommand{\stcancel}{\pill{growth}{取消}}
+\newcommand{\code}[1]{{\ttfamily #1}}
+\newcommand{\muted}[1]{{\color{inkmuted}#1}}
+\newcommand{\flowarrow}{{\large\color{themecolor}$\longrightarrow$}}
+
+\tikzset{
+  box/.style={draw=themecolor!55, fill=white, rounded corners=2pt, font=\scriptsize,
+              align=flush center, minimum height=0.55cm, inner sep=2pt},
+  hot/.style={box, fill=themecolor, text=white, draw=themecolor},
+  soft/.style={box, fill=mint, draw=brand!60},
+  warm/.style={box, fill=honeybg, draw=honey!70},
+  arr/.style={-{Stealth[length=4pt]}, themecolor!75, line width=0.6pt},
+  darr/.style={arr, dashed},
+  note/.style={font=\tiny, text=inkmuted, align=flush center},
+  lane/.style={fill=lichen, rounded corners=4pt},
+}
+
+\title[蜗壳日程 · 中期汇报]{蜗壳日程 USTC Scheduler}
+\subtitle{面向科大学生的日程助手：把散落的通知收进一处}
+\author[蜗壳日程团队]{报告人：XXX\qquad 团队成员：XXX、XXX、XXX}
+\institute[USTC]{中国科学技术大学 · 余庆杯校园软件设计大赛 中期汇报}
+\date{2026 年 10 月}
+
+\begin{document}
+
+\maketitleframe
+
+\begin{frame}
+  \frametitle{大纲}
+  \tableofcontents[hideallsubsections]
+\end{frame}
+
+\AtBeginSection[]{
+\setbeamertemplate{footline}[footlineoff]
+  \begin{frame}
+    \frametitle{大纲}
+    \tableofcontents[currentsection,subsectionstyle=show/show/hide]
+  \end{frame}
+\setbeamertemplate{footline}[footlineon]
+}
+
+% =====================================================================
+\section{项目背景}
+% =====================================================================
+
+\begin{frame}{痛点：一个学生的日程散在七个地方}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.58\textwidth}
+      \centering
+      \begin{tikzpicture}
+        \foreach \y/\t [count=\i] in {1.75/{QQ / 微信课程群}, 1.05/教务：课表 · 考试, 0.35/BB：作业截止,
+                           -0.35/第二课堂活动, -1.05/科大邮箱, -1.75/助教管理系统} {
+          \node[box, minimum width=2.4cm] (s\i) at (0,\y) {\t};
+          \draw[arr] (s\i.east) -- (2.6,0);
+        }
+        \node[hot, circle, minimum size=1.55cm, font=\small\bfseries] (snail) at (3.35,0) {蜗壳日程};
+        \foreach \y/\t [count=\i] in {1.2/系统日历, 0.4/准时提醒, -0.4/早晚计划, -1.2/今天页} {
+          \node[soft, minimum width=1.7cm] (o\i) at (6.1,\y) {\t};
+          \draw[arr] (snail) -- (o\i.west);
+        }
+      \end{tikzpicture}
+    \end{column}
+    \begin{column}{0.40\textwidth}
+      \small
+      \textbf{本科生}：一学期七八门课，每门一个 QQ 群，最怕错过临时调课、截止提前、考场变更。
+
+      \medskip
+      \textbf{研究生}：课少，但课题组群里随时有组会、汇报、交材料，导师的消息要当天处理。
+
+      \medskip
+      \textbf{助教}：要跟课程的岗位要求、周 / 月汇报和助教系统的通知。
+
+      \medskip
+      \muted{手抄群通知、来回切换网站，漏一条就可能错过作业或考试。}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{目标与定位}
+  \begin{block}{成功的样子}
+    该交的作业、该去的考试和组会一件不漏，用户不用自己抄群通知。
+  \end{block}
+  \vspace{2pt}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.32\textwidth}
+      \begin{block}{不登录 QQ / 微信}
+        \footnotesize 读系统通知栏里的消息，不扫码、不挤掉电脑端登录；可以只收集勾选的群。
+      \end{block}
+    \end{column}
+    \begin{column}{0.32\textwidth}
+      \begin{block}{直连学校数据}
+        \footnotesize 用统一身份认证同步教务、考试、第二课堂、BB、助教系统；“第 8 周周三”按真实教学周换算。
+      \end{block}
+    \end{column}
+    \begin{column}{0.32\textwidth}
+      \begin{block}{本机优先}
+        \footnotesize 默认用本机规则判断，数据只存在手机上；用户自己选择是否交给 AI 接口或 Jev。
+      \end{block}
+    \end{column}
+  \end{columns}
+  \vspace{4pt}
+  \begin{alertblock}{边界（合规）}
+    \footnotesize 不读 QQ / 微信数据库，不 hook，不自动发消息，不碰支付界面；只用用户本人的统一身份认证账号。
+  \end{alertblock}
+\end{frame}
+
+% =====================================================================
+\section{设计与效果}
+% =====================================================================
+
+\begin{frame}{设计语言：蜗壳 · 生长纹}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.56\textwidth}
+      \small
+      日程像蜗牛壳一圈圈长出来：过去的时间画成细密的\textbf{生长纹}，“现在”是一道\textcolor{honey}{\textbf{蜂蜜色壳口}}，后面的事是一条干净的线。
+
+      \medskip
+      \begin{itemize}\footnotesize
+        \item Material 3 的导航、控件和对话框，返回走系统手势
+        \item 手机底部导航栏；600dp 起换成侧边导航，今天页分两栏
+        \item 浅色 / 深色两套颜色，正文对比度达到 WCAG AA
+        \item 按 impeccable 设计流程做，设计决策写在 \code{DESIGN.md}
+      \end{itemize}
+
+      \medskip
+      \begin{tikzpicture}
+        \foreach \c/\n/\x in {themecolor/苔绿壳/0, brand/品牌绿/1.3, mint/薄荷/2.6, lichen/地衣/3.9, honey/蜂蜜/5.2, urgent/紧急/6.5} {
+          \fill[\c, draw=growth] (\x,0) rectangle +(1.05,0.5);
+          \node[note, below] at (\x+0.525,0) {\n};
+        }
+      \end{tikzpicture}
+    \end{column}
+    \begin{column}{0.42\textwidth}
+      \centering
+      \shot{design-growth-lines}{5.6cm}{5.2cm}{今天页时间线的局部特写：细纹表示已过去的时间、蜂蜜色“现在”线、课程块高度即时长}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{效果：今天页}
+  \centering
+  \begin{tabular}{ccc}
+    \shot{today-phone-light}{2.45cm}{5.1cm}{手机 · 浅色 今天页} &
+    \shot{today-phone-dark}{2.45cm}{5.1cm}{手机 · 深色 今天页} &
+    \shot{today-tablet}{7.6cm}{4.75cm}{平板横屏 今天页：左边时间线，右边待办和明天}\\
+    \shotcap{浅色} & \shotcap{深色} & \shotcap{平板两栏}
+  \end{tabular}
+
+  \vspace{4pt}
+  \footnotesize\raggedright
+  苔绿顶区：日期、第几周、今天几节课几项截止、下一件事还有多久；蜂蜜色提示卡列出还差哪几步权限、哪些任务日期待确认；时间线把课程、考试、第二课堂和截止按时间排好。
+\end{frame}
+
+\begin{frame}{效果：日程与校园数据}
+  \centering
+  \begin{tabular}{cccc}
+    \shot{schedule-list}{2.45cm}{5.1cm}{日程页 · 清单（按日期分组）} &
+    \shot{schedule-month}{2.45cm}{5.1cm}{日程页 · 月历（课程、考试、截止）} &
+    \shot{day-24h}{2.45cm}{5.1cm}{某天的 24 小时视图} &
+    \shot{campus-account}{2.45cm}{5.1cm}{设置 → 统一身份认证：同步结果（课表、考试、BB 作业）}\\
+    \shotcap{清单} & \shotcap{月历} & \shotcap{24 小时视图} & \shotcap{校园账号}
+  \end{tabular}
+
+  \vspace{4pt}
+  \footnotesize\raggedright
+  真实账号实测（MatePad Pro，校园网）：教务 11 门次课程展开成 116 次上课，第二课堂 125 项活动，BB 5 项作业变成待办并标出提交状态。
+\end{frame}
+
+\begin{frame}{效果：一条群通知变成日程}
+  \centering
+  \setlength{\tabcolsep}{3pt}
+  \begin{tabular}{ccccccc}
+    \shot{flow-qq-notification}{2.35cm}{4.6cm}{通知栏里的一条课程群通知（用测试群或 fixture，群名打码）} & \flowarrow &
+    \shot{flow-imported}{2.35cm}{4.6cm}{蜗壳发出的“已导入 1 项”通知} & \flowarrow &
+    \shot{flow-task-detail}{2.35cm}{4.6cm}{任务详情：标题、截止、来源和原文} & \flowarrow &
+    \shot{flow-calendar}{2.35cm}{4.6cm}{系统日历里“蜗壳日程”日历的事件和提前 15 分钟提醒}\\
+    \shotcap{① 群里发通知} & & \shotcap{② 自动识别入库} & & \shotcap{③ 可解释、可撤销} & & \shotcap{④ 写日历、排提醒}
+  \end{tabular}
+
+  \vspace{4pt}
+  \footnotesize\raggedright
+  2026-10-03（0.1.4）在真实 QQ 9.3.60 上验证过这条链路：一条真实群通知导入为唯一任务，截止时间和日历提醒正确。
+\end{frame}
+
+\begin{frame}{效果：从文字提取、重复任务、早晚计划}
+  \centering
+  \begin{tabular}{cccc}
+    \shot{extract-preview}{2.45cm}{5.1cm}{分享或粘贴一段文字后的“识别到 N 项日程”预览，含“日程里已经有了”标记} &
+    \shot{recurring-form}{2.45cm}{5.1cm}{“记录重复任务”：一句话识别星期、时刻和结束日期} &
+    \shot{notify-morning}{2.45cm}{5.1cm}{08:00 早间计划通知（展开）} &
+    \shot{plan-sheet}{2.45cm}{5.1cm}{点通知后打开的早间计划 / 晚间复盘面板}\\
+    \shotcap{文字提取预览} & \shotcap{重复任务} & \shotcap{早间计划通知} & \shotcap{计划面板}
+  \end{tabular}
+
+  \vspace{4pt}
+  \footnotesize\raggedright
+  系统分享、选中文字、收件箱粘贴框都走同一个“从文字提取日程”预览；保存前能看到每一项的截止时间和解析说明。
+\end{frame}
+
+\begin{frame}{效果：设置、识别方式与“心情与休息”}
+  \centering
+  \begin{tabular}{cccc}
+    \shot{settings-main}{2.45cm}{5.1cm}{设置页（权限与系统、后台运行分组）} &
+    \shot{triage-settings}{2.45cm}{5.1cm}{任务识别方式：关键词规则 / AI 接口 / Jev，“试一试”} &
+    \shot{mail-account}{2.45cm}{5.1cm}{科大邮箱页：最近处理的邮件（打码）} &
+    \shot{wellbeing}{2.45cm}{5.1cm}{心情与休息：找人聊聊、一分钟呼吸、担心清单}\\
+    \shotcap{设置} & \shotcap{任务识别方式} & \shotcap{科大邮箱} & \shotcap{心情与休息}
+  \end{tabular}
+
+  \vspace{4pt}
+  \footnotesize\raggedright
+  “心情与休息”的文字不用感叹号、不说“应该”，不做诊断；心情记录、担心清单和去向规划只存在手机上，文字加密。
+\end{frame}
+
+% =====================================================================
+\section{系统架构}
+% =====================================================================
+
+\begin{frame}{总体架构}
+  \centering
+  \begin{tikzpicture}[x=1cm,y=1cm]
+    \foreach \x/\t in {0/输入, 2.85/理解, 5.7/存储, 8.55/动作, 11.4/界面} {
+      \fill[lane] (\x-1.33,-1.72) rectangle (\x+1.33,2.38);
+      \node[font=\scriptsize\bfseries, text=themecolor] at (\x,2.12) {\t};
+    }
+    \node[box, minimum width=2.45cm] (n1) at (0,1.68) {系统通知\\[-1pt]{\tiny MessageListener · 群白名单}};
+    \node[box, minimum width=2.45cm] (n2) at (0,0.93) {粘贴 · 分享 · 选中};
+    \node[box, minimum width=2.45cm] (n3) at (0,0.18) {科大邮箱\\[-1pt]{\tiny MailRepository}};
+    \node[box, minimum width=2.45cm] (n4) at (0,-0.57) {校园数据\\[-1pt]{\tiny CampusRepository}};
+    \node[box, minimum width=2.45cm] (n5) at (0,-1.32) {重复任务\\[-1pt]{\tiny RecurringTasks}};
+
+    \node[soft, minimum width=2.45cm, minimum height=1.75cm] (t) at (2.85,0.9)
+      {TriageService\\[1pt]{\tiny 关键词规则 / AI 接口 / Jev}\\{\tiny RuleParser 中文日期}};
+    \node[box, minimum width=2.45cm, minimum height=0.95cm] (ext) at (2.85,-0.9)
+      {结构化数据按键入库\\[-1pt]{\tiny upsertExternal}};
+
+    \node[hot, minimum width=2.45cm, minimum height=2.7cm] (db) at (5.7,0.25)
+      {TaskStore\\[2pt]{\tiny SQLite · 唯一真相来源}\\{\tiny 指纹去重 · 忽略表}\\{\tiny 全局写锁}};
+
+    \node[box, minimum width=2.45cm] (cal) at (8.55,1.3) {CalendarBridge\\[-1pt]{\tiny “蜗壳日程”本地日历}};
+    \node[box, minimum width=2.45cm] (rs) at (8.55,0.3) {ReminderScheduler\\[-1pt]{\tiny AlarmManager · 提前 15 分钟}};
+    \node[box, minimum width=2.45cm] (dp) at (8.55,-0.7) {DailyPlanner\\[-1pt]{\tiny 08:00 计划 · 21:00 复盘}};
+
+    \node[box, minimum width=2.45cm] (ui1) at (11.4,1.6) {今天 · 日程};
+    \node[box, minimum width=2.45cm] (ui2) at (11.4,0.88) {收件箱 · 设置};
+    \node[box, minimum width=2.45cm] (ui3) at (11.4,0.16) {任务对话框\\[-1pt]{\tiny Compose · Material 3}};
+    \node[box, minimum width=2.45cm] (ui4) at (11.4,-0.75) {独立页面\\[-1pt]{\tiny 账号 · 邮箱 · 群 · 心情}};
+
+    \foreach \n in {n1,n2,n3} \draw[arr] (\n.east) -- (t.west|-\n.east);
+    \foreach \n in {n4,n5} \draw[arr] (\n.east) -- (ext.west|-\n.east);
+    \draw[arr] (t.east) -- (db.west|-t.east);
+    \draw[arr] (ext.east) -- (db.west|-ext.east);
+    \foreach \n in {cal,rs,dp} \draw[arr] (db.east|-\n.west) -- (\n.west);
+    \draw[themecolor!75, line width=0.6pt, {Stealth[length=4pt]}-{Stealth[length=4pt]}]
+      ($(db.north)+(0.7,0)$) |- ($(ui1.north)+(0.85,0.6)$) -- ($(ui1.north)+(0.85,0)$);
+    \node[note, fill=white, inner sep=1pt] at (8.55,2.62) {页面读写任务 · 每次变更发广播，整页刷新};
+
+    \node[warm, minimum width=14.0cm] (bg) at (5.7,-2.12)
+      {\tiny 后台任务 BackgroundSyncService（JobScheduler，每 2 小时，要有网络）：同步邮箱；校园数据超过 6 小时才同步；把断开的通知监听重新连上};
+  \end{tikzpicture}
+\end{frame}
+
+\begin{frame}{工程模块划分}
+  \scriptsize
+  \renewcommand{\arraystretch}{1.12}
+  \begin{tabularx}{\textwidth}{@{}l l L r@{}}
+    \toprule
+    \textbf{Gradle 模块} & \textbf{类型} & \textbf{内容} & \textbf{代码行}\\
+    \midrule
+    \code{:app} & Android 应用 & Activity、Service、Receiver；15 个 \code{feature} 功能包的 Compose 页面和逻辑 & 13{,}500\\
+    \code{:core:rules} & 纯 Java & \code{Task}、\code{RuleParser}（中文截止日期）、\code{DailyPlanner}（排序、早晚计划） & 580\\
+    \code{:core:campus} & 纯 Kotlin & 统一身份认证、教务课表和考试、第二课堂、BB；自写 \code{CookieJar} & 2{,}190\\
+    \code{:core:triage} & 纯 Kotlin & 关键词规则 / AI 接口（OpenAI 兼容、Anthropic、Gemini）/ Jev & 590\\
+    \code{:core:mail} & 纯 Kotlin & 只读 IMAP 客户端、MIME 解码（编码词、GBK）、正文清理 & 830\\
+    \code{:core:update} & 纯 Kotlin & 签名清单（ECDSA P-256）、强制更新规则、下载校验 & 380\\
+    \code{:core:designsystem} & Android 库 & Material 3 主题“蜗壳 · 生长纹”和通用组件 & 1{,}220\\
+    \code{:tools:update-publisher} & 桌面工具 & 生成密钥、打包签名清单、核对；不进 APK & 190\\
+    \code{:fixture} & Android 应用 & 发合成通知的测试应用 & 70\\
+    \bottomrule
+  \end{tabularx}
+
+  \vspace{6pt}
+  \footnotesize
+  \muted{产品代码约 2 万行（Kotlin 为主），另有约 4{,}600 行 JVM 单元测试和 2{,}700 行 debug 真机检查。纯 JVM 模块不依赖 Android，网络流程都对着本地假服务器测试。}
+\end{frame}
+
+\begin{frame}{数据流：一条通知的旅程}
+  \centering
+  \begin{tikzpicture}[x=1cm,y=1cm]
+    \node[box, minimum width=1.9cm, minimum height=0.95cm] (s1) at (0,0) {① 系统通知\\[-1pt]{\tiny 单条 / 多行 / 多条消息}};
+    \node[box, minimum width=1.9cm, minimum height=0.95cm] (s2) at (2.35,0) {② 监听的应用\\[-1pt]{\tiny 按包名过滤}};
+    \node[box, minimum width=1.9cm, minimum height=0.95cm] (s3) at (4.7,0) {③ 群白名单\\[-1pt]{\tiny 包名 + 会话标题}};
+    \node[soft, minimum width=1.9cm, minimum height=0.95cm] (s4) at (7.05,0) {④ 任务识别\\[-1pt]{\tiny TriageService}};
+    \node[hot, minimum width=1.9cm, minimum height=0.95cm] (s5) at (9.4,0) {⑤ 入库\\[-1pt]{\tiny 去重 · 忽略表}};
+    \node[box, minimum width=1.9cm, minimum height=0.95cm] (s6) at (11.75,0) {⑥ 日历 + 提醒\\[-1pt]{\tiny 提前 15 分钟}};
+    \foreach \a/\b in {s1/s2,s2/s3,s3/s4,s4/s5,s5/s6} \draw[arr] (\a) -- (\b);
+
+    \node[note, text width=2.15cm, below=0.25cm of s1] {取会话标题作来源；以消息自己的时间解析“明天”};
+    \node[note, text width=2.15cm, below=0.25cm of s2] {默认 QQ、微信，可以加任意应用};
+    \node[note, text width=2.15cm, below=0.25cm of s3] {没勾选的群只记会话名，不处理正文};
+    \node[note, text width=2.15cm, below=0.25cm of s4] {闲聊、验证码、已取消、疑问句被过滤};
+    \node[note, text width=2.15cm, below=0.25cm of s5] {同一通知不重复导入；删掉的不再回来};
+    \node[note, text width=2.15cm, below=0.25cm of s6] {没有日期的任务标“待确认”，不排提醒};
+  \end{tikzpicture}
+
+  \vspace{10pt}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.48\textwidth}
+      \begin{block}{其他入口共用后半段}
+        \footnotesize 邮件、粘贴和分享从 ④ 进入；BB 作业、考试、助教、重复任务是结构化数据，按键直接进 ⑤。
+      \end{block}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{block}{本地是唯一真相来源}
+        \footnotesize 日历和提醒失败不影响本地保存；拿到权限后补写日历、重排提醒。
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% =====================================================================
+\section{核心原理}
+% =====================================================================
+
+\begin{frame}{通知监听：只读系统通知栏}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.54\textwidth}
+      \footnotesize
+      \textbf{怎么拿到正文}
+      \begin{itemize}
+        \item \code{NotificationListenerService}：用户在系统设置里授予“通知使用权”
+        \item 从通知的 extras 取正文：长正文 \code{EXTRA\_BIG\_TEXT}、多行 \code{EXTRA\_TEXT\_LINES}、Android 11 起的 \code{MessagingStyle} 多条消息
+        \item 会话标题去掉“[3条新消息]”这类前后缀后作来源，例如“QQ · 课程群”
+        \item 每条消息带自己的时间，“明天”按发消息的时刻算
+      \end{itemize}
+      \textbf{保持连接}
+      \begin{itemize}
+        \item 国产系统清理后台会断开监听；打开主界面、后台任务、早晚计划闹钟这三个时机都会请求重连（\code{ListenerConnection}）
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.44\textwidth}
+      \begin{block}{群白名单}
+        \footnotesize 每个会话（包名 + 标题）记进“最近出现的群”，最多 100 个，只存名称和时间。打开“只收集勾选的群”后，没勾选的会话不导入。
+      \end{block}
+      \begin{alertblock}{拿不到的内容}
+        \footnotesize 群免打扰、正文隐藏、消息折叠、正在前台聊天时，系统通知里可能没有正文；历史消息、语音、图片和附件都读不到。
+      \end{alertblock}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{中文截止日期规则 RuleParser（真实运行结果）}
+  \scriptsize
+  \renewcommand{\arraystretch}{1.05}
+  \begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{4.5cm} >{\raggedright\arraybackslash}p{2.6cm} >{\raggedright\arraybackslash}p{1.75cm} L@{}}
+    \toprule
+    \textbf{输入}（参照：10 月 20 日周二 10:00） & \textbf{提取的标题} & \textbf{截止} & \textbf{说明}\\
+    \midrule
+    请大家明晚8点前在BB上提交实验报告 & 在BB上提交实验报告 & 10-21 20:00 & “明晚”加“8点”合成晚上 8 点\\
+    下周三下午3点半在3C201开组会 & 在3C201开组会 & 10-28 15:30 & 中文时段和“半”\\
+    第8周周三晚上7点期中考试 & 期中考试 & 10-21 19:00 & 按教务同步到的第 1 教学周（8 月 31 日）换算\\
+    10月30日前完成选课确认 & 完成选课确认 & 10-30 23:59 & 没写时刻，暂按 23:59，备注提示可改\\
+    明天18:00前：1. 上传PPT 2. 填写分工表 & 上传PPT；填写分工表 & 两项都是 10-21 18:00 & 日期标题由下面的列表继承\\
+    考试改到下周一上午9点 & 考试 & 10-26 09:00 & 取“改到”后的日期，提示核对旧日程\\
+    明天8点集合 & 集合 & \textcolor{honeytext}{待确认} & 没说上午还是下午，不猜\\
+    我在开会，晚点回你 & \muted{不导入} & — & 关键词模式默认要求有日期\\
+    \bottomrule
+  \end{tabularx}
+
+  \vspace{5pt}
+  \footnotesize
+  这是可解释的本地规则：先按换行、分号、句号拆句，有任务语义的句子才解析；有歧义（多个时刻、跨日、周期）就标“待确认”，不排提醒。\code{:core:rules} 的断言套件可以脱离 Gradle 单独运行。
+\end{frame}
+
+\begin{frame}{任务识别：三种方式可选}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.46\textwidth}
+      \centering
+      \begin{tikzpicture}[x=1cm,y=1cm]
+        \node[box, minimum width=2.4cm] (in) at (0,2.15) {通知 / 邮件 / 粘贴文字};
+        \node[soft, diamond, aspect=2.4, inner sep=0.6pt, font=\tiny] (m) at (0,1.1) {识别方式};
+        \node[box, minimum width=1.9cm] (k) at (-1.75,-0.15) {关键词规则\\[-1pt]{\tiny 本机，不联网}};
+        \node[warm, minimum width=1.9cm] (p) at (1.75,-0.15) {预筛\\[-1pt]{\tiny 有日期或任务词？}};
+        \node[box, minimum width=1.9cm] (c) at (1.75,-1.35) {AI 接口 / Jev\\[-1pt]{\tiny 用户自己的密钥}};
+        \node[hot, minimum width=2.4cm] (t) at (0,-2.45) {TaskStore 入库};
+        \node[note] (x) at (2.95,0.75) {否：不上传};
+        \draw[arr] (in) -- (m);
+        \draw[arr] (m) -| node[note, above, pos=0.25]{默认} (k);
+        \draw[arr] (m) -| (p);
+        \draw[arr] (p) -- node[note, right]{是} (c);
+        \draw[arr] (p.north east) -- (x);
+        \draw[darr] (c.west) -- node[note, below, sloped]{失败退回} (k.south east);
+        \draw[arr] (k.south) |- (t.west);
+        \draw[arr] (c.south) |- (t.east);
+      \end{tikzpicture}
+    \end{column}
+    \begin{column}{0.52\textwidth}
+      \scriptsize
+      \begin{tabularx}{\textwidth}{@{}l L@{}}
+        \toprule
+        \textbf{方式} & \textbf{怎么判断}\\
+        \midrule
+        关键词规则 & 有任务词、没有排除词，默认还要有日期；词表和日期正则可以自定义\\
+        AI 接口 & OpenAI 兼容 / Anthropic / Gemini；模型返回标题、截止、优先级的 JSON\\
+        Jev & 一次请求三道题：是否任务、类别、紧急度（6 档）；概率过阈值才导入，日期仍由规则抽取\\
+        \bottomrule
+      \end{tabularx}
+
+      \medskip
+      \begin{itemize}
+        \item 预筛：AI / Jev 默认只收到含日期或任务词的通知，闲聊不上传、不花钱
+        \item 失败退回：没配置、断网、4xx / 5xx、格式不对时改用关键词规则
+        \item 只允许 HTTPS，不跟随重定向；429、503 指数退避重试
+        \item 识别记录只存来源、模式、是否导入和原因，不存原文
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{校园数据：统一身份认证与各数据源}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.50\textwidth}
+      \centering
+      \begin{tikzpicture}[x=1cm,y=1cm]
+        \node[box, minimum width=1.35cm, font=\tiny] at (0,0) {用户 · WebView};
+        \node[box, minimum width=1.35cm, font=\tiny] at (1.65,0) {Keystore};
+        \node[box, minimum width=1.35cm, font=\tiny] at (3.3,0) {统一身份认证};
+        \node[box, minimum width=1.35cm, font=\tiny] at (4.95,0) {教务 · BB};
+        \foreach \x in {0,1.65,3.3,4.95} \draw[growth, line width=0.5pt] (\x,-0.3) -- (\x,-4.2);
+        \draw[arr] (0,-0.7) -- node[note, above]{登录（含验证码）} (3.3,-0.7);
+        \draw[arr] (3.3,-1.2) -- node[note, above]{\ttfamily SOURCEID\_TGC} (1.65,-1.2);
+        \node[note, fill=mint, inner sep=1.5pt] at (1.65,-1.55) {AES-GCM 加密保存};
+        \draw[arr] (1.65,-2.1) -- node[note, above]{同步时带 TGC 要 ticket} (3.3,-2.1);
+        \draw[arr] (3.3,-2.6) -- node[note, above]{302 不跟随，取 ticket} (1.65,-2.6);
+        \draw[arr] (1.65,-3.1) -- node[note, above, pos=0.6]{用 ticket 换会话} (4.95,-3.1);
+        \draw[arr] (4.95,-3.65) -- node[note, above, pos=0.4]{课表 · 考试 · 作业} (1.65,-3.65);
+      \end{tikzpicture}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \scriptsize
+      \begin{itemize}
+        \item \textbf{教务}：学期、当前教学周，课表展开成每次上课；考试安排页解析 8 列表格，考试变成待办，开考前提醒
+        \item \textbf{BB}：校外先过认证网关；REST 接口取当前学期的课和成绩列。没设截止的从作业说明里识别（“本次DDL为10月19号7：49”）；读提交页判断是否已交
+        \item \textbf{第二课堂}：AES-CBC 加密参数，读已参与的活动
+        \item \textbf{助教系统}：复用登录，读已录用课程、岗位要求、周 / 月汇报和未读通知
+        \item \textbf{失败隔离}：数据源各自独立，一个失败就保留它上次的结果；快照以 JSON 缓存
+        \item \textbf{自动重新登录}（可选）：保存学号密码，TGC 失效时后台登录一次；密码被拒、要验证码就停下
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{任务存储：几个入口，一套去重}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.53\textwidth}
+      \scriptsize
+      \renewcommand{\arraystretch}{1.1}
+      \begin{tabularx}{\textwidth}{@{}l L@{}}
+        \toprule
+        \textbf{入口} & \textbf{语义}\\
+        \midrule
+        \code{importParsedText} & 用户主动（粘贴、分享），不查忽略表\\
+        \code{importParsedNotification} & 自动导入（通知、邮件），遵守忽略表\\
+        \code{upsertExternal} & 外部数据源按键更新：BB、考试、助教、重复任务\\
+        \code{removeExternal} & BB 完整同步后移除 BB 上已经没有的作业\\
+        \bottomrule
+      \end{tabularx}
+
+      \medskip
+      键的例子：\code{bb:}成绩列 ID；\code{exam:}课堂号:课程名:考试类型；\code{repeat:}规则 ID:日期T时刻。
+
+      \medskip
+      BB 以 BB 为准：用户删掉的作业只要 BB 上还有就会回来，不想提醒就标完成。考试和助教任务遵守用户的删除。
+    \end{column}
+    \begin{column}{0.45\textwidth}
+      \centering
+      \begin{tikzpicture}[x=1cm,y=1cm]
+        \node[box, minimum width=5.4cm] (g1) at (0,1.5) {SHA-256 指纹（来源 + 标题 + 原文 + 截止）\\[-1pt]{\tiny 数据库唯一约束，并发也不会重复}};
+        \node[box, minimum width=5.4cm] (g2) at (0,0.45) {忽略表 \code{ignored\_imports}\\[-1pt]{\tiny 删掉的自动任务，同一通知不再导入}};
+        \node[box, minimum width=5.4cm] (g3) at (0,-0.6) {同名同时间（到分钟）\\[-1pt]{\tiny 不同来源说的是同一件事时跳过}};
+        \node[hot, minimum width=5.4cm] (ok) at (0,-1.6) {保存，写日历，排提醒};
+        \draw[arr] (g1) -- (g2); \draw[arr] (g2) -- (g3); \draw[arr] (g3) -- (ok);
+      \end{tikzpicture}
+
+      \vspace{3pt}
+      \scriptsize\raggedright
+      并发：锁顺序固定为“实例锁 → 全局写锁”。恢复提醒只传任务 ID，在锁内重读最新任务，旧快照不会覆盖新改动。
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{提醒、日历和后台运行}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.32\textwidth}
+      \begin{block}{应用提醒}
+        \scriptsize
+        \begin{itemize}
+          \item AlarmManager，默认提前 15 分钟
+          \item 没有精确闹钟权限时退回非精确
+          \item 开机、升级、改时间或时区、强停后重开都会重排
+          \item 锁屏只显示“打开应用查看任务提醒”
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.32\textwidth}
+      \begin{block}{系统日历}
+        \scriptsize
+        \begin{itemize}
+          \item 建一个独立的“蜗壳日程”本地日历，只写这个日历
+          \item 事件描述带来源、原文和解析说明
+          \item 完成的任务在标题上打勾，删掉提醒
+          \item 没有权限时先存本地，授权后补写、补删
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.32\textwidth}
+      \begin{block}{后台任务（0.13.0）}
+        \scriptsize
+        \begin{itemize}
+          \item JobScheduler，每 2 小时、弹性 1 小时、要有网络、开机后保留
+          \item 邮箱距上次超过 30 分钟就同步；校园数据超过 6 小时才同步
+          \item 顺便把断开的通知监听连回来
+          \item 从不强制同步：密码被拒后不在后台反复试
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+  \vspace{4pt}
+  \footnotesize
+  国产系统（华为、荣耀、小米、OPPO、vivo、三星）会限制后台。设置页“后台运行”分组可以申请“不受电池优化限制”，并按本机品牌写出去哪里打开自启动。
+\end{frame}
+
+\begin{frame}{更多入口：科大邮箱与重复任务}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.48\textwidth}
+      \begin{block}{科大邮箱（只读 IMAP）}
+        \scriptsize
+        \begin{itemize}
+          \item 用邮箱网页版生成的客户端专用密码登录 \code{mail.ustc.edu.cn:993}
+          \item \code{EXAMINE INBOX} 只读打开，按 UID 增量，\code{BODY.PEEK} 只取正文；不标已读、不下载附件
+          \item 自己写的 MIME 解码：编码词、GBK、\code{BODYSTRUCTURE}；清掉回复里引用的旧邮件
+          \item “主题 + 正文”交给任务识别，以邮件时间为参照
+          \item 服务器拒绝密码后不再自动重试（学校曾封禁连续登录失败的地址）
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{block}{重复任务}
+        \scriptsize
+        一句话：“这学期每周一上午9:45交电磁学C作业”
+        \begin{itemize}
+          \item \code{RecurrenceParser} 识别星期、时刻、每两周、单双周，以及到第几周或某月某日结束
+          \item 只把未来 7 天内的每一次建成普通任务，列表里只显示最近一次
+          \item 打开应用、回到前台、早晚计划闹钟、开机后都会补建
+          \item 删掉一次就是跳过那周；停止规则会删掉还没到的那一次
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{安全、隐私与应用内更新}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.49\textwidth}
+      \scriptsize
+      \renewcommand{\arraystretch}{1.1}
+      \begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{2.35cm} L@{}}
+        \toprule
+        \textbf{数据} & \textbf{在哪里、怎么保护}\\
+        \midrule
+        任务、课表、心情记录 & 只在手机上；关闭系统备份\\
+        统一身份认证 TGC、学号密码 & Keystore AES-GCM（\code{CredentialVault}）\\
+        AI 密钥、邮箱专用密码 & Keystore AES-GCM（\code{SecretStore}）\\
+        发给 AI / Jev 的内容 & 只有用户选了这种方式才发，发给用户自己配置的服务\\
+        识别记录 & 只记来源、模式和结果，不存原文\\
+        \bottomrule
+      \end{tabularx}
+
+      \medskip
+      release 版禁止明文 HTTP；debug 版只对 127.0.0.1 放行，用来对接电脑上的假服务。
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \centering
+      \begin{tikzpicture}[x=1cm,y=1cm]
+        \node[box, minimum width=2.6cm] (a) at (0,1.6) {release 构建\\[-1pt]{\tiny APK 用 release 密钥签名}};
+        \node[box, minimum width=2.6cm] (b) at (3.2,1.6) {\code{update.json}\\[-1pt]{\tiny 版本、大小、SHA-256、说明}\\[-1pt]{\tiny ECDSA P-256 签名}};
+        \node[box, minimum width=2.6cm] (c) at (3.2,0.1) {更新服务器\\[-1pt]{\tiny nginx · HTTPS 隧道}};
+        \node[soft, minimum width=2.6cm] (d) at (0,0.1) {应用\\[-1pt]{\tiny 固定信任自签名证书}\\[-1pt]{\tiny 验清单签名}};
+        \node[hot, minimum width=2.6cm] (e) at (0,-1.4) {下载 APK\\[-1pt]{\tiny 核对大小和 SHA-256}};
+        \node[box, minimum width=2.6cm] (f) at (3.2,-1.4) {PackageInstaller\\[-1pt]{\tiny 系统再核对 APK 签名}};
+        \draw[arr] (a) -- (b); \draw[arr] (b) -- (c); \draw[arr] (c) -- (d); \draw[arr] (d) -- (e); \draw[arr] (e) -- (f);
+      \end{tikzpicture}
+
+      \vspace{2pt}
+      \scriptsize\raggedright
+      安全更新和大版本必须更新，其他可以“以后再说”或跳过这个版本。0.7.0 起的 11 个版本都这样发布。
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% =====================================================================
+\section{工程实践}
+% =====================================================================
+
+\begin{frame}{技术栈}
+  \footnotesize
+  \renewcommand{\arraystretch}{1.12}
+  \begin{tabularx}{\textwidth}{@{}l L@{}}
+    \toprule
+    \textbf{方面} & \textbf{选型}\\
+    \midrule
+    平台 & 原生 Android，minSdk 26（Android 8.0），target / compile SDK 35，字节码 Java 17\\
+    语言 & Kotlin 2.1.21 为主；规则和几个平台类保留 Java（新功能一律 Kotlin，旧类大改时才转）\\
+    界面 & Jetpack Compose（BOM 2025.05.00）+ Material 3，自建设计系统 \code{:core:designsystem}\\
+    构建 & Gradle 8.11.1 Kotlin DSL、版本目录 \code{libs.versions.toml}，AGP 8.9.2；lint 出错即失败\\
+    存储 & SQLite（手写 \code{SQLiteOpenHelper}，schema 3）、SharedPreferences、JSON 快照\\
+    网络 & \code{HttpURLConnection} 加自写 \code{CookieJar}；IMAP 直接走 TLS socket；没有引入 OkHttp\\
+    系统能力 & 通知监听服务、AlarmManager、Calendar Provider、JobScheduler、PackageInstaller\\
+    安全 & Android Keystore AES-GCM；ECDSA P-256 签名清单；固定信任的自签名证书\\
+    AI & OpenAI 兼容 / Anthropic / Gemini 三种协议；Jev 判断模型（OpenRouter 等服务商）\\
+    测试 & JUnit 4、本地假服务器、debug instrumentation 真机检查、Python 脚本、两台 Android 15 模拟器\\
+    \bottomrule
+  \end{tabularx}
+\end{frame}
+
+\begin{frame}{测试体系：只把跑过的写成“通过”}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.44\textwidth}
+      \centering
+      \begin{tikzpicture}[x=1cm,y=1cm]
+        \fill[themecolor] (-0.9,2.2) -- (0.9,2.2) -- (1.5,1.2) -- (-1.5,1.2) -- cycle;
+        \node[white, font=\tiny, align=flush center] at (0,1.65) {真实验证\\真机 · 真实账号};
+        \fill[brand] (-1.5,1.1) -- (1.5,1.1) -- (2.15,0.05) -- (-2.15,0.05) -- cycle;
+        \node[white, font=\tiny, align=flush center] at (0,0.55) {真机检查 \code{DeviceChecks}\\fixture 合成通知 · 模拟器};
+        \fill[mint] (-2.15,-0.05) -- (2.15,-0.05) -- (2.8,-1.15) -- (-2.8,-1.15) -- cycle;
+        \node[font=\tiny, align=flush center, text=themecolor] at (0,-0.6) {289 个 JVM 单元测试\\假服务器：校园 · AI · 邮箱 · 更新};
+      \end{tikzpicture}
+    \end{column}
+    \begin{column}{0.54\textwidth}
+      \scriptsize
+      \begin{itemize}
+        \item \textbf{单元测试}：纯 JVM 模块对着 \code{FakeCampusServer}、\code{FakeApi}、\code{FakeImapServer}、\code{FakeUpdateServer} 测登录、解析、重试和失败退回；10 月 24 日重跑 289 个全部通过
+        \item \textbf{真机检查}：debug 包里的 instrumentation，按阶段跑（\code{core}、\code{ui}、\code{reminder\_lifecycle}、\code{import\_deletion} 等），靠无障碍文字定位控件
+        \item \textbf{外部脚本}：Python 驱动 adb，覆盖重启、Doze、强停重开、批量通知、日历撤权、后台任务；脚本自己也有测试
+        \item \textbf{设备}：P780（Android 11）、华为 MatePad Pro（HarmonyOS 4.2）、Xiaomi Pad 8（HyperOS 3.0）、小米手机，以及两台 Android 15 模拟器
+        \item \textbf{发版前}：全部单元测试、\code{lintDebug} 0 错误、release 构建，发布后经公网核对签名和哈希
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{迭代节奏}
+  \centering
+  \begin{tikzpicture}[x=0.94cm,y=1cm]
+    \draw[growth, line width=1.2pt] (-0.4,0) -- (14.3,0);
+    \foreach \x/\d/\v/\t/\p in {
+      0.4/10-02/0.1/本地闭环：通知、规则、日历、提醒/1,
+      2.3/10-09/0.2–0.3/Kotlin 迁移；统一身份认证、课表/-1,
+      4.2/10-11/0.4–0.5/识别方式；BB 作业/1,
+      6.1/10-13/0.6–0.7.4/助教；应用内更新；考试/-1,
+      8.0/10-16/0.8/科大邮箱；心情与休息/1,
+      9.6/10-17/0.9/自动重新登录/-1,
+      11.2/10-19/0.10/粘贴也按识别方式判断/1,
+      13.2/10-20/0.11–0.13/界面重新设计；重复任务；后台同步/-1} {
+      \fill[themecolor] (\x,0) circle (0.09);
+      \node[font=\tiny\bfseries, text=honeytext] at (\x,0.3*\p) {\d};
+      \node[font=\scriptsize\bfseries, text=themecolor] at (\x,0.65*\p) {\v};
+      \node[note, text width=2.4cm] at (\x,1.2*\p) {\t};
+    }
+  \end{tikzpicture}
+
+  \vspace{10pt}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.24\textwidth}\centering{\Large\bfseries\color{themecolor} 68}\\\scriptsize 次提交（9 月 30 日建仓）\end{column}
+    \begin{column}{0.24\textwidth}\centering{\Large\bfseries\color{themecolor} 0.13.0}\\\scriptsize 当前版本（10 月 20 日）\end{column}
+    \begin{column}{0.24\textwidth}\centering{\Large\bfseries\color{themecolor} 11}\\\scriptsize 个 release 版经应用内更新发布\end{column}
+    \begin{column}{0.24\textwidth}\centering{\Large\bfseries\color{themecolor} 2 万行}\\\scriptsize Kotlin / Java 产品代码\end{column}
+  \end{columns}
+
+  \vspace{6pt}
+  \footnotesize\muted{每天的改动、测试结果和没测的部分都记在 \code{docs/log/} 下按日期的文件里；需求验证状态在 \code{docs/testing/acceptance.md}。}
+\end{frame}
+
+% =====================================================================
+\section{进展计划}
+% =====================================================================
+
+\begin{frame}{需求完成情况}
+  \scriptsize
+  \renewcommand{\arraystretch}{1.1}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.47\textwidth}
+      \begin{tabularx}{\textwidth}{@{}l L c@{\hspace{3pt}}}
+        \toprule
+        & \textbf{需求} & \textbf{状态}\\
+        \midrule
+        F1 & 群白名单 & \stdone\\
+        F2 & 统一身份认证登录 & \stdone\\
+        F3 & 教务课表同步 & \stdone\\
+        F4 & Jev 分诊（类别、紧急度） & \stpart\\
+        F5 & 自动写日历、闹钟、弹窗 & \stpart\\
+        F6 & 首页：总结、时间线、待办 & \stdone\\
+        F7 & 界面重做（Material 3） & \stdone\\
+        F8 & 收件箱和待确认队列 & \stpart\\
+        \bottomrule
+      \end{tabularx}
+    \end{column}
+    \begin{column}{0.47\textwidth}
+      \begin{tabularx}{\textwidth}{@{}l L c@{\hspace{3pt}}}
+        \toprule
+        & \textbf{需求} & \textbf{状态}\\
+        \midrule
+        F9 & 考试安排同步 & \stdone\\
+        F10 & BB 作业（公告未做） & \stpart\\
+        F11 & 科研与组会 & \stpart\\
+        F12 & 改期通知对上原任务 & \stpart\\
+        F13 & 聊天辅助升级 & \stcancel\\
+        F14 & 真实微信验证 & \sttodo\\
+        F15 & 情绪支持与压力疏导 & \stdone\\
+        \bottomrule
+      \end{tabularx}
+    \end{column}
+  \end{columns}
+
+  \vspace{6pt}
+  \footnotesize
+  计划外新增并已发布：助教管理（0.6）、应用内更新（0.7）、科大邮箱（0.8）、重复任务和导入去重（0.12）、后台同步（0.13）。
+
+  \smallskip
+  \muted{F4 已有是否任务、类别、紧急度，缺改期识别和建议动作；F5 缺系统闹钟和高优先级弹窗；F8 缺“建议加入”的待确认队列；F11 组会可以记成重复任务，但没有单独分类；F12 目前只提示核对旧日程，不自动改。}
+\end{frame}
+
+\begin{frame}{验证到了哪一步}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.48\textwidth}
+      \begin{block}{真实环境验证过}
+        \scriptsize
+        \begin{itemize}
+          \item 真实 QQ 群通知 → 任务 → 日历提醒（P780）
+          \item 统一身份认证登录、课表、第二课堂、BB 作业（真实账号，MatePad Pro）
+          \item 助教系统独立同步 3.3 秒，读到 1 门课程、16 项工作（真实账号，小米手机）
+          \item 提醒：强停重开、通知开关恢复、短时 Doze、默认 08:00 早间计划送达
+          \item Compose 四个页签的浅色和深色模式（Xiaomi Pad 8）
+          \item 更新服务器经公网拉取、验签、核对哈希
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{alertblock}{只在单元测试或模拟器上验证}
+        \scriptsize
+        \begin{itemize}
+          \item 考试安排、科大邮箱、自动重新登录：没用真实账号跑过
+          \item 0.11.0 新界面、重复任务、后台同步：两台模拟器通过，真机没回归
+          \item 国产系统清理后台后，后台任务还会不会运行
+          \item 真实微信通知；AI / Jev 用真实密钥识别真实群消息
+          \item 心情与休息的真机走查
+          \item 手机上收到应用内更新并安装
+        \end{itemize}
+      \end{alertblock}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{遇到的问题和做法}
+  \scriptsize
+  \renewcommand{\arraystretch}{1.18}
+  \begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{4.1cm} L@{}}
+    \toprule
+    \textbf{问题} & \textbf{做法}\\
+    \midrule
+    国产系统清理后台，通知监听断开 & 三个时机自动重连；后台任务；“后台运行”分组按品牌提示自启动和电池优化（真机待验证）\\
+    学校系统没有公开接口，页面会改版 & 数据源各自失败、保留上次结果；解析逻辑对着假服务器和保存下来的去标识化页面测试\\
+    统一身份认证凭据过期快 & 可选保存学号密码在后台重登；遇到验证码、短信验证或密码被拒立即停下，避免触发封禁\\
+    登录页放在 Compose 里输入倒序（“PB”变“BP”） & 登录页改回普通 View 承载 WebView\\
+    同一件事从群、邮件、BB 多处进来 & 指纹去重、忽略表、同名同时间去重；预览里标出“日程里已经有了”\\
+    AI 识别的费用和隐私 & 默认本机规则；AI / Jev 前有预筛，失败退回规则；密钥加密，识别记录不存原文\\
+    聊天辅助（聊天页浮层）依赖无障碍服务，风险大、难维护 & 2026-10-16 整个删掉，集中做日程主线\\
+    \bottomrule
+  \end{tabularx}
+\end{frame}
+
+\begin{frame}{下一步计划（到决赛）}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.48\textwidth}
+      \begin{block}{补验证}
+        \scriptsize
+        \begin{enumerate}
+          \item 0.11.0 到 0.13.0 在小米、华为真机上回归，包括清理后台后的后台任务
+          \item 用真实账号验证考试安排、科大邮箱、自动重新登录
+          \item 真实微信群通知；真实 AI / Jev 密钥
+          \item 默认 21:00 晚间复盘送达；Android 13 以上真机
+        \end{enumerate}
+      \end{block}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{block}{补功能}
+        \scriptsize
+        \begin{enumerate}
+          \item 待确认队列：低置信度和没日期的先进收件箱，一键加入或忽略；识别改期并提示更新原任务
+          \item 考试、组会的系统闹钟和高优先级提醒；考前一天提醒
+          \item 早晚通知和首页用同一句总结
+          \item 上传给 AI 前去掉手机号、学号、姓名
+          \item 数据层迁到 Room（schema 4）
+        \end{enumerate}
+      \end{block}
+    \end{column}
+  \end{columns}
+  \vspace{4pt}
+  \begin{alertblock}{决赛演示的闭环}
+    \footnotesize 登录统一身份认证 → 课表出现 → 课程群来一条“考场变更” → 判断为紧急 → 日历、提醒到位 → 第二天早上今天页写着新考场。
+  \end{alertblock}
+\end{frame}
+
+\begin{frame}
+  \frametitle{谢谢}
+  \centering
+  \vspace{0.6cm}
+  {\LARGE\bfseries\color{themecolor} 谢谢各位老师和同学}
+
+  \vspace{0.5cm}
+  {\large 欢迎提问}
+
+  \vspace{0.8cm}
+  \footnotesize\muted{蜗壳日程 USTC Scheduler · 当前版本 0.13.0}
+\end{frame}
+
+\end{document}

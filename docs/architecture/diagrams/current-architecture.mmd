@@ -1,21 +1,29 @@
 flowchart LR
-    subgraph EXT["外部输入"]
-        QQN["QQ / 微信<br/>系统通知"]
-        SHARE["系统分享<br/>选中文字"]
+    subgraph IN["输入"]
+        QQN["QQ / 微信 / 其他应用<br/>系统通知"]
+        SHARE["粘贴 / 系统分享<br/>选中文字"]
+        USER["手动记录<br/>重复任务"]
     end
 
-    subgraph APP["蜗壳日程（app 进程，:app + :core:rules）"]
-        ML["MessageListener<br/>通知监听"]
-        MA["MainActivity<br/>今天 / 日程 / 收件箱 / 设置"]
+    subgraph APP["蜗壳日程（:app）"]
+        ML["MessageListener<br/>通知监听 + 群白名单"]
+        MA["MainActivity + Compose 页面<br/>今天 / 日程 / 收件箱 / 设置"]
+        BG["BackgroundSyncService<br/>JobScheduler 每 2 小时"]
+        CR["CampusRepository<br/>:core:campus"]
+        MR["MailRepository<br/>:core:mail"]
+        TRS["TriageService<br/>:core:triage + :core:rules"]
+        RT["RecurringTasks"]
         TS[("TaskStore<br/>SQLite schema 3")]
-        RP["RuleParser<br/>中文截止日期规则"]
-        DP["DailyPlanner<br/>排序 / 计划 / 复盘"]
         CB["CalendarBridge"]
         RS["ReminderScheduler"]
-        RR["ReminderReceiver"]
+        RR["ReminderReceiver<br/>提醒 · 早晚计划"]
         BR["BootReceiver"]
-        SP[("SharedPreferences<br/>settings")]
-        GA["GroupAllowlistStore<br/>群白名单（Kotlin）"]
+    end
+
+    subgraph NET["外部服务"]
+        USTC["统一身份认证<br/>教务 · 第二课堂 · BB · 助教"]
+        MAILS["科大邮箱 IMAP"]
+        LLM["AI 接口 / Jev（可选）"]
     end
 
     subgraph SYS["Android 系统"]
@@ -24,14 +32,22 @@ flowchart LR
         NB["通知栏"]
     end
 
-    QQN --> ML -->|importNotification| TS
-    ML -->|shouldImport| GA
-    MA -->|设置页| GA
-    SHARE --> MA -->|importText / save| TS
-    TS --> RP
+    QQN --> ML -->|judge| TRS
+    SHARE --> MA -->|judgePasted| TRS
+    USER --> MA
+    MA --> RT
+    BG --> CR
+    BG --> MR
+    BG -.->|重连| ML
+    BR --> BG
+    MR -->|judge| TRS
+    TRS -->|importParsed*| TS
+    CR -->|upsertExternal| TS
+    RT -->|upsertExternal| TS
+    MA --> TS
+    CR --> USTC
+    MR --> MAILS
+    TRS -.-> LLM
     TS --> CB --> CP
     TS --> RS --> AM --> RR --> NB
-    RR --> DP
     BR --> RS
-    MA --> DP
-    MA --- SP

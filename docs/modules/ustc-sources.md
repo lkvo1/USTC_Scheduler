@@ -6,7 +6,7 @@
 
 技术细节见 [pyustc 调研](../third%20party%20techniques/pyustc-ustc-services.md)。
 
-## 现在（0.7.3）
+## 现在（0.13.0）
 
 代码在 `:core:campus`（纯 Kotlin，`CampusHttp`、`CookieJar`、`CasClient`、`EamsClient`、`ExamParser`、`YoungClient`、`BbClient`、`CampusSync`），应用侧是 `feature/campus/`。
 
@@ -68,7 +68,7 @@ sealed interface SyncResult {
 | --- | --- | --- |
 | 教学周 | `GET jw.ustc.edu.cn/home/get-current-teach-week` → `weekIndex` | 0.3.0 已接入 |
 | 课表 | `GET /for-std/course-table` 取学生 ID 和学期，再 `GET /for-std/course-table/semester/{学期ID}/print-data/{学生ID}?weekIndex=` | 0.3.0 已接入 |
-| 考试 | `GET /for-std/exam-arrange`（跳到 `/for-std/exam-arrange/info/{学生ID}`），解析页面里 `#exams` 表的 8 列：课堂号、考试类型、课程名、时间、考场、教学楼、校区、说明。页面结构参考 Life@USTC 和 DailyNic 的代码 | 2026-10-13 接入（0.7.3 之后，未发版），真实账号未验证 |
+| 考试 | `GET /for-std/exam-arrange`（跳到 `/for-std/exam-arrange/info/{学生ID}`），解析页面里 `#exams` 表的 8 列：课堂号、考试类型、课程名、时间、考场、教学楼、校区、说明。页面结构参考 Life@USTC 和 DailyNic 的代码 | 2026-10-13 接入，0.7.4 发布，真实账号未验证 |
 | BB 作业和公告 | REST 接口（学期、选课、成绩列、作业正文），退路是日程表 `selectedCalendarEvents`；提交页标题判断是否已交，见 [BB 调研](../third%20party%20techniques/bb-assignments.md) | 0.5.0 作业已接入，2026-10-13 改为只读当前学期、补上没设截止时间的作业；公告没做 |
 | 第二课堂 | `young.ustc.edu.cn` | 0.3.0 已接入（已参与的活动） |
 
