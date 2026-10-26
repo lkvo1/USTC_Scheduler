@@ -256,3 +256,6 @@ TSWLatexianTemp*
 
 # standalone packages
 *.sta
+
+## Unmasked screenshot originals (kept locally, never committed)
+figures/shots/raw/
