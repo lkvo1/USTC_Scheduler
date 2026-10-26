@@ -11,7 +11,7 @@ latexmk -xelatex main.tex      # 或 make
 
 - 用 debug 包造演示数据，不要用真实的群和聊天记录：装好 debug 包后跑 `adb shell am instrument -w -e phase seed_screens cn.edu.ustc.scheduler/.DeviceChecks`，会建 7 个来源为“自动测试”的任务；没有校园登录时还会写一份合成课表。做法和清理方式见 `docs/testing/device-checks.md` 里的 `seed_screens` / `unseed_screens` 和 `cleanup`。
 - 群通知那组图可以用 fixture 发合成通知：`adb shell am broadcast -n cn.edu.ustc.scheduler.fixture/.PostReceiver --es title '课程群' --es text '明天18:00前提交实验报告'`。想拍真实 QQ 的话，用队员自己建的测试群，截图里把群名、头像、昵称打码。
-- 用真实账号拍校园账号页、邮箱页时，学号、姓名、邮箱地址、邮件发件人都要打码。项目文档约定不记录真实群号、群名、成员和聊天原文，截图也一样。
+- 用真实账号拍校园账号页时，学号、姓名要打码。项目文档约定不记录真实群号、群名、成员和聊天原文，截图也一样。
 - 状态栏清掉无关通知；时间尽量在白天，让“今天”页有已过去和未来的课。
 - 除了标明“深色”的那张，其他都用浅色模式，字体大小用系统默认。
 
@@ -27,17 +27,14 @@ latexmk -xelatex main.tex      # 或 make
 | 日程与校园数据 | `schedule-month` | 日程页“月历”，能看到课程、考试和截止 | 手机，浅色 |
 | 日程与校园数据 | `day-24h` | 点某天进入的 24 小时视图 | 手机，浅色 |
 | 日程与校园数据 | `campus-account` | 设置 → 统一身份认证：同步结果（课表、考试、BB 作业列表） | 手机，浅色，学号打码 |
-| 一条群通知变成日程 | `flow-qq-notification` | 通知栏里那条群通知 | 手机，下拉通知栏 |
 | 一条群通知变成日程 | `flow-imported` | 蜗壳发出的“已导入”通知 | 手机，下拉通知栏 |
 | 一条群通知变成日程 | `flow-task-detail` | 点开这条任务的详情面板：标题、截止、来源、原文 | 手机 |
-| 一条群通知变成日程 | `flow-calendar` | 系统日历里“蜗壳日程”日历的这条事件，带提前 15 分钟提醒 | 手机，系统日历应用 |
+| 文字提取等 | `extract-input` | 加号或收件箱里的“从文字提取日程”输入框，填好一段含两三项任务的文字 | 手机 |
 | 文字提取等 | `extract-preview` | 分享或粘贴一段含两三项任务的文字后的“识别到 N 项日程”预览，最好有一项标着“日程里已经有了” | 手机 |
 | 文字提取等 | `recurring-form` | 加号 → “记录重复任务”，输入“这学期每周一上午9:45交电磁学C作业”后的表单 | 手机 |
-| 文字提取等 | `notify-morning` | 08:00 早间计划通知，展开 | 手机，通知栏 |
 | 文字提取等 | `plan-sheet` | 点通知后打开的早间计划（或晚间复盘）面板 | 手机 |
 | 设置等 | `settings-main` | 设置页，能看到“权限与系统”和“后台运行”分组 | 手机 |
 | 设置等 | `triage-settings` | 设置 → 任务识别方式，最好在“试一试”里跑过一句 | 手机 |
-| 设置等 | `mail-account` | 设置 → 科大邮箱，“最近处理的邮件”列表 | 手机，地址和发件人打码 |
 | 设置等 | `wellbeing` | 设置 → 心情与休息主页 | 手机 |
 
-一共 20 张。来不及全拍时，优先拍 `today-phone-light`、`today-tablet`、四张 `flow-*` 和 `extract-preview`，这几张撑得起“实际效果”这一节。
+一共 17 张，现在都有了。原来清单里的群通知原图、系统日历事件、早间计划通知和科大邮箱页不是展示重点，2026-10-26 从幻灯片里拿掉了。`figures/shots/` 里另有几张没放进幻灯片的备用图：`campus-login`、`campus-bb-list`、`plan-sheet-evening`，以及拼成 `settings-main` 的 `settings-permissions` 和 `settings-background`。

@@ -192,7 +192,7 @@
     \end{column}
     \begin{column}{0.42\textwidth}
       \centering
-      \shot{design-growth-lines}{5.6cm}{5.2cm}{今天页时间线的局部特写：细纹表示已过去的时间、蜂蜜色“现在”线、课程块高度即时长}
+      \shot{design-growth-lines}{5.6cm}{5.2cm}{今天页时间线的局部特写：细纹表示已过去的时间、蜂蜜色“现在”线}
     \end{column}
   \end{columns}
 \end{frame}
@@ -208,7 +208,7 @@
 
   \vspace{4pt}
   \footnotesize\raggedright
-  苔绿顶区：日期、第几周、今天几节课几项截止、下一件事还有多久；蜂蜜色提示卡列出还差哪几步权限、哪些任务日期待确认；时间线把课程、考试、第二课堂和截止按时间排好。
+  打开应用先看到今天页。顶区写第几周、今天几节课，以及下一件事还有多久（平板图里是 14:00 的编译原理和技术，还有 4 小时 11 分）。时间线把课程、考试、第二课堂和截止排在一起，已过去的时间画成细纹，做完的划掉；还没开的权限和日期待确认的任务放在蜂蜜色卡片里。平板横屏分两栏，右边是待办和明天。
 \end{frame}
 
 \begin{frame}{效果：日程与校园数据}
@@ -223,53 +223,64 @@
 
   \vspace{4pt}
   \footnotesize\raggedright
-  真实账号 10 月 25 日的同步结果：教务 27 门次课程展开成 263 次上课，1 场考试，第二课堂 40 项活动；BB 上 17 项作业变成待办，并标出提交状态。
+  课程、考试、BB 作业和群里来的任务都在日程页里：清单按日期分组，月历每天下面的色条表示轻松、较忙或紧张，点某一天进 24 小时视图。校园账号页是真实账号 10 月 25 日的同步结果：教务 27 门次课程展开成 263 次上课，1 场考试，第二课堂 40 项活动，BB 上 17 项作业变成待办并标出提交状态。
 \end{frame}
 
-\begin{frame}{效果：一条群通知变成日程}
-  \centering
-  \setlength{\tabcolsep}{3pt}
-  \begin{tabular}{ccccccc}
-    \shot{flow-qq-notification}{2.35cm}{4.6cm}{通知栏里的一条课程群通知（用测试群或 fixture，群名打码）} & \flowarrow &
-    \shot{flow-imported}{2.35cm}{4.6cm}{蜗壳发出的“已导入 1 项”通知} & \flowarrow &
-    \shot{flow-task-detail}{2.35cm}{4.6cm}{任务详情：标题、截止、来源和原文} & \flowarrow &
-    \shot{flow-calendar}{2.35cm}{4.6cm}{系统日历里“蜗壳日程”日历的事件和提前 15 分钟提醒}\\
-    \shotcap{① 群里发通知} & & \shotcap{② 自动识别入库} & & \shotcap{③ 可解释、可撤销} & & \shotcap{④ 写日历、排提醒}
-  \end{tabular}
+\begin{frame}{效果：一条群通知自动变成日程}
+  \begin{columns}[c,totalwidth=\textwidth]
+    \begin{column}{0.44\textwidth}
+      \centering
+      \setlength{\tabcolsep}{2pt}
+      \begin{tabular}{ccc}
+        \shot{flow-imported}{2.3cm}{5.0cm}{蜗壳发出的“已提取 1 项待办”通知} & \flowarrow &
+        \shot{flow-task-detail}{2.3cm}{5.0cm}{任务详情：标题、截止、来源和原文}\\
+        \shotcap{“已提取”通知} & & \shotcap{点开看详情}
+      \end{tabular}
+    \end{column}
+    \begin{column}{0.54\textwidth}
+      \footnotesize
+      \begin{enumerate}
+        \setlength{\itemsep}{3pt}
+        \item QQ 群里有人发了开会通知。蜗壳从系统通知栏读到正文，不用登录 QQ。
+        \item 识别方式（截图里是 AI 接口）判断这是一项任务，取出标题“党支部开会”、时间 11 月 1 日 15:30 和地点 5207，存进本地，再发一条“已提取 1 项待办”。
+        \item 详情里有来源、原文和识别说明。认错了可以直接编辑或删除，删掉的通知不会再导入。
+        \item 任务同时写进系统日历里的“蜗壳日程”日历（详情里显示“已同步系统日历”），提前 15 分钟提醒。
+      \end{enumerate}
 
-  \vspace{4pt}
-  \footnotesize\raggedright
-  2026-10-03（0.1.4）在真实 QQ 9.3.60 上验证过这条链路：一条真实群通知导入为唯一任务，截止时间和日历提醒正确。
+      \medskip
+      \scriptsize\muted{这条链路 10 月 3 日（0.1.4）第一次在真实 QQ 9.3.60 上跑通；截图是 10 月 25 日在 0.13.0 上拍的，群名和昵称已打码。}
+    \end{column}
+  \end{columns}
 \end{frame}
 
-\begin{frame}{效果：从文字提取、重复任务、早晚计划}
+\begin{frame}{效果：文字提取、重复任务、早晚计划}
   \centering
-  \begin{tabular}{cccc}
+  \setlength{\tabcolsep}{2pt}
+  \begin{tabular}{ccccc}
+    \shot{extract-input}{2.45cm}{5.1cm}{“从文字提取日程”的输入框} & \flowarrow &
     \shot{extract-preview}{2.45cm}{5.1cm}{分享或粘贴一段文字后的“识别到 N 项日程”预览，含“日程里已经有了”标记} &
     \shot{recurring-form}{2.45cm}{5.1cm}{“记录重复任务”：一句话识别星期、时刻和结束日期} &
-    \shot{notify-morning}{2.45cm}{5.1cm}{08:00 早间计划通知（展开）} &
     \shot{plan-sheet}{2.45cm}{5.1cm}{点通知后打开的早间计划 / 晚间复盘面板}\\
-    \shotcap{文字提取预览} & \shotcap{重复任务} & \shotcap{早间计划通知} & \shotcap{计划面板}
+    \shotcap{粘贴一段话} & & \shotcap{预览识别出的 3 项} & \shotcap{重复任务} & \shotcap{早间计划}
   \end{tabular}
 
   \vspace{4pt}
   \footnotesize\raggedright
-  系统分享、选中文字、收件箱粘贴框都走同一个“从文字提取日程”预览；保存前能看到每一项的截止时间和解析说明。
+  群通知以外，用户也可以自己把事情交给蜗壳。系统分享、选中文字和收件箱粘贴框进同一个预览：例子里识别出 3 项，第一项日程里已经有了，保存时跳过。重复任务一句话就能填好星期、时刻和结束日期。每天 08:00、21:00 各发一次计划通知，点开是按截止排好的清单。
 \end{frame}
 
-\begin{frame}{效果：设置、识别方式与“心情与休息”}
+\begin{frame}{效果：设置、任务识别方式、心情与休息}
   \centering
-  \begin{tabular}{cccc}
+  \begin{tabular}{ccc}
     \shot{settings-main}{2.45cm}{5.1cm}{设置页（权限与系统、后台运行分组）} &
     \shot{triage-settings}{2.45cm}{5.1cm}{任务识别方式：关键词规则 / AI 接口 / Jev，“试一试”} &
-    \shot{mail-account}{2.45cm}{5.1cm}{科大邮箱页：最近处理的邮件（打码）} &
     \shot{wellbeing}{2.45cm}{5.1cm}{心情与休息：找人聊聊、一分钟呼吸、担心清单}\\
-    \shotcap{设置} & \shotcap{任务识别方式} & \shotcap{科大邮箱} & \shotcap{心情与休息}
+    \shotcap{设置} & \shotcap{任务识别方式} & \shotcap{心情与休息}
   \end{tabular}
 
   \vspace{4pt}
   \footnotesize\raggedright
-  “心情与休息”的文字不用感叹号、不说“应该”，不做诊断；心情记录、担心清单和去向规划只存在手机上，文字加密。
+  设置页写明每项权限开没开，后台运行受限时去哪里改。任务识别方式可以先“试一试”，看当前设置会识别出什么，不会真的添加。“心情与休息”的文字不用感叹号、不说“应该”，不做诊断；心情记录、担心清单和去向规划只存在手机上，文字加密。
 \end{frame}
 
 % =====================================================================
@@ -344,7 +355,7 @@
   \muted{产品代码约 2 万行（Kotlin 为主），另有约 4{,}600 行 JVM 单元测试和 2{,}700 行 debug 真机检查。纯 JVM 模块不依赖 Android，网络流程都对着本地假服务器测试。}
 \end{frame}
 
-\begin{frame}{数据流：一条通知的旅程}
+\begin{frame}{数据流：一条通知经过的六步}
   \centering
   \begin{tikzpicture}[x=1cm,y=1cm]
     \node[box, minimum width=1.9cm, minimum height=0.95cm] (s1) at (0,0) {① 系统通知\\[-1pt]{\tiny 单条 / 多行 / 多条消息}};
@@ -799,6 +810,7 @@
           \item 真实 QQ 群通知 → 任务 → 日历提醒（P780）
           \item 统一身份认证登录、课表、第二课堂、BB 作业（真实账号，MatePad Pro）
           \item 助教系统独立同步 3.3 秒，读到 1 门课程、16 项工作（真实账号，小米手机）
+          \item 0.13.0 日常使用（10 月 25 日截图）：考试安排同步到 1 场考试；AI 接口用真实密钥识别真实 QQ 群消息并写入日历；一句话建重复任务
           \item 提醒：强停重开、通知开关恢复、短时 Doze、默认 08:00 早间计划送达
           \item Compose 四个页签的浅色和深色模式（Xiaomi Pad 8）
           \item 更新服务器经公网拉取、验签、核对哈希
@@ -806,13 +818,13 @@
       \end{block}
     \end{column}
     \begin{column}{0.48\textwidth}
-      \begin{alertblock}{只在单元测试或模拟器上验证}
+      \begin{alertblock}{还没在真实环境验证}
         \scriptsize
         \begin{itemize}
-          \item 考试安排、科大邮箱、自动重新登录：没用真实账号跑过
-          \item 0.11.0 新界面、重复任务、后台同步：两台模拟器通过，真机没回归
+          \item 科大邮箱、自动重新登录：没用真实账号跑过
+          \item 新界面和重复任务在真机上用过，但没跑真机检查；后台同步只在两台模拟器上通过
           \item 国产系统清理后台后，后台任务还会不会运行
-          \item 真实微信通知；AI / Jev 用真实密钥识别真实群消息
+          \item 微信通知读得到，也交给了 AI 判断，但还没有一条微信消息导入成任务；Jev 没用真实密钥跑过
           \item 心情与休息的真机走查
           \item 手机上收到应用内更新并安装
         \end{itemize}
@@ -846,8 +858,8 @@
         \scriptsize
         \begin{enumerate}
           \item 0.11.0 到 0.13.0 在小米、华为真机上回归，包括清理后台后的后台任务
-          \item 用真实账号验证考试安排、科大邮箱、自动重新登录
-          \item 真实微信群通知；真实 AI / Jev 密钥
+          \item 用真实账号验证科大邮箱和自动重新登录
+          \item 真实微信群消息导入成任务；Jev 用真实密钥
           \item 默认 21:00 晚间复盘送达；Android 13 以上真机
         \end{enumerate}
       \end{block}

@@ -3,8 +3,7 @@
 `main.tex` 是 2026 年 10 月中期汇报的幻灯片（16:9，35 页），内容对应 0.13.0。主题色换成了应用的苔绿（`DESIGN.md` 的 moss-shell `#1E4A3B`），中文用微软雅黑、西文用 Segoe UI，没有这两款字体时退回 ctex 默认字体。
 
 - 编译：在本目录运行 `latexmk -xelatex main.tex`（或 `make`），需要 XeLaTeX。
-- 截图：清单在 [SHOTS.md](SHOTS.md)。把图片按清单里的文件名放进 `figures/shots/`，重新编译即可替换占位框。
-- 填写：封面的报告人和团队成员（`\author`）还是 `XXX`。
+- 截图：清单在 [SHOTS.md](SHOTS.md)，图片在 `figures/shots/`。某张图不存在时，那个位置显示虚线占位框。打码前的原图放在 `figures/shots/raw/`，不进版本库。
 
 下面是模板原来的说明。
 
