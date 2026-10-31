@@ -159,8 +159,8 @@
     \end{column}
   \end{columns}
   \vspace{4pt}
-  \begin{alertblock}{边界（合规）}
-    \footnotesize 不读 QQ / 微信数据库，不 hook，不自动发消息，不碰支付界面；只用用户本人的统一身份认证账号。
+  \begin{alertblock}{边界}
+    \footnotesize 不读 QQ / 微信数据库，不自动发消息，不碰支付界面；只用用户本人的统一身份认证账号。
   \end{alertblock}
 \end{frame}
 
@@ -168,7 +168,7 @@
 \section{设计与效果}
 % =====================================================================
 
-\begin{frame}{设计语言：蜗壳 · 生长纹}
+\begin{frame}{UI 设计}
   \begin{columns}[T,totalwidth=\textwidth]
     \begin{column}{0.56\textwidth}
       \small
@@ -176,10 +176,9 @@
 
       \medskip
       \begin{itemize}\footnotesize
-        \item Material 3 的导航、控件和对话框，返回走系统手势
-        \item 手机底部导航栏；600dp 起换成侧边导航，今天页分两栏
-        \item 浅色 / 深色两套颜色，正文对比度达到 WCAG AA
-        \item 按 impeccable 设计流程做，设计决策写在 \code{DESIGN.md}
+        \item 导航、控件和对话框，返回操作跟随系统手势
+        \item 手机底部导航栏；平板换成侧边导航，今天页分两栏
+        \item 浅色 / 深色两套颜色，文字对比度合适
       \end{itemize}
 
       \medskip
@@ -223,7 +222,7 @@
 
   \vspace{4pt}
   \footnotesize\raggedright
-  课程、考试、BB 作业和群里来的任务都在日程页里：清单按日期分组，月历每天下面的色条表示轻松、较忙或紧张，点某一天进 24 小时视图。校园账号页是真实账号 10 月 25 日的同步结果：教务 27 门次课程展开成 263 次上课，1 场考试，第二课堂 40 项活动，BB 上 17 项作业变成待办并标出提交状态。
+  课程、考试、BB 作业和群里来的任务都在日程页里：清单按日期分组，月历每天下面的色条表示轻松、较忙或紧张，点某一天进 24 小时视图。
 \end{frame}
 
 \begin{frame}{效果：一条群通知自动变成日程}
@@ -247,9 +246,7 @@
         \item 任务同时写进系统日历里的“蜗壳日程”日历（详情里显示“已同步系统日历”），提前 15 分钟提醒。
       \end{enumerate}
 
-      \medskip
-      \scriptsize\muted{这条链路 10 月 3 日（0.1.4）第一次在真实 QQ 9.3.60 上跑通；截图是 10 月 25 日在 0.13.0 上拍的，群名和昵称已打码。}
-    \end{column}
+      \end{column}
   \end{columns}
 \end{frame}
 
@@ -331,29 +328,7 @@
   \end{tikzpicture}
 \end{frame}
 
-\begin{frame}{工程模块划分}
-  \scriptsize
-  \renewcommand{\arraystretch}{1.12}
-  \begin{tabularx}{\textwidth}{@{}l l L r@{}}
-    \toprule
-    \textbf{Gradle 模块} & \textbf{类型} & \textbf{内容} & \textbf{代码行}\\
-    \midrule
-    \code{:app} & Android 应用 & Activity、Service、Receiver；15 个 \code{feature} 功能包的 Compose 页面和逻辑 & 13{,}500\\
-    \code{:core:rules} & 纯 Java & \code{Task}、\code{RuleParser}（中文截止日期）、\code{DailyPlanner}（排序、早晚计划） & 580\\
-    \code{:core:campus} & 纯 Kotlin & 统一身份认证、教务课表和考试、第二课堂、BB；自写 \code{CookieJar} & 2{,}190\\
-    \code{:core:triage} & 纯 Kotlin & 关键词规则 / AI 接口（OpenAI 兼容、Anthropic、Gemini）/ Jev & 590\\
-    \code{:core:mail} & 纯 Kotlin & 只读 IMAP 客户端、MIME 解码（编码词、GBK）、正文清理 & 830\\
-    \code{:core:update} & 纯 Kotlin & 签名清单（ECDSA P-256）、强制更新规则、下载校验 & 380\\
-    \code{:core:designsystem} & Android 库 & Material 3 主题“蜗壳 · 生长纹”和通用组件 & 1{,}220\\
-    \code{:tools:update-publisher} & 桌面工具 & 生成密钥、打包签名清单、核对；不进 APK & 190\\
-    \code{:fixture} & Android 应用 & 发合成通知的测试应用 & 70\\
-    \bottomrule
-  \end{tabularx}
 
-  \vspace{6pt}
-  \footnotesize
-  \muted{产品代码约 2 万行（Kotlin 为主），另有约 4{,}600 行 JVM 单元测试和 2{,}700 行 debug 真机检查。纯 JVM 模块不依赖 Android，网络流程都对着本地假服务器测试。}
-\end{frame}
 
 \begin{frame}{数据流：一条通知经过的六步}
   \centering
@@ -382,7 +357,7 @@
       \end{block}
     \end{column}
     \begin{column}{0.48\textwidth}
-      \begin{block}{本地是唯一真相来源}
+      \begin{block}{本地显示}
         \footnotesize 日历和提醒失败不影响本地保存；拿到权限后补写日历、重排提醒。
       \end{block}
     \end{column}
@@ -418,29 +393,6 @@
       \end{alertblock}
     \end{column}
   \end{columns}
-\end{frame}
-
-\begin{frame}{中文截止日期规则 RuleParser（真实运行结果）}
-  \scriptsize
-  \renewcommand{\arraystretch}{1.05}
-  \begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{4.5cm} >{\raggedright\arraybackslash}p{2.6cm} >{\raggedright\arraybackslash}p{1.75cm} L@{}}
-    \toprule
-    \textbf{输入}（参照：10 月 20 日周二 10:00） & \textbf{提取的标题} & \textbf{截止} & \textbf{说明}\\
-    \midrule
-    请大家明晚8点前在BB上提交实验报告 & 在BB上提交实验报告 & 10-21 20:00 & “明晚”加“8点”合成晚上 8 点\\
-    下周三下午3点半在3C201开组会 & 在3C201开组会 & 10-28 15:30 & 中文时段和“半”\\
-    第8周周三晚上7点期中考试 & 期中考试 & 10-21 19:00 & 按教务同步到的第 1 教学周（8 月 31 日）换算\\
-    10月30日前完成选课确认 & 完成选课确认 & 10-30 23:59 & 没写时刻，暂按 23:59，备注提示可改\\
-    明天18:00前：1. 上传PPT 2. 填写分工表 & 上传PPT；填写分工表 & 两项都是 10-21 18:00 & 日期标题由下面的列表继承\\
-    考试改到下周一上午9点 & 考试 & 10-26 09:00 & 取“改到”后的日期，提示核对旧日程\\
-    明天8点集合 & 集合 & \textcolor{honeytext}{待确认} & 没说上午还是下午，不猜\\
-    我在开会，晚点回你 & \muted{不导入} & — & 关键词模式默认要求有日期\\
-    \bottomrule
-  \end{tabularx}
-
-  \vspace{5pt}
-  \footnotesize
-  这是可解释的本地规则：先按换行、分号、句号拆句，有任务语义的句子才解析；有歧义（多个时刻、跨日、周期）就标“待确认”，不排提醒。\code{:core:rules} 的断言套件可以脱离 Gradle 单独运行。
 \end{frame}
 
 \begin{frame}{任务识别：三种方式可选}
@@ -480,85 +432,14 @@
       \medskip
       \begin{itemize}
         \item 预筛：AI / Jev 默认只收到含日期或任务词的通知，闲聊不上传、不花钱
-        \item 失败退回：没配置、断网、4xx / 5xx、格式不对时改用关键词规则
-        \item 只允许 HTTPS，不跟随重定向；429、503 指数退避重试
-        \item 识别记录只存来源、模式、是否导入和原因，不存原文
+        \item 失败退回：没配置、断网、格式不对时改用关键词规则
+        \item 只允许 HTTPS，不跟随重定向
+        \item 识别记录保存来源、模式、是否导入和原因
       \end{itemize}
     \end{column}
   \end{columns}
 \end{frame}
-
-\begin{frame}{校园数据：统一身份认证与各数据源}
-  \begin{columns}[T,totalwidth=\textwidth]
-    \begin{column}{0.50\textwidth}
-      \centering
-      \begin{tikzpicture}[x=1cm,y=1cm]
-        \node[box, minimum width=1.35cm, font=\tiny] at (0,0) {用户 · WebView};
-        \node[box, minimum width=1.35cm, font=\tiny] at (1.65,0) {Keystore};
-        \node[box, minimum width=1.35cm, font=\tiny] at (3.3,0) {统一身份认证};
-        \node[box, minimum width=1.35cm, font=\tiny] at (4.95,0) {教务 · BB};
-        \foreach \x in {0,1.65,3.3,4.95} \draw[growth, line width=0.5pt] (\x,-0.3) -- (\x,-4.2);
-        \draw[arr] (0,-0.7) -- node[note, above]{登录（含验证码）} (3.3,-0.7);
-        \draw[arr] (3.3,-1.2) -- node[note, above]{\ttfamily SOURCEID\_TGC} (1.65,-1.2);
-        \node[note, fill=mint, inner sep=1.5pt] at (1.65,-1.55) {AES-GCM 加密保存};
-        \draw[arr] (1.65,-2.1) -- node[note, above]{同步时带 TGC 要 ticket} (3.3,-2.1);
-        \draw[arr] (3.3,-2.6) -- node[note, above]{302 不跟随，取 ticket} (1.65,-2.6);
-        \draw[arr] (1.65,-3.1) -- node[note, above, pos=0.6]{用 ticket 换会话} (4.95,-3.1);
-        \draw[arr] (4.95,-3.65) -- node[note, above, pos=0.4]{课表 · 考试 · 作业} (1.65,-3.65);
-      \end{tikzpicture}
-    \end{column}
-    \begin{column}{0.48\textwidth}
-      \scriptsize
-      \begin{itemize}
-        \item \textbf{教务}：学期、当前教学周，课表展开成每次上课；考试安排页解析 8 列表格，考试变成待办，开考前提醒
-        \item \textbf{BB}：校外先过认证网关；REST 接口取当前学期的课和成绩列。没设截止的从作业说明里识别（“本次DDL为10月19号7：49”）；读提交页判断是否已交
-        \item \textbf{第二课堂}：AES-CBC 加密参数，读已参与的活动
-        \item \textbf{助教系统}：复用登录，读已录用课程、岗位要求、周 / 月汇报和未读通知
-        \item \textbf{失败隔离}：数据源各自独立，一个失败就保留它上次的结果；快照以 JSON 缓存
-        \item \textbf{自动重新登录}（可选）：保存学号密码，TGC 失效时后台登录一次；密码被拒、要验证码就停下
-      \end{itemize}
-    \end{column}
-  \end{columns}
-\end{frame}
-
-\begin{frame}{任务存储：几个入口，一套去重}
-  \begin{columns}[T,totalwidth=\textwidth]
-    \begin{column}{0.53\textwidth}
-      \scriptsize
-      \renewcommand{\arraystretch}{1.1}
-      \begin{tabularx}{\textwidth}{@{}l L@{}}
-        \toprule
-        \textbf{入口} & \textbf{语义}\\
-        \midrule
-        \code{importParsedText} & 用户主动（粘贴、分享），不查忽略表\\
-        \code{importParsedNotification} & 自动导入（通知、邮件），遵守忽略表\\
-        \code{upsertExternal} & 外部数据源按键更新：BB、考试、助教、重复任务\\
-        \code{removeExternal} & BB 完整同步后移除 BB 上已经没有的作业\\
-        \bottomrule
-      \end{tabularx}
-
-      \medskip
-      键的例子：\code{bb:}成绩列 ID；\code{exam:}课堂号:课程名:考试类型；\code{repeat:}规则 ID:日期T时刻。
-
-      \medskip
-      BB 以 BB 为准：用户删掉的作业只要 BB 上还有就会回来，不想提醒就标完成。考试和助教任务遵守用户的删除。
-    \end{column}
-    \begin{column}{0.45\textwidth}
-      \centering
-      \begin{tikzpicture}[x=1cm,y=1cm]
-        \node[box, minimum width=5.4cm] (g1) at (0,1.5) {SHA-256 指纹（来源 + 标题 + 原文 + 截止）\\[-1pt]{\tiny 数据库唯一约束，并发也不会重复}};
-        \node[box, minimum width=5.4cm] (g2) at (0,0.45) {忽略表 \code{ignored\_imports}\\[-1pt]{\tiny 删掉的自动任务，同一通知不再导入}};
-        \node[box, minimum width=5.4cm] (g3) at (0,-0.6) {同名同时间（到分钟）\\[-1pt]{\tiny 不同来源说的是同一件事时跳过}};
-        \node[hot, minimum width=5.4cm] (ok) at (0,-1.6) {保存，写日历，排提醒};
-        \draw[arr] (g1) -- (g2); \draw[arr] (g2) -- (g3); \draw[arr] (g3) -- (ok);
-      \end{tikzpicture}
-
-      \vspace{3pt}
-      \scriptsize\raggedright
-      并发：锁顺序固定为“实例锁 → 全局写锁”。恢复提醒只传任务 ID，在锁内重读最新任务，旧快照不会覆盖新改动。
-    \end{column}
-  \end{columns}
-\end{frame}
+      
 
 \begin{frame}{提醒、日历和后台运行}
   \begin{columns}[T,totalwidth=\textwidth]
@@ -669,88 +550,6 @@
   \end{columns}
 \end{frame}
 
-% =====================================================================
-\section{工程实践}
-% =====================================================================
-
-\begin{frame}{技术栈}
-  \footnotesize
-  \renewcommand{\arraystretch}{1.12}
-  \begin{tabularx}{\textwidth}{@{}l L@{}}
-    \toprule
-    \textbf{方面} & \textbf{选型}\\
-    \midrule
-    平台 & 原生 Android，minSdk 26（Android 8.0），target / compile SDK 35，字节码 Java 17\\
-    语言 & Kotlin 2.1.21 为主；规则和几个平台类保留 Java（新功能一律 Kotlin，旧类大改时才转）\\
-    界面 & Jetpack Compose（BOM 2025.05.00）+ Material 3，自建设计系统 \code{:core:designsystem}\\
-    构建 & Gradle 8.11.1 Kotlin DSL、版本目录 \code{libs.versions.toml}，AGP 8.9.2；lint 出错即失败\\
-    存储 & SQLite（手写 \code{SQLiteOpenHelper}，schema 3）、SharedPreferences、JSON 快照\\
-    网络 & \code{HttpURLConnection} 加自写 \code{CookieJar}；IMAP 直接走 TLS socket；没有引入 OkHttp\\
-    系统能力 & 通知监听服务、AlarmManager、Calendar Provider、JobScheduler、PackageInstaller\\
-    安全 & Android Keystore AES-GCM；ECDSA P-256 签名清单；固定信任的自签名证书\\
-    AI & OpenAI 兼容 / Anthropic / Gemini 三种协议；Jev 判断模型（OpenRouter 等服务商）\\
-    测试 & JUnit 4、本地假服务器、debug instrumentation 真机检查、Python 脚本、两台 Android 15 模拟器\\
-    \bottomrule
-  \end{tabularx}
-\end{frame}
-
-\begin{frame}{测试体系：只把跑过的写成“通过”}
-  \begin{columns}[T,totalwidth=\textwidth]
-    \begin{column}{0.44\textwidth}
-      \centering
-      \begin{tikzpicture}[x=1cm,y=1cm]
-        \fill[themecolor] (-0.9,2.2) -- (0.9,2.2) -- (1.5,1.2) -- (-1.5,1.2) -- cycle;
-        \node[white, font=\tiny, align=flush center] at (0,1.65) {真实验证\\真机 · 真实账号};
-        \fill[brand] (-1.5,1.1) -- (1.5,1.1) -- (2.15,0.05) -- (-2.15,0.05) -- cycle;
-        \node[white, font=\tiny, align=flush center] at (0,0.55) {真机检查 \code{DeviceChecks}\\fixture 合成通知 · 模拟器};
-        \fill[mint] (-2.15,-0.05) -- (2.15,-0.05) -- (2.8,-1.15) -- (-2.8,-1.15) -- cycle;
-        \node[font=\tiny, align=flush center, text=themecolor] at (0,-0.6) {289 个 JVM 单元测试\\假服务器：校园 · AI · 邮箱 · 更新};
-      \end{tikzpicture}
-    \end{column}
-    \begin{column}{0.54\textwidth}
-      \scriptsize
-      \begin{itemize}
-        \item \textbf{单元测试}：纯 JVM 模块对着 \code{FakeCampusServer}、\code{FakeApi}、\code{FakeImapServer}、\code{FakeUpdateServer} 测登录、解析、重试和失败退回；10 月 24 日重跑 289 个全部通过
-        \item \textbf{真机检查}：debug 包里的 instrumentation，按阶段跑（\code{core}、\code{ui}、\code{reminder\_lifecycle}、\code{import\_deletion} 等），靠无障碍文字定位控件
-        \item \textbf{外部脚本}：Python 驱动 adb，覆盖重启、Doze、强停重开、批量通知、日历撤权、后台任务；脚本自己也有测试
-        \item \textbf{设备}：P780（Android 11）、华为 MatePad Pro（HarmonyOS 4.2）、Xiaomi Pad 8（HyperOS 3.0）、小米手机，以及两台 Android 15 模拟器
-        \item \textbf{发版前}：全部单元测试、\code{lintDebug} 0 错误、release 构建，发布后经公网核对签名和哈希
-      \end{itemize}
-    \end{column}
-  \end{columns}
-\end{frame}
-
-\begin{frame}{迭代节奏}
-  \centering
-  \begin{tikzpicture}[x=0.94cm,y=1cm]
-    \draw[growth, line width=1.2pt] (-0.4,0) -- (14.3,0);
-    \foreach \x/\d/\v/\t/\p in {
-      0.4/10-02/0.1/本地闭环：通知、规则、日历、提醒/1,
-      2.3/10-09/0.2–0.3/Kotlin 迁移；统一身份认证、课表/-1,
-      4.2/10-11/0.4–0.5/识别方式；BB 作业/1,
-      6.1/10-13/0.6–0.7.4/助教；应用内更新；考试/-1,
-      8.0/10-16/0.8/科大邮箱；心情与休息/1,
-      9.6/10-17/0.9/自动重新登录/-1,
-      11.2/10-19/0.10/粘贴也按识别方式判断/1,
-      13.2/10-20/0.11–0.13/界面重新设计；重复任务；后台同步/-1} {
-      \fill[themecolor] (\x,0) circle (0.09);
-      \node[font=\tiny\bfseries, text=honeytext] at (\x,0.3*\p) {\d};
-      \node[font=\scriptsize\bfseries, text=themecolor] at (\x,0.65*\p) {\v};
-      \node[note, text width=2.4cm] at (\x,1.2*\p) {\t};
-    }
-  \end{tikzpicture}
-
-  \vspace{10pt}
-  \begin{columns}[T,totalwidth=\textwidth]
-    \begin{column}{0.24\textwidth}\centering{\Large\bfseries\color{themecolor} 68}\\\scriptsize 次提交（9 月 30 日建仓）\end{column}
-    \begin{column}{0.24\textwidth}\centering{\Large\bfseries\color{themecolor} 0.13.0}\\\scriptsize 当前版本（10 月 20 日）\end{column}
-    \begin{column}{0.24\textwidth}\centering{\Large\bfseries\color{themecolor} 11}\\\scriptsize 个 release 版经应用内更新发布\end{column}
-    \begin{column}{0.24\textwidth}\centering{\Large\bfseries\color{themecolor} 2 万行}\\\scriptsize Kotlin / Java 产品代码\end{column}
-  \end{columns}
-
-  \vspace{6pt}
-  \footnotesize\muted{每天的改动、测试结果和没测的部分都记在 \code{docs/log/} 下按日期的文件里；需求验证状态在 \code{docs/testing/acceptance.md}。}
-\end{frame}
 
 % =====================================================================
 \section{进展计划}
@@ -784,10 +583,8 @@
         F9 & 考试安排同步 & \stdone\\
         F10 & BB 作业（公告未做） & \stpart\\
         F11 & 科研与组会 & \stpart\\
-        F12 & 改期通知对上原任务 & \stpart\\
-        F13 & 聊天辅助升级 & \stcancel\\
-        F14 & 真实微信验证 & \sttodo\\
-        F15 & 情绪支持与压力疏导 & \stdone\\
+        F12 & 聊天辅助升级 & \stcancel\\
+        F13 & 情绪支持与压力疏导 & \stdone\\
         \bottomrule
       \end{tabularx}
     \end{column}
@@ -798,89 +595,27 @@
   计划外新增并已发布：助教管理（0.6）、应用内更新（0.7）、科大邮箱（0.8）、重复任务和导入去重（0.12）、后台同步（0.13）。
 
   \smallskip
-  \muted{F4 已有是否任务、类别、紧急度，缺改期识别和建议动作；F5 缺系统闹钟和高优先级弹窗；F8 缺“建议加入”的待确认队列；F11 组会可以记成重复任务，但没有单独分类；F12 目前只提示核对旧日程，不自动改。}
+  \muted{F4 已有是否任务、类别、紧急度，缺改期识别和建议动作；F5 缺系统闹钟和高优先级弹窗；F8 缺“建议加入”的待确认队列；F11 组会可以记成重复任务，但没有单独分类。}
 \end{frame}
+  
 
-\begin{frame}{验证到了哪一步}
+\begin{frame}{下一步计划}
   \begin{columns}[T,totalwidth=\textwidth]
-    \begin{column}{0.48\textwidth}
-      \begin{block}{真实环境验证过}
-        \scriptsize
-        \begin{itemize}
-          \item 真实 QQ 群通知 → 任务 → 日历提醒（P780）
-          \item 统一身份认证登录、课表、第二课堂、BB 作业（真实账号，MatePad Pro）
-          \item 助教系统独立同步 3.3 秒，读到 1 门课程、16 项工作（真实账号，小米手机）
-          \item 0.13.0 日常使用（10 月 25 日截图）：考试安排同步到 1 场考试；AI 接口用真实密钥识别真实 QQ 群消息并写入日历；一句话建重复任务
-          \item 提醒：强停重开、通知开关恢复、短时 Doze、默认 08:00 早间计划送达
-          \item Compose 四个页签的浅色和深色模式（Xiaomi Pad 8）
-          \item 更新服务器经公网拉取、验签、核对哈希
-        \end{itemize}
-      \end{block}
-    \end{column}
-    \begin{column}{0.48\textwidth}
-      \begin{alertblock}{还没在真实环境验证}
-        \scriptsize
-        \begin{itemize}
-          \item 科大邮箱、自动重新登录：没用真实账号跑过
-          \item 新界面和重复任务在真机上用过，但没跑真机检查；后台同步只在两台模拟器上通过
-          \item 国产系统清理后台后，后台任务还会不会运行
-          \item 微信通知读得到，也交给了 AI 判断，但还没有一条微信消息导入成任务；Jev 没用真实密钥跑过
-          \item 心情与休息的真机走查
-          \item 手机上收到应用内更新并安装
-        \end{itemize}
-      \end{alertblock}
-    \end{column}
-  \end{columns}
-\end{frame}
-
-\begin{frame}{遇到的问题和做法}
-  \scriptsize
-  \renewcommand{\arraystretch}{1.18}
-  \begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{4.1cm} L@{}}
-    \toprule
-    \textbf{问题} & \textbf{做法}\\
-    \midrule
-    国产系统清理后台，通知监听断开 & 三个时机自动重连；后台任务；“后台运行”分组按品牌提示自启动和电池优化（真机待验证）\\
-    学校系统没有公开接口，页面会改版 & 数据源各自失败、保留上次结果；解析逻辑对着假服务器和保存下来的去标识化页面测试\\
-    统一身份认证凭据过期快 & 可选保存学号密码在后台重登；遇到验证码、短信验证或密码被拒立即停下，避免触发封禁\\
-    登录页放在 Compose 里输入倒序（“PB”变“BP”） & 登录页改回普通 View 承载 WebView\\
-    同一件事从群、邮件、BB 多处进来 & 指纹去重、忽略表、同名同时间去重；预览里标出“日程里已经有了”\\
-    AI 识别的费用和隐私 & 默认本机规则；AI / Jev 前有预筛，失败退回规则；密钥加密，识别记录不存原文\\
-    聊天辅助（聊天页浮层）依赖无障碍服务，风险大、难维护 & 2026-10-16 整个删掉，集中做日程主线\\
-    \bottomrule
-  \end{tabularx}
-\end{frame}
-
-\begin{frame}{下一步计划（到决赛）}
-  \begin{columns}[T,totalwidth=\textwidth]
-    \begin{column}{0.48\textwidth}
-      \begin{block}{补验证}
-        \scriptsize
-        \begin{enumerate}
-          \item 0.11.0 到 0.13.0 在小米、华为真机上回归，包括清理后台后的后台任务
-          \item 用真实账号验证科大邮箱和自动重新登录
-          \item 真实微信群消息导入成任务；Jev 用真实密钥
-          \item 默认 21:00 晚间复盘送达；Android 13 以上真机
-        \end{enumerate}
-      \end{block}
-    \end{column}
     \begin{column}{0.48\textwidth}
       \begin{block}{补功能}
         \scriptsize
         \begin{enumerate}
           \item 待确认队列：低置信度和没日期的先进收件箱，一键加入或忽略；识别改期并提示更新原任务
           \item 考试、组会的系统闹钟和高优先级提醒；考前一天提醒
-          \item 早晚通知和首页用同一句总结
           \item 上传给 AI 前去掉手机号、学号、姓名
-          \item 数据层迁到 Room（schema 4）
+          \item 添加 OCR 功能，识别图片通知
+          \item UI 进一步美化，提高美观度
+          \item 
         \end{enumerate}
       \end{block}
     \end{column}
   \end{columns}
   \vspace{4pt}
-  \begin{alertblock}{决赛演示的闭环}
-    \footnotesize 登录统一身份认证 → 课表出现 → 课程群来一条“考场变更” → 判断为紧急 → 日历、提醒到位 → 第二天早上今天页写着新考场。
-  \end{alertblock}
 \end{frame}
 
 \begin{frame}
