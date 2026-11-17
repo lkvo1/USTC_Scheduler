@@ -33,7 +33,7 @@ import java.util.concurrent.Executors
 
 /**
  * Settings → 重复任务: every repeating task with its pattern, end and what is left; tapping one asks
- * whether to stop it. New ones are written from the add sheet's "记录重复任务".
+ * whether to stop it. New rules are created from the task recorder.
  */
 class RecurringListActivity : ComponentActivity() {
     private val worker = Executors.newSingleThreadExecutor()
@@ -69,7 +69,7 @@ class RecurringListActivity : ComponentActivity() {
         SubpageScaffold(title = "重复任务", onBack = ::finish) {
             item(key = "list") {
                 if (rules.isEmpty()) {
-                    EmptyState("还没有重复任务", "在“今天”或“日程”的加号里选“记录重复任务”，一句话写下每周固定要做的事。")
+                    EmptyState("还没有重复任务", "点“今天”或“日程”的加号，在“手动记录”里打开“重复任务”。")
                 } else {
                     GroupedSection(
                         footer = "每次只提前加上最近的一次；删掉某一次就是跳过那一周。点一项可以停止它。",

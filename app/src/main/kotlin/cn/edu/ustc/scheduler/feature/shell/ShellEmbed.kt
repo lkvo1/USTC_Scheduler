@@ -39,8 +39,8 @@ object ShellEmbed {
     /** Width from which the rail replaces the bottom bar (Material's medium window class). */
     const val RAIL_WIDTH_DP = 600
 
-    private val TITLES = listOf("今天", "日程", "收件箱", "设置")
-    private val ICONS = listOf(R.drawable.ic_tab_today, R.drawable.ic_tab_schedule, R.drawable.ic_tab_inbox, R.drawable.ic_tab_settings)
+    private val TITLES = listOf("今天", "日程", "设置")
+    private val ICONS = listOf(R.drawable.ic_tab_today, R.drawable.ic_tab_schedule, R.drawable.ic_tab_settings)
 
     @JvmStatic
     fun navigation(activity: ComponentActivity, selected: Int, wide: Boolean, onSelect: IntConsumer): View = ComposeView(activity).apply {

@@ -14,6 +14,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -54,22 +56,29 @@ private val END_DATE = DateTimeFormatter.ofPattern("M月d日 EEE", Locale.CHINA)
  * it will come and when the next one is. A full-screen dialog on phones, like the task form.
  */
 @Composable
-internal fun RecurringDialog(initial: String, term: Term?, onSave: (RecurringRule) -> Unit, onDismiss: () -> Unit) {
+internal fun RecurringForm(
+    initial: String,
+    titleState: MutableState<String>,
+    term: Term?,
+    onSave: (RecurringRule) -> Unit,
+    onDismiss: () -> Unit,
+    header: @Composable () -> Unit,
+) {
     val colors = UstcTheme.colors
     val type = UstcTheme.typography
     val today = remember { LocalDate.now(CAMPUS_ZONE) }
     val termEnd = term?.last?.takeIf { !it.isBefore(today) }
-    var sentence by remember { mutableStateOf(initial) }
-    var title by remember { mutableStateOf("") }
-    var days by remember { mutableStateOf(emptySet<DayOfWeek>()) }
-    var time by remember { mutableStateOf<LocalTime?>(null) }
+    var sentence by rememberSaveable { mutableStateOf(initial) }
+    var title by titleState
+    var days by rememberSaveable { mutableStateOf(emptySet<DayOfWeek>()) }
+    var time by rememberSaveable { mutableStateOf<LocalTime?>(null) }
     // 0 每周, 1 每两周, 2 单周, 3 双周 (the last two only when the semester's weeks are known).
-    var cycle by remember { mutableIntStateOf(0) }
-    var start by remember { mutableStateOf(today) }
-    var end by remember { mutableStateOf(termEnd) }
-    var endNote by remember { mutableStateOf(if (termEnd != null) "本学期结束" else null) }
-    var pinned by remember { mutableStateOf(emptySet<String>()) }
-    var missing by remember { mutableStateOf<String?>(null) }
+    var cycle by rememberSaveable { mutableIntStateOf(0) }
+    var start by rememberSaveable { mutableStateOf(today) }
+    var end by rememberSaveable { mutableStateOf(termEnd) }
+    var endNote by rememberSaveable { mutableStateOf(if (termEnd != null) "本学期结束" else null) }
+    var pinned by rememberSaveable { mutableStateOf(emptySet<String>()) }
+    var missing by rememberSaveable { mutableStateOf<String?>(null) }
     var picker by remember { mutableIntStateOf(NONE) }
 
     fun follow(text: String) {
@@ -89,7 +98,14 @@ internal fun RecurringDialog(initial: String, term: Term?, onSave: (RecurringRul
         }
         start = draft.start
     }
-    LaunchedEffect(Unit) { if (initial.isNotBlank()) follow(initial) }
+    var appliedInitial by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(initial) {
+        if (initial != appliedInitial) {
+            appliedInitial = initial
+            sentence = initial
+            follow(initial)
+        }
+    }
 
     val rule = remember(title, days, time, cycle, start, end, sentence) {
         end?.takeIf { title.isNotBlank() && days.isNotEmpty() }?.let { last ->
@@ -127,8 +143,8 @@ internal fun RecurringDialog(initial: String, term: Term?, onSave: (RecurringRul
         else -> "共 ${rule.remaining(now)} 次，下一次 ${next.format(NEXT)}"
     }
 
-    FormDialog(
-        title = "记录重复任务",
+    FormLayout(
+        title = "记录任务",
         onDismiss = onDismiss,
         confirm = "保存",
         onConfirm = {
@@ -142,6 +158,7 @@ internal fun RecurringDialog(initial: String, term: Term?, onSave: (RecurringRul
             if (missing == null && rule != null) onSave(rule)
         },
     ) {
+        header()
         OutlinedTextField(
             value = sentence,
             onValueChange = {

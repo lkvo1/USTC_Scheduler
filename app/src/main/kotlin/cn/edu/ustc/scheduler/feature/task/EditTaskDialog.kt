@@ -27,6 +27,8 @@ import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -55,22 +57,28 @@ private sealed interface DuePicker {
 }
 
 /**
- * "记录一件重要的事" / "编辑日程": the name, the deadline (Material date and time pickers, a new
+ * The single-task form: the name, the deadline (Material date and time pickers, a new
  * one starting at tomorrow 18:00), the priority and notes. A full-screen dialog on phones.
  */
 @Composable
-internal fun EditTaskDialog(task: Task?, onSave: (TaskEdit) -> Unit, onDismiss: () -> Unit) {
+internal fun EditTaskForm(
+    task: Task?,
+    titleState: MutableState<String>,
+    onSave: (TaskEdit) -> Unit,
+    onDismiss: () -> Unit,
+    header: @Composable () -> Unit = {},
+) {
     val colors = UstcTheme.colors
     val type = UstcTheme.typography
-    var title by remember { mutableStateOf(task?.title.orEmpty()) }
-    var notes by remember { mutableStateOf(task?.notes.orEmpty()) }
-    var due by remember { mutableLongStateOf(task?.dueAt ?: 0L) }
-    var priority by remember { mutableIntStateOf((task?.priority ?: 2).coerceIn(1, 3)) }
-    var missingTitle by remember { mutableStateOf(false) }
+    var title by titleState
+    var notes by rememberSaveable { mutableStateOf(task?.notes.orEmpty()) }
+    var due by rememberSaveable { mutableLongStateOf(task?.dueAt ?: 0L) }
+    var priority by rememberSaveable { mutableIntStateOf((task?.priority ?: 2).coerceIn(1, 3)) }
+    var missingTitle by rememberSaveable { mutableStateOf(false) }
     var picker by remember { mutableStateOf<DuePicker?>(null) }
 
-    FormDialog(
-        title = if (task == null) "记录一件重要的事" else "编辑日程",
+    FormLayout(
+        title = if (task == null) "记录任务" else "编辑日程",
         onDismiss = onDismiss,
         confirm = "保存",
         onConfirm = {
@@ -78,6 +86,7 @@ internal fun EditTaskDialog(task: Task?, onSave: (TaskEdit) -> Unit, onDismiss: 
             else onSave(TaskEdit(title.trim(), notes.trim(), due, priority))
         },
     ) {
+        header()
         OutlinedTextField(
             value = title,
             onValueChange = {

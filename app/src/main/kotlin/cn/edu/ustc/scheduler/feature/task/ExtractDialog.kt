@@ -1,6 +1,11 @@
 package cn.edu.ustc.scheduler.feature.task
 
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.HorizontalDivider
@@ -13,10 +18,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import cn.edu.ustc.scheduler.Task
 import cn.edu.ustc.scheduler.feature.recurring.RecurrenceParser
+import cn.edu.ustc.scheduler.feature.triage.TriageHistory
+import cn.edu.ustc.scheduler.feature.triage.TriageService
+import cn.edu.ustc.scheduler.feature.triage.TriageSettingsActivity
+import cn.edu.ustc.scheduler.triage.TriageMode
+import cn.edu.ustc.scheduler.ui.components.LinkText
 import cn.edu.ustc.scheduler.ui.components.CardTone
 import cn.edu.ustc.scheduler.ui.components.SurfaceCard
 import cn.edu.ustc.scheduler.ui.components.PillButton
@@ -24,49 +35,56 @@ import cn.edu.ustc.scheduler.ui.theme.UstcDimens
 import cn.edu.ustc.scheduler.ui.theme.UstcTheme
 
 /** The previewed result, which tasks the schedule already has, and the exact text it was judged from. */
-private class Preview(val text: String, val tasks: List<Task>, val existing: List<Boolean>) {
+internal class AnalysisPreview(val text: String, val tasks: List<Task>, val existing: List<Boolean>, val note: String?) {
     val fresh: Int get() = tasks.indices.count { !existing.getOrElse(it) { false } }
 }
 
-/**
- * "从文字提取日程": the text (pasted, shared or selected elsewhere), judged with the saved
- * recognition mode by [extractor]; then "识别到 N 项日程" with each task and its deadline, saved
- * only on "保存日程". A task the schedule already has (same task, same time) is marked and not
- * saved again. "返回修改", the back arrow and Back return to the text. Text that repeats ("每周一…")
- * also offers "记成重复任务", which moves it to the repeating-task form.
- */
+internal fun analysisNote(mode: TriageMode): String = when (mode) {
+    TriageMode.KEYWORD -> "当前使用本机关键词规则，不联网。可在识别设置里启用 AI。"
+    else -> "分析时，文字会发送到你配置的“${mode.label}”服务。"
+}
+
 @Composable
-internal fun ExtractDialog(
-    initial: String,
+internal fun AnalysisForm(
+    text: String,
+    onTextChange: (String) -> Unit,
+    shown: AnalysisPreview?,
+    onPreview: (AnalysisPreview?) -> Unit,
     extractor: Extractor,
     onSave: (String, List<Task>) -> Unit,
     onRepeat: (String) -> Unit,
     onDismiss: () -> Unit,
+    header: @Composable () -> Unit,
 ) {
     val colors = UstcTheme.colors
     val type = UstcTheme.typography
-    var text by remember { mutableStateOf(initial) }
+    val context = LocalContext.current
+    var showHistory by remember { mutableStateOf(false) }
+    var mode by remember { mutableStateOf(TriageService.load(context).mode) }
+    val settings = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        mode = TriageService.load(context).mode
+    }
     var judging by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
-    var preview by remember { mutableStateOf<Preview?>(null) }
     // An AI judge can answer after the dialog has closed; that answer is dropped.
     val open = remember { booleanArrayOf(true) }
     DisposableEffect(Unit) { onDispose { open[0] = false } }
 
-    val shown = preview
-    FormDialog(
-        title = if (shown == null) "从文字提取日程" else "识别到 ${shown.tasks.size} 项日程",
+    FormLayout(
+        title = if (shown == null) "记录任务" else "识别到 ${shown.tasks.size} 项日程",
         onDismiss = onDismiss,
-        onBack = if (shown == null) null else ({ preview = null }),
+        onBack = if (shown == null) null else ({ onPreview(null) }),
     ) {
         if (shown == null) {
-            Text("粘贴群通知、作业要求或活动安排。先预览，再保存。", style = type.bodyMedium, color = colors.onSurfaceVariant)
+            header()
             OutlinedTextField(
                 value = text,
                 onValueChange = {
-                    text = it
+                    onTextChange(it)
                     problem = null
                 },
+                readOnly = judging,
+                label = { Text("要记录什么？") },
                 placeholder = { Text("例如：明天下午3点前提交实验报告") },
                 minLines = 4,
                 maxLines = 12,
@@ -74,6 +92,7 @@ internal fun ExtractDialog(
                 supportingText = problem?.let { message -> { Text(message) } },
                 modifier = Modifier.fillMaxWidth().padding(top = 12.dp).testTag("extract_text"),
             )
+            Text(analysisNote(mode), style = type.bodySmall, color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
             if (RecurrenceParser.looksRecurring(text)) {
                 SurfaceCard(Modifier.padding(top = 12.dp), tone = CardTone.Notice) {
                     Text("这是重复的安排", style = type.titleMedium, color = colors.onHoneyContainer)
@@ -96,14 +115,20 @@ internal fun ExtractDialog(
                         extractor.extract(raw) { outcome ->
                             if (open[0]) {
                                 judging = false
-                                if (outcome.tasks.isEmpty()) problem = outcome.problem else preview = Preview(raw, outcome.tasks, outcome.existing)
+                                if (outcome.tasks.isEmpty()) problem = outcome.problem else onPreview(AnalysisPreview(raw, outcome.tasks, outcome.existing, outcome.note))
                             }
                         }
                     }
                 },
                 modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
             )
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                LinkText("识别设置", onClick = { settings.launch(Intent(context, TriageSettingsActivity::class.java)) })
+                LinkText(if (showHistory) "收起记录" else "查看识别记录", onClick = { showHistory = !showHistory })
+            }
+            if (showHistory) TriageHistory(remember(problem) { TriageService.log(context) })
         } else {
+            shown.note?.let { Text(it, style = type.bodySmall, color = colors.onSurfaceVariant) }
             shown.tasks.forEachIndexed { index, task ->
                 val existing = shown.existing.getOrElse(index) { false }
                 if (index > 0) HorizontalDivider(thickness = UstcDimens.hairline, color = colors.hairline)
@@ -130,7 +155,7 @@ internal fun ExtractDialog(
                 enabled = shown.fresh > 0,
                 modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
             )
-            PillButton("返回修改", onClick = { preview = null }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), primary = false)
+            PillButton("返回修改", onClick = { onPreview(null) }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), primary = false)
         }
     }
 }

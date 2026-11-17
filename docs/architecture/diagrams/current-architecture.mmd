@@ -7,7 +7,7 @@ flowchart LR
 
     subgraph APP["蜗壳日程（:app）"]
         ML["MessageListener<br/>通知监听 + 群白名单"]
-        MA["MainActivity + Compose 页面<br/>今天 / 日程 / 收件箱 / 设置"]
+        MA["MainActivity + Compose 页面<br/>今天 / 日程 / 设置"]
         BG["BackgroundSyncService<br/>JobScheduler 每 2 小时"]
         CR["CampusRepository<br/>:core:campus"]
         MR["MailRepository<br/>:core:mail"]

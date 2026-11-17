@@ -143,7 +143,12 @@ class TriageSettingsActivity : ComponentActivity() {
                 }
             }
             item(key = "try") { TrySection() }
-            item(key = "log") { LogSection() }
+            item(key = "log") {
+                TriageHistory(log) {
+                    TriageService.clearLog(this@TriageSettingsActivity)
+                    log = emptyList()
+                }
+            }
             item(key = "save") {
                 GroupedSection(rows = listOf({
                     ActionRow("保存设置", onClick = {
@@ -295,30 +300,34 @@ class TriageSettingsActivity : ComponentActivity() {
         )
     }
 
-    @Composable
-    private fun LogSection() {
-        val colors = UstcTheme.colors
-        val entries = log.take(10)
-        val rows: List<@Composable () -> Unit> = if (entries.isEmpty()) {
-                listOf({ Text("还没有记录", style = UstcTheme.typography.bodyMedium, color = colors.onSurfaceVariant, modifier = Modifier.padding(16.dp)) })
-            } else {
-                entries.map<TriageLogEntry, @Composable () -> Unit> { entry ->
-                    {
-                        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-                            Text(
-                                SimpleDateFormat("M月d日 HH:mm", Locale.CHINA).format(Date(entry.at)) + " · " + entry.source,
-                                style = UstcTheme.typography.bodySmall, color = colors.onSurfaceVariant,
-                            )
-                            Text(
-                                (if (entry.isTask) "添加 ${entry.count} 项 · " else "未添加 · ") + entry.explanation,
-                                style = UstcTheme.typography.bodyMedium, color = colors.onSurface,
-                            )
-                        }
-                    }
-                } + listOf<@Composable () -> Unit>({ ActionRow("清空记录", onClick = { TriageService.clearLog(this@TriageSettingsActivity); log = emptyList() }, destructive = true) })
+}
+
+@Composable
+internal fun TriageHistory(entries: List<TriageLogEntry>, onClear: (() -> Unit)? = null) {
+    val colors = UstcTheme.colors
+    val rows = buildList<@Composable () -> Unit> {
+        if (entries.isEmpty()) {
+            add { Text("还没有识别记录", style = UstcTheme.typography.bodyMedium, color = colors.onSurfaceVariant, modifier = Modifier.padding(16.dp)) }
+        }
+        for (entry in entries) {
+            add {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    Text(
+                        SimpleDateFormat("M月d日 HH:mm", Locale.CHINA).format(Date(entry.at)) + " · " + entry.source + " · " + entry.mode,
+                        style = UstcTheme.typography.bodySmall, color = colors.onSurfaceVariant,
+                    )
+                    Text(
+                        (if (entry.isTask) "识别到 ${entry.count} 项 · " else "未识别到任务 · ") + entry.explanation,
+                        style = UstcTheme.typography.bodyMedium, color = colors.onSurface,
+                    )
+                }
             }
-        GroupedSection(header = "最近的识别记录", footer = "只记录来源、方式和判断结果，不保存通知原文。", rows = rows)
+        }
+        if (entries.isNotEmpty() && onClear != null) {
+            add { ActionRow("清空记录", onClick = onClear, destructive = true) }
+        }
     }
+    GroupedSection(header = "最近的识别记录", footer = "最多保留 30 条，只记录来源、方式和判断结果。", rows = rows)
 }
 
 @Composable

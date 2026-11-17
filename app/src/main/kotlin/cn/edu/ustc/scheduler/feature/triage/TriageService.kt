@@ -90,7 +90,7 @@ object TriageService {
     }
 
     /**
-     * Text pasted or shared into “从文字提取日程”, judged with the saved settings as
+     * Text entered or shared into the task recorder, judged with the saved settings as
      * [TriageConfig.forPastedText] adjusts them, and recorded like a notification. Blocking.
      */
     @JvmStatic

@@ -12,8 +12,6 @@ import android.widget.*;
 import cn.edu.ustc.scheduler.feature.home.ChromePalette;
 import cn.edu.ustc.scheduler.feature.home.HomeActions;
 import cn.edu.ustc.scheduler.feature.home.HomeEmbed;
-import cn.edu.ustc.scheduler.feature.inbox.InboxActions;
-import cn.edu.ustc.scheduler.feature.inbox.InboxEmbed;
 import cn.edu.ustc.scheduler.feature.schedule.ScheduleEmbed;
 import cn.edu.ustc.scheduler.feature.settings.LegacySettings;
 import cn.edu.ustc.scheduler.feature.settings.BatteryOptimization;
@@ -28,6 +26,7 @@ import cn.edu.ustc.scheduler.feature.task.DetailActions;
 import cn.edu.ustc.scheduler.feature.task.ExtractOutcome;
 import cn.edu.ustc.scheduler.feature.task.OverdueActions;
 import cn.edu.ustc.scheduler.feature.task.TaskDialogs;
+import cn.edu.ustc.scheduler.feature.task.TaskEdit;
 import cn.edu.ustc.scheduler.ui.components.Feedback;
 import cn.edu.ustc.scheduler.feature.triage.TriageService;
 import cn.edu.ustc.scheduler.triage.TriageMode;
@@ -48,7 +47,7 @@ import java.util.*;
 import java.util.concurrent.*;
 
 /**
- * Hosts the four tabs (今天, 日程, 收件箱, 设置) as Compose pages beside the Material navigation
+ * Hosts the three tabs (今天, 日程, 设置) as Compose pages beside the Material navigation
  * (bottom bar on phones, rail from 600dp), and owns the task dialogs ([TaskDialogs]), share intents
  * and permission requests they call. Confirmations go to [Feedback] snackbars.
  */
@@ -59,27 +58,22 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     private FrameLayout shell, root;
     private final TaskDialogs dialogs=new TaskDialogs();
     private TaskStore store;
-    // tab: 0 今天, 1 日程, 2 收件箱, 3 设置. scheduleView/filter remember the 日程 page's 清单/月历 and filter.
+    // tab: 0 今天, 1 日程, 2 设置. scheduleView/filter remember the 日程 page's 清单/月历 and filter.
     private int tab=0, scheduleView=0, filter=0;
     // The settings page is rebuilt on resume; coming back from a system dialog keeps its place.
     private int settingsScroll=0;
-    // The 收件箱 paste box's text, kept across the page rebuilds.
-    private String inboxDraft="";
     private boolean registered=false;
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     // Paste extraction may wait on an AI API; kept off the save thread.
     private final ExecutorService judging=Executors.newSingleThreadExecutor();
     private final BroadcastReceiver changes=new BroadcastReceiver(){
-        // The inbox is not rebuilt in the background: it would drop the half-typed text's cursor.
-        @Override public void onReceive(Context c,Intent i){ if(tab!=2) render(); }
+        @Override public void onReceive(Context c,Intent i){ render(); }
     };
     private SharedPreferences prefs(){return getSharedPreferences("settings",MODE_PRIVATE);}
 
     // 今天 and 日程 call back here for the task dialogs.
     private final HomeActions homeActions=new HomeActions(){
-        @Override public void record(){editTask(null);}
-        @Override public void recordRepeating(){repeating("");}
-        @Override public void paste(){importDialog("","粘贴通知");}
+        @Override public void record(){recordTask("", "文字识别");}
         @Override public void openTask(String id){
             Task t=store.get(id);if(t==null)return;
             // A task past its deadline first asks what to do with it (docs/modules/wellbeing.md).
@@ -91,12 +85,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         @Override public void openAllTasks(){tab=1;scheduleView=0;filter=0;render();}
         @Override public void showPlan(boolean evening){MainActivity.this.showPlan(evening);}
         @Override public void demo(){MainActivity.this.demo();}
-    };
-
-    // 收件箱: the paste box.
-    private final InboxActions inboxActions=new InboxActions(){
-        @Override public void draftChanged(String text){inboxDraft=text;}
-        @Override public void extract(String text){importDialog(text,"粘贴通知");}
     };
 
     // 设置, and the home page's setup card: system settings, permission requests and their dialogs.
@@ -127,7 +115,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         store=new TaskStore(this);
         // Reopening after a user force-stop must recreate alarms from persisted tasks.
         worker.execute(()->store.rescheduleReminders());
-        if(state!=null){tab=state.getInt("tab");scheduleView=state.getInt("schedule_view");filter=state.getInt("filter");inboxDraft=state.getString("inbox_draft","");}
+        if(state!=null){tab=state.getInt("tab");scheduleView=state.getInt("schedule_view");filter=state.getInt("filter");}
         LegacySettings.clear(this);
         ReminderScheduler.scheduleDaily(this);
         WellbeingAlarms.schedule(this);
@@ -136,10 +124,19 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         shell=new FrameLayout(this);
         setContentView(shell);
         // Zero-size: the dialogs and sheets it composes open their own windows.
-        dialogs.setSaveRule(this::saveRule);
         shell.addView(TaskDialogs.host(this,dialogs),new FrameLayout.LayoutParams(-2,-2));
+        if (state != null) {
+            if (state.containsKey("inbox_draft") && tab == 2) {
+                tab = 0;
+                String draft = state.getString("inbox_draft", "");
+                if (!draft.trim().isEmpty()) recordTask(draft, "文字识别");
+            } else {
+                tab = Math.min(tab, 2);
+                dialogs.restoreRecord(state, this::recordTask);
+            }
+        }
         render();
-        handleShare(getIntent());
+        if (state == null || !state.containsKey("record_source")) handleShare(getIntent());
         // Each fresh launch checks for a new version; the dialog is a separate window that render() leaves alone.
         AppUpdater.attach(this,state==null);
     }
@@ -149,7 +146,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         CharSequence shared=Intent.ACTION_PROCESS_TEXT.equals(i.getAction()) ? i.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT) :
                 Intent.ACTION_SEND.equals(i.getAction()) ? i.getCharSequenceExtra(Intent.EXTRA_TEXT) : null;
         if(shared!=null&&!shared.toString().trim().isEmpty()){
-            importDialog(shared.toString(),"分享文字");
+            recordTask(shared.toString(),"分享文字");
             i.removeExtra(Intent.EXTRA_TEXT);i.removeExtra(Intent.EXTRA_PROCESS_TEXT);
         }
         String taskId=i.getStringExtra("task_id");
@@ -168,7 +165,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         // before rendering, so the home page shows "connecting" instead of the reconnect step.
         ListenerConnection.ensure(this);
         // Pages read permission and listener status when built, so coming back from system settings refreshes them.
-        if(tab!=2)render();
+        render();
         // This week's repeating tasks; the broadcast re-renders the page if any were added.
         worker.execute(()->{try{RecurringTasks.sync(this,store);}catch(RuntimeException ignored){}});
         boolean calendarGranted=CalendarBridge.hasPermission(this);
@@ -190,7 +187,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         registerReceiver(changes,filter,getPackageName()+".INTERNAL",null);
     }
     @Override protected void onDestroy(){judging.shutdownNow();worker.execute(()->store.close());worker.shutdown();super.onDestroy();}
-    @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putInt("tab",tab);b.putInt("schedule_view",scheduleView);b.putInt("filter",filter);b.putString("inbox_draft",inboxDraft);}
+    @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putInt("tab",tab);b.putInt("schedule_view",scheduleView);b.putInt("filter",filter);dialogs.saveRecordState(b);}
 
     private void render(){
         ChromePalette chrome=HomeEmbed.palette(this);
@@ -206,7 +203,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         View page;
         if(tab==0)page=HomeEmbed.create(this,store.all(),homeActions,settingsActions);
         else if(tab==1)page=ScheduleEmbed.create(this,store.all(),homeActions,scheduleView,filter,(view,f)->{scheduleView=view;filter=f;});
-        else if(tab==2)page=InboxEmbed.create(this,inboxDraft,inboxActions);
         else page=SettingsEmbed.create(this,settingsActions,settingsScroll,y->settingsScroll=y);
         View nav=ShellEmbed.navigation(this,tab,wide,index->{if(index!=tab)settingsScroll=0;tab=index;render();});
         if(wide){
@@ -283,42 +279,59 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
 
     private void editTask(Task existing){
-        Task t=existing==null?new Task():existing;
-        dialogs.edit(existing,edit->{
-            t.title=edit.title;t.notes=edit.notes;t.dueAt=edit.dueAt;t.priority=edit.priority;if(t.source==null||t.source.isEmpty())t.source="手动记录";
-            saveWork(()->store.save(t),"日程已保存","没能保存，请重试");
-        });
+        dialogs.edit(existing, edit -> saveTask(existing, edit));
     }
 
-    /** "记录重复任务", also offered when pasted or shared text repeats; [initial] is the sentence. */
-    private void repeating(String initial){dialogs.recurring(initial,RecurringTasks.term(this));}
+    private void saveTask(Task task, TaskEdit edit) {
+        task.title = edit.title;
+        task.notes = edit.notes;
+        task.dueAt = edit.dueAt;
+        task.priority = edit.priority;
+        if (task.source == null || task.source.isEmpty()) task.source = "手动记录";
+        saveWork(() -> store.save(task), "日程已保存", "没能保存，请重试");
+    }
+
     private void saveRule(RecurringRule rule){
         saveReporting(()->{java.time.LocalDateTime next=RecurringTasks.add(this,store,rule);
             return next==null?"已记录，但结束日期前没有要做的了":"已记录重复任务，下一次是 "+next.format(java.time.format.DateTimeFormatter.ofPattern("M月d日 EEE HH:mm",Locale.CHINA));},"没能记录重复任务，请重试");
     }
 
-    private void importDialog(String initial,String source){
-        Context app=getApplicationContext();
-        dialogs.extract(initial,(raw,done)->{
-            // Judged with the saved 任务识别方式 like a notification; an AI call can take seconds, so it gets its own thread and saves are not held up.
-            judging.execute(()->{TriageResult result;try{result=TriageService.judgePasted(app,raw,source);}catch(Exception e){result=null;}
-                TriageResult judged=result;
-                // Marked in the preview: the schedule already has the same task at the same time.
-                List<Boolean> existing=new ArrayList<>();
-                if(judged!=null)for(Task t:judged.getTasks())existing.add(store.findDuplicate(t)!=null);
-                runOnUiThread(()->{if(isFinishing()||isDestroyed())return;
-                    done.accept(judged==null||judged.getTasks().isEmpty()?ExtractOutcome.none(noTaskMessage(judged)):ExtractOutcome.found(judged.getTasks(),existing));});
-            });
-        },(raw,found)->saveReporting(()->{int saved=store.importParsedText(found,raw,source).size(),skipped=found.size()-saved;
-            return skipped==0?"已保存 "+saved+" 项日程":saved==0?"日程里都已经有了，没有重复保存":"已保存 "+saved+" 项，跳过 "+skipped+" 项重复的";},"没能保存日程，请重试"));
+    private void recordTask(String initial, String source) {
+        dialogs.record(initial, source, RecurringTasks.term(this),
+                (raw, done) -> judging.execute(() -> {
+                    ExtractOutcome outcome = analyzeText(raw, source);
+                    runOnUiThread(() -> {
+                        if (!isFinishing() && !isDestroyed()) done.accept(outcome);
+                    });
+                }),
+                (raw, found) -> saveReporting(() -> {
+                    int saved = store.importParsedText(found, raw, source).size();
+                    int skipped = found.size() - saved;
+                    if (skipped == 0) return "已保存 " + saved + " 项日程";
+                    if (saved == 0) return "日程里都已经有了，没有重复保存";
+                    return "已保存 " + saved + " 项，跳过 " + skipped + " 项重复的";
+                }, "没能保存日程，请重试"),
+                edit -> saveTask(new Task(), edit), this::saveRule);
     }
+
+    private ExtractOutcome analyzeText(String text, String source) {
+        try {
+            TriageResult result = TriageService.judgePasted(getApplicationContext(), text, source);
+            if (result.getTasks().isEmpty()) return ExtractOutcome.none(noTaskMessage(result));
+            List<Boolean> existing = new ArrayList<>();
+            for (Task task : result.getTasks()) existing.add(store.findDuplicate(task) != null);
+            return ExtractOutcome.found(result.getTasks(), existing, result.getFallback() ? "本次使用了本机关键词规则" : null);
+        } catch (Exception e) {
+            return ExtractOutcome.none("识别没有完成，请重试");
+        }
+    }
+
     /** The old hint when the keyword rules found nothing; otherwise the AI or Jev judge's own reason. */
     private static String noTaskMessage(TriageResult r){
-        if(r==null)return "识别没有完成，请重试";
         if(r.getDecidedBy()==TriageMode.KEYWORD&&!r.getFallback())return "没有识别到任务，请补充提交、截止或活动安排等信息";
         return "没有识别到任务："+r.getExplanation();
     }
-    private void demo(){importDialog("明天18:00前提交高等数学作业。\n后天晚上8点前提交物理实验报告。\n下周一下午3点参加社团筹备会议。","演示示例");}
+    private void demo(){recordTask("明天18:00前提交高等数学作业。\n后天晚上8点前提交物理实验报告。\n下周一下午3点参加社团筹备会议。","演示示例");}
 
     private void chooseHour(boolean evening){
         String key=evening?"evening_hour":"morning_hour";

@@ -47,7 +47,7 @@ import cn.edu.ustc.scheduler.feature.wellbeing.WellbeingSettings
 import cn.edu.ustc.scheduler.ui.components.CardHeader
 import cn.edu.ustc.scheduler.ui.components.CheckCircle
 import cn.edu.ustc.scheduler.ui.components.FilterChips
-import cn.edu.ustc.scheduler.ui.components.PillButton
+import cn.edu.ustc.scheduler.ui.components.FloatingAddButton
 import cn.edu.ustc.scheduler.ui.components.SegmentedControl
 import cn.edu.ustc.scheduler.ui.components.SurfaceCard
 import cn.edu.ustc.scheduler.ui.components.TabPage
@@ -59,12 +59,7 @@ import java.time.LocalDateTime
 
 /** Task actions shared by the 今天 and 日程 pages; the dialogs behind them live in MainActivity. */
 interface TaskActions {
-    /** "记录任务" in the add sheet: opens the task editor for a new task. */
     fun record()
-    /** "记录重复任务" in the add sheet: a task on fixed weekdays, written as one sentence. */
-    fun recordRepeating()
-    /** Opens the paste-and-extract dialog. */
-    fun paste()
     fun openTask(taskId: String)
     fun toggleTask(taskId: String, done: Boolean)
 }
@@ -143,7 +138,7 @@ fun ScheduleScreen(
                 FilterChips(TaskFilter.entries.map { it.label }, selected = filter, onSelect = { filter = it; listener.changed(view, filter) })
                 val groups = remember(tasks, filter, now) { ScheduleModel.groups(tasks, TaskFilter.entries[filter], now, gentleOverdue = gentleOverdue) }
                 if (groups.isEmpty()) {
-                    EmptyList(TaskFilter.entries[filter], actions)
+                    EmptyList(TaskFilter.entries[filter])
                 } else {
                     groups.forEach { group -> GroupCard(group, actions) }
                 }
@@ -158,7 +153,7 @@ fun ScheduleScreen(
                 )
             }
         }
-        AddButton(actions, modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp))
+        FloatingAddButton(onClick = actions::record, modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp))
     }
 }
 
@@ -220,7 +215,7 @@ private fun TaskRow(item: TaskItem, actions: TaskActions) {
 }
 
 @Composable
-private fun EmptyList(filter: TaskFilter, actions: TaskActions) {
+private fun EmptyList(filter: TaskFilter) {
     val colors = UstcTheme.colors
     SurfaceCard {
         Text(
@@ -228,11 +223,8 @@ private fun EmptyList(filter: TaskFilter, actions: TaskActions) {
             style = UstcTheme.typography.titleMedium, color = colors.onSurface,
         )
         Text(
-            if (filter == TaskFilter.DONE) "完成一项任务后，它会出现在这里。" else "可以点右下角的加号记录，也可以粘贴一条群通知。",
+            if (filter == TaskFilter.DONE) "完成一项任务后，它会出现在这里。" else "点右下角的加号记录第一项任务。",
             style = UstcTheme.typography.bodyMedium, color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp),
         )
-        if (filter != TaskFilter.DONE) {
-            PillButton("粘贴一条通知", onClick = { actions.paste() }, modifier = Modifier.padding(top = 12.dp), primary = false)
-        }
     }
 }

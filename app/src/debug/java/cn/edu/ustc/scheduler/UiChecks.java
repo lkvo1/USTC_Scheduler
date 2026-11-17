@@ -141,17 +141,26 @@ public final class UiChecks {
             select(text("清单"), "清单视图", false);
             select(text("待完成"), "待完成筛选", true);
             tap(description("添加任务"), "添加按钮", false);
-            tap(text("记录任务"), "记录任务选项", false);
-            awaitNode(text("记录一件重要的事"), "新建任务表单", false);
+            awaitNode(text("记录任务"), "新建任务表单", false);
 
             step = "填写手动任务";
             String title = manualMarker + "手动报告";
             setText(resource(TITLE_FIELD), title, "任务名称输入框");
 
+            select(text("AI 分析"), "切换到分析", false);
+            awaitNode(node -> node.isEditable() && title.equals(chars(node.getText())), "带入待分析的任务名称", false);
+            tap(text("查看识别记录"), "查看识别记录", true);
+            awaitNode(text("最近的识别记录"), "分析表单内的识别历史", true);
+            select(text("手动记录"), "切回手动记录", true);
+            tap(text("重复任务"), "开启重复任务", false);
+            awaitNode(node -> resource("repeat_title").matches(node) && title.equals(chars(node.getText())), "重复任务沿用名称", true);
+            tap(text("重复任务"), "切回单次任务", false);
+            awaitNode(resource(TITLE_FIELD), "单次任务表单", true);
+
             step = "确认默认明天18:00";
             LocalDate expectedDate = LocalDate.now().plusDays(1);
             long expectedDue = expectedDate.atTime(18, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
-            tap(text("选择截止日期与时间"), "日期时间入口", false);
+            tap(text("选择截止日期与时间"), "日期时间入口", true);
             awaitNode(text("选择截止日期"), "日期选择器", false);
             tap(text("确定"), "确认默认日期", false);
             awaitNode(text("选择截止时间"), "时间选择器", false);
@@ -218,7 +227,7 @@ public final class UiChecks {
                     .putExtra(Intent.EXTRA_TEXT, sharedText)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
             context.startActivity(share);
-            awaitNode(text("从文字提取日程"), "分享文本提取表单", false);
+            awaitNode(text("记录任务"), "分享文本提取表单", false);
             awaitNode(node -> node.isEditable() && sharedText.equals(chars(node.getText())), "已填入的本轮分享文本", false);
             tap(text("提取并预览"), "提取并预览", false);
 
@@ -240,7 +249,7 @@ public final class UiChecks {
                     .setType("text/plain").putExtra(Intent.EXTRA_PROCESS_TEXT,selected)
                     .putExtra(Intent.EXTRA_PROCESS_TEXT_READONLY,true)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP));
-            awaitNode(text("从文字提取日程"),"选中文字后的提取表单",false);
+            awaitNode(text("记录任务"),"选中文字后的提取表单",false);
             awaitNode(node->node.isEditable()&&selected.equals(chars(node.getText())),"选中文字已传入",false);
             tap(text("提取并预览"),"无日期文本预览",false);
             awaitNode(text("识别到 1 项日程"),"选中文字的单任务预览",false);
@@ -257,7 +266,7 @@ public final class UiChecks {
             context.startActivity(new Intent(context, MainActivity.class).setAction(Intent.ACTION_MAIN)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
             tap(description("添加任务"), "添加按钮", false);
-            tap(text("记录重复任务"), "记录重复任务选项", false);
+            tap(text("重复任务"), "重复任务开关", false);
             // Tomorrow's weekday, until 20 days from now: tomorrow, +8 and +15 days, so 3 times.
             LocalDate tomorrow = LocalDate.now().plusDays(1);
             LocalDate end = LocalDate.now().plusDays(20);
@@ -265,6 +274,9 @@ public final class UiChecks {
                     + repeatMarker + "周报，到" + end.getMonthValue() + "月" + end.getDayOfMonth() + "日";
             setText(resource("repeat_text"), sentence, "一句话描述");
             awaitNode(node -> chars(node.getText()).startsWith("共 3 次"), "识别出的次数", false);
+            select(text("AI 分析"), "暂时切换到分析", true);
+            select(text("手动记录"), "返回重复安排", true);
+            awaitNode(node -> chars(node.getText()).startsWith("共 3 次"), "保留重复规则草稿", true);
             tap(text("保存"), "保存重复任务", false);
 
             step = "验证重复任务只生成最近一次";

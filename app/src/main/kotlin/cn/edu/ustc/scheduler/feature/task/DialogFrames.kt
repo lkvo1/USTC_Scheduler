@@ -9,10 +9,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -70,7 +68,18 @@ internal val LocalWideWindow = staticCompositionLocalOf { false }
  * then goes back a step instead of closing.
  */
 @Composable
-internal fun FormDialog(
+internal fun FormWindow(onDismissRequest: () -> Unit, content: @Composable () -> Unit) {
+    Dialog(
+        onDismissRequest = onDismissRequest,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false, dismissOnClickOutside = false),
+    ) {
+        DialogBars(lightNavigation = !LocalWideWindow.current && !UstcTheme.colors.isDark)
+        content()
+    }
+}
+
+@Composable
+internal fun FormLayout(
     title: String,
     onDismiss: () -> Unit,
     onBack: (() -> Unit)? = null,
@@ -78,16 +87,8 @@ internal fun FormDialog(
     onConfirm: () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Dialog(
-        onDismissRequest = onBack ?: onDismiss,
-        // Edge to edge, so the full-screen form paints its moss under the status bar itself. A tap
-        // beside the tablet card does nothing: a stray touch should not throw away what was typed.
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false, dismissOnClickOutside = false),
-    ) {
-        val wide = LocalWideWindow.current
-        DialogBars(lightNavigation = !wide && !UstcTheme.colors.isDark)
-        if (wide) FormCard(title, onDismiss, confirm, onConfirm, content) else FullScreenForm(title, onDismiss, onBack, confirm, onConfirm, content)
-    }
+    if (LocalWideWindow.current) FormCard(title, onDismiss, confirm, onConfirm, content)
+    else FullScreenForm(title, onDismiss, onBack, confirm, onConfirm, content)
 }
 
 @OptIn(ExperimentalComposeUiApi::class)
@@ -150,13 +151,9 @@ private fun FormCard(
                     Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp),
                     content = content,
                 )
-                if (confirm != null) {
-                    Row(Modifier.align(Alignment.End).padding(start = 24.dp, end = 16.dp, top = 16.dp, bottom = 16.dp)) {
-                        TextButton(onClick = onDismiss) { Text("取消", style = UstcTheme.typography.labelLarge) }
-                        TextButton(onClick = onConfirm) { Text(confirm, style = UstcTheme.typography.labelLarge) }
-                    }
-                } else {
-                    Spacer(Modifier.height(24.dp))
+                Row(Modifier.align(Alignment.End).padding(start = 24.dp, end = 16.dp, top = 16.dp, bottom = 16.dp)) {
+                    TextButton(onClick = onDismiss) { Text("取消", style = UstcTheme.typography.labelLarge) }
+                    if (confirm != null) TextButton(onClick = onConfirm) { Text(confirm, style = UstcTheme.typography.labelLarge) }
                 }
             }
         }
@@ -248,7 +245,7 @@ internal fun SheetTitle(text: String, supporting: String? = null, supportingColo
     }
 }
 
-/** One choice in a sheet, as the add sheet draws them: the text alone, so the node reads as the label. */
+/** A text action exposed as a single accessible node. */
 @Composable
 internal fun SheetAction(text: String, onClick: () -> Unit) {
     Text(

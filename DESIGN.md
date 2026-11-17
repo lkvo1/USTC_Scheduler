@@ -255,7 +255,7 @@ components:
     rounded: "{rounded.pill}"
     width: "22dp"
     height: "5dp"
-  add-sheet:
+  task-sheet:
     backgroundColor: "{colors.raised-surface}"
     textColor: "{colors.ink}"
     rounded: "{rounded.dialog}"
@@ -307,7 +307,7 @@ A cool moss-and-lichen family with one warm honey note, mirrored exactly in a mo
 ### Neutral
 - **Lichen Ground** (`lichen-ground`) / **Moss Black Ground** (`moss-black-ground`): the page ground; lists sit directly on it.
 - **Pale Surface** (`pale-surface` / `moss-black-surface`): the bottom navigation bar and Material surface container roles.
-- **Raised Surface** (`raised-surface` / `moss-black-raised`): dialogs, menus and the add bottom sheet.
+- **Raised Surface** (`raised-surface` / `moss-black-raised`): dialogs, menus and task sheets.
 - **Ink** (`ink`) and **Muted Ink** (`ink-muted`): primary and supporting text; past and done timeline text drops to muted ink.
 - **Disabled Ink** (`ink-disabled`, ink at 38%): disabled controls only, never readable text.
 - **Hairline** (`hairline`): the 1dp separators and hour lines.
@@ -334,7 +334,7 @@ A cool moss-and-lichen family with one warm honey note, mirrored exactly in a mo
 - **Display** (bold, 34/42sp): the Today header's date ("10月19日 周一"), only there.
 - **Headline** (bold, 26/34sp): tab page titles on the moss header, and the next item's time (with `tnum`).
 - **Headline Small** (semibold, 22/30sp): dialog titles.
-- **Title Large** (bold, 21/28sp): section headings on the ground ("时间线", "待办", "明天"), top app bar titles, the add sheet's "添加".
+- **Title Large** (bold, 21/28sp): section headings on the ground ("时间线", "待办", "明天"), and top app bar titles.
 - **Title** (semibold, 17/24sp): emphasized list text, the class in progress, notice card titles.
 - **Title Small** (semibold, 15/22sp): settings group headings in brand green, action rows.
 - **Body Large** (17/24sp): list item headlines. **Body** (15/22sp): supporting text. **Body Small** (13/18sp): sources and footnotes.
@@ -381,7 +381,7 @@ Standard Material buttons in the brand palette, quiet and few.
 - **Disabled:** dimmed and ignores taps (e.g. "正在保存…"); busy states change state, not just wording.
 
 ### Floating Add Button
-The page's single floating action: a 56dp honey rounded square (16dp radius) with a 24dp add icon in `on-honey`, 16dp from the bottom-end corner, read as "添加任务". It opens the add bottom sheet: a Material `ModalBottomSheet` on the raised surface with a "添加" title and three 56dp text rows, "记录任务", "记录重复任务" and "粘贴通知", padded 24dp.
+The page's single floating action: a 56dp honey rounded square (16dp radius) with a 24dp add icon in `on-honey`, 16dp from the bottom-end corner, read as "添加任务". 加号直接打开“记录任务”。顶部切换“手动记录”和“AI 分析”，手动表单中有“重复任务”开关。
 
 ### Chips
 - **Style (`FilterChips`, `ToggleChip`):** 32dp tall, 8dp radius, `label` type; unselected is a 1dp `control-outline` border with muted ink text.
@@ -407,7 +407,7 @@ Material segmented buttons: equal-width segments in one 20dp-radius outlined con
 Material outlined text fields (`OutlinedTextField`) with no fill, an 8dp radius (the theme's extraSmall shape) and a 1dp `control-outline` edge; focus thickens the edge in brand green, errors use urgent.
 
 ### Navigation
-- **Phone (`NavigationBar`):** pale surface, four tabs ("今天", "日程", "收件箱", "设置") with 24dp icons and `label-medium` labels; the selected item gets a tonal mint indicator, on-tonal icon and ink label.
+- **Phone (`NavigationBar`):** pale surface, three tabs ("今天", "日程", "设置") with 24dp icons and `label-medium` labels; the selected item gets a tonal mint indicator, on-tonal icon and ink label.
 - **Tablet from 600dp (`NavigationRail`):** moss shell, the honey spiral shell mark (32dp) at the top, selected item on `shell-indicator` with on-shell icon and label, unselected in on-shell-muted.
 - **Top app bars (`ShellTopBar`):** moss, at least 64dp, back arrow in a 48dp target read as "返回", `title-large` title in on-shell; it reaches under the status bar, whose icons are light in both themes. Pages that end with a text action ("完成") put it on the trailing side instead of the arrow.
 - **Feedback:** Material snackbars (`Feedback` / `FeedbackHost`) for short confirmations, never toasts.
@@ -421,11 +421,11 @@ The Today page's vertical axis. Time already lived is hatched with 1dp `growth-l
 
 ### Dialogs and Sheets (`feature.task`)
 MainActivity's task surfaces are Compose, opened one at a time by `TaskDialogs` from a host view that survives the page rebuilds. The form follows how much the task interrupts:
-- **Full-screen form (`FormDialog`):** recording or editing a task, recording a repeating task and "从文字提取日程". Below 600dp it fills the window: a moss top bar (close icon read as "关闭", `title-large` title, a "保存" text action in on-shell) over the ground, the form padded 16dp, scrolling above the keyboard. From 600dp it floats as a 28dp raised-surface dialog (max 560dp wide, `headline-small` title, "取消" / "保存" text buttons at the bottom end) and shrinks above the keyboard. A tap beside it does nothing, so typed text is never thrown away.
+- **Full-screen form (`FormWindow`):** recording a task ("手动记录" / "AI 分析") or editing an existing task. Below 600dp it fills the window: a moss top bar (close icon read as "关闭", `title-large` title, a "保存" text action in on-shell) over the ground, the form padded 16dp, scrolling above the keyboard. From 600dp it floats as a 28dp raised-surface dialog (max 560dp wide, `headline-small` title, "取消" / "保存" text buttons at the bottom end) and shrinks above the keyboard. A tap beside it does nothing, so typed text is never thrown away.
 - **Form fields:** outlined text fields; group headings ("截止时间", "优先级") in brand-green `title-small`; date and time as two 56dp outlined picker fields (the time with tabular figures) with a "暂不设置截止时间" link; priority as the segmented control "高 / 中 / 低" with its meaning below in `body-small`.
 - **Repeating task form:** the sentence field first, the understood result right under it in brand-green `title-small` ("共 11 次，下一次 10月26日 周一 09:45", urgent when something is missing), then name, seven 40dp round weekday toggles (tonal when chosen, outlined otherwise, 48dp touch), the 每周 / 每两周 / 单周 / 双周 segmented control, time and end. Text that repeats gets a notice card (`honey-container`) in the extraction form with a "记成重复任务" pill.
 - **Pickers:** Material 3 `DatePickerDialog` ("选择截止日期") and a 24-hour `TimePicker` dialog ("选择截止时间", sized to the picker, with a keyboard / clock toggle). The dial and the unselected time box sit on the ground color and the selected box is tonal mint, so the three stay apart on the raised surface.
-- **Bottom sheets (`TaskSheet`):** task details, the past-deadline choices, the morning plan / evening review and the reminder hour. Raised surface, skip the half-expanded state, `title-large` or `headline-small` heading, 56dp text rows like the add sheet; an action slides the sheet away before it runs. The hour sheet is a grid of 40dp chips (4 columns, 6 from 600dp), the chosen hour tonal, the others outlined.
+- **Bottom sheets (`TaskSheet`):** task details, the past-deadline choices, the morning plan / evening review and the reminder hour. Raised surface, skip the half-expanded state, `title-large` or `headline-small` heading, 56dp text rows; an action slides the sheet away before it runs. The hour sheet is a grid of 40dp chips (4 columns, 6 from 600dp), the chosen hour tonal, the others outlined.
 - **Alert dialogs (`ConfirmDialog`):** only decisions that must interrupt: deleting a task and clearing the demo tasks. Raised surface, `headline-small` title, muted text, text buttons with the destructive action in urgent red.
 
 The few View dialogs left in the wellbeing pages and their system date and time pickers still use the `AppDialog` theme: raised surface, brand-green accent, ink text, a 28dp-radius background inset 16dp, picker headers moss in light and mint in dark.

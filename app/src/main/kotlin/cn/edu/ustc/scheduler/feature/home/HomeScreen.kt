@@ -77,7 +77,7 @@ import cn.edu.ustc.scheduler.feature.campus.CampusRepository
 import cn.edu.ustc.scheduler.feature.campus.CasLoginActivity
 import cn.edu.ustc.scheduler.feature.campus.DayScheduleActivity
 import cn.edu.ustc.scheduler.feature.mail.MailRepository
-import cn.edu.ustc.scheduler.feature.schedule.AddButton
+import cn.edu.ustc.scheduler.ui.components.FloatingAddButton
 import cn.edu.ustc.scheduler.feature.schedule.TaskActions
 import cn.edu.ustc.scheduler.feature.settings.SetupStep
 import cn.edu.ustc.scheduler.feature.settings.SystemActions
@@ -263,7 +263,7 @@ fun HomeScreen(
                 }
             }
         }
-        AddButton(actions, modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp))
+        FloatingAddButton(onClick = actions::record, modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp))
     }
 }
 
@@ -612,7 +612,7 @@ private fun TodoSection(state: HomeState, actions: HomeActions) {
         )
         if (state.todos.isEmpty()) {
             Text(
-                if (state.noTasks) "还没有待办。粘贴一条群通知，或者先看看示例。" else "今天以外没有待完成的任务。",
+                if (state.noTasks) "还没有待办。点右下角的加号记一项任务，或者先看看示例。" else "今天以外没有待完成的任务。",
                 style = UstcTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
             )
             if (state.noTasks) PillButton("体验示例", onClick = { actions.demo() }, modifier = Modifier.padding(top = 10.dp), primary = false)
@@ -722,8 +722,6 @@ private fun previewState(): Pair<HomeState, LocalDateTime> {
 
 private object PreviewActions : HomeActions {
     override fun record() {}
-    override fun recordRepeating() {}
-    override fun paste() {}
     override fun openTask(taskId: String) {}
     override fun toggleTask(taskId: String, done: Boolean) {}
     override fun setTime(taskId: String) {}

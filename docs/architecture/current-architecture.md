@@ -1,4 +1,4 @@
-# 当前架构（0.13.0）
+# 当前架构（0.14.0）
 
 这份文档描述仓库里已经实现的代码，合并了原来的 `architecture.md`（接口约定）、`core-rules.md`（提取和安排规则）、`platform-integration.md`（Android 平台模块）和 `chat-assistant.md`（聊天辅助，2026-10-16 整个删除）。要做的新设计写在 [目标架构](target-architecture.md)，Kotlin 迁移的步骤写在 [Kotlin 迁移方案](kotlin-migration.md)，各功能模块的设计写在 [模块文档](../modules/README.md)。
 
@@ -7,7 +7,7 @@
 - 原生 Android，包名 `cn.edu.ustc.scheduler`，minSdk 26，targetSdk/compileSdk 35。字节码目标 Java 17。
 - 0.2.0 起是 Kotlin 和 Java 混合工程：构建脚本改成 Kotlin DSL，依赖版本在 `gradle/libs.versions.toml`；引入了 AndroidX、Kotlin 2.1.21 和 Jetpack Compose。新功能用 Kotlin 写，旧的 Java 类原样保留。
 - Gradle 模块：`:app`（应用）、`:core:rules`（纯 Java 规则，JVM 库）、`:core:campus`（统一身份认证、教务、第二课堂，0.3.0）、`:core:triage`（通知任务识别的三种方式，0.4.0）、`:core:mail`（只读 IMAP 读科大邮箱，2026-10-15）、`:core:designsystem`（Compose 主题和组件）、`:core:update`（应用内更新的清单、签名和下载，0.7.0）、`:tools:update-publisher`（发布更新的桌面工具，不进 APK）、`:fixture`（测试应用）。
-- 2026-10-12 起四个页签（今天、日程、收件箱、设置）都是整页 Compose，分别在 `feature.home`、`feature.schedule`、`feature.inbox`、`feature.settings`；原来的“沟通”页并进了收件箱，Xiaomi Pad 8 上 `ui` 真机阶段通过。2026-10-19（0.11.0）起导航（`feature.shell`）和任务的对话框（`feature.task`）也是 Compose，`MainActivity` 只放导航、Snackbar 消息层和各页回调。
+- 主导航由今天（`feature.home`）、日程（`feature.schedule`）、设置（`feature.settings`）三个 Compose 页面组成。`feature.shell` 绘制导航，`feature.task` 提供记录表单和任务对话框，`MainActivity` 管理入口和各页回调。
 - debug 构建另有一组真机检查类，由 `DeviceChecks` 按阶段分派。
 - 本地规则可以完全离线运行；通知识别的 AI 接口和 Jev 是可选项，默认用关键词规则。
 - 2026-10-16 删掉了聊天辅助（QQ/微信聊天页浮层、收件箱的沟通分析、聊天云分析），连同 `ChatAssistantService`、`ModelClient`、`ChatAnalyzer`、`LiveCloudThrottle` 和它们的设置。
@@ -26,7 +26,7 @@ flowchart LR
 
     subgraph APP["蜗壳日程（:app）"]
         ML["MessageListener<br/>通知监听 + 群白名单"]
-        MA["MainActivity + Compose 页面<br/>今天 / 日程 / 收件箱 / 设置"]
+        MA["MainActivity + Compose 页面<br/>今天 / 日程 / 设置"]
         BG["BackgroundSyncService<br/>JobScheduler 每 2 小时"]
         CR["CampusRepository<br/>:core:campus"]
         MR["MailRepository<br/>:core:mail"]
@@ -78,9 +78,9 @@ flowchart LR
 
 | 类 | 模块 | 语言 | 做什么 |
 | --- | --- | --- | --- |
-| `MainActivity` | `:app` | Java | 导航（`ShellEmbed`：手机底部导航栏、平板侧边导航栏）、Snackbar 消息层和系统栏颜色；按页签放入四个 Compose 页面；实现各页的回调接口，经 `TaskDialogs`（`feature.task`，Compose）打开任务表单、详情和删除确认、粘贴提取、早晚计划和提醒时刻；权限请求和系统设置跳转；分享入口（直接打开提取对话框）和通知跳转。内容根 `shell` 只建一次，放对话框宿主和每次重建的页面 |
+| `MainActivity` | `:app` | Java | 导航（`ShellEmbed`：手机底部导航栏、平板侧边导航栏）、Snackbar 消息层和系统栏颜色；按页签放入三个 Compose 页面；实现各页的回调接口，经 `TaskDialogs`（`feature.task`，Compose）打开任务表单、详情和删除确认、粘贴提取、早晚计划和提醒时刻；权限请求和系统设置跳转；分享入口（直接打开记录表单的分析模式）和通知跳转。内容根 `shell` 只建一次，放对话框宿主和每次重建的页面 |
 | `feature.schedule.ScheduleModel`、`ScheduleScreen`、`ScheduleEmbed`、`TaskActions` | `:app` | Kotlin + Compose | 日程页：清单按到期时间分组（纯逻辑有单元测试）、月历复用 `CampusCalendarCard`；`TaskActions` 是今天和日程共用的任务回调 |
-| `feature.inbox.InboxScreen`、`InboxEmbed`、`InboxActions` | `:app` | Kotlin + Compose | 收件箱：粘贴框（提取日程）、`TriageService.log` 的识别记录 |
+| `feature.task.RecordTaskDialog` | `:app` | Kotlin + Compose | 加号打开记录表单，手动记录可开启重复任务，AI 分析可预览文字提取结果和查看最近的识别记录 |
 | `feature.settings.SettingsScreen`、`SettingsEmbed`、`SettingsActions`、`SystemStatus` | `:app` | Kotlin + Compose | 设置页分组列表；`SystemStatus` 读通知读取、日历、通知、准时提醒的状态，`missingSetup()` 给首页的“还差 N 步”卡片用；`LegacySettings` 清掉已删除功能留下的旧设置 |
 | `feature.task.TaskDialogs`、`feature.shell.ShellEmbed` | `:app` | Kotlin + Compose | 任务的对话框和底部面板（记录、编辑、详情、删除、提取、过了截止、早晚计划、提醒时刻），一次开一个；导航栏（手机底部、600dp 起侧边） |
 | `feature.recurring.RecurringRule`、`RecurrenceParser`、`RecurringTasks`、`RecurringListActivity` | `:app` | Kotlin + Compose | 重复任务（0.12.0）：一句话识别规则，提前建未来 7 天内的每一次，设置里列出和停止，见 [重复任务](../modules/recurring-tasks.md) |
@@ -302,4 +302,4 @@ sequenceDiagram
 - 日期解析是规则，覆盖面有限；延期通知不会自动改旧任务。
 - 日历单向同步；本地数据没有云同步，卸载即丢失。
 - 心情与休息页（`WellbeingActivity`）的几个对话框和日期、时间选择器还是 View 写的系统对话框，靠 `AppDialog` 主题和 Compose 页面配色一致；主界面的对话框 2026-10-19 起都是 Compose。
-- 页面在每次任务变化时整页重建，今天和日程页的滚动位置会回到顶部；日程页的清单/月历和筛选、收件箱的草稿、设置页的滚动位置（0.13.0）由 `MainActivity` 记住，不会丢。
+- 页面在每次任务变化时整页重建，今天和日程页的滚动位置会回到顶部；日程页的清单/月历和筛选、设置页的滚动位置（0.13.0）由 `MainActivity` 记住，不会丢。
