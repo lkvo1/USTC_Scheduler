@@ -11,6 +11,7 @@
 - 真机（2026-10-12 起）：Xiaomi Pad 8（25097RP43C），HyperOS 3.0 / Android 16（API 36），横屏使用，有安全锁。
 - 真机（0.6.0、0.6.1 的助教同步）：小米手机 23127PN0CC，Android API 36。
 - 模拟器：项目专用的 Android 15 / API 35 AVD，无安全锁。2026-10-19 起换成两台 AOSP x86_64 模拟器 `ustc_phone`（1080×2400，420dpi）和 `ustc_tablet`（2560×1600，320dpi，横屏），见 [真机检查手册](device-checks.md)。
+- 0.14.0（2026-11-18）通过 289 个 JVM 单元测试和 release 构建，`lintDebug` 为 0 个错误、6 条已有警告。手机和平板模拟器均通过统一记录入口的 `ui` 回归，公网清单签名和 APK 摘要核对通过。见 [发布记录](../log/2026-11-18.md)。
 - 0.13.0 电脑端（2026-10-20）：289 个 JVM 单元测试通过；`lintDebug` 0 错误、27 条警告（和基线相同）；`assembleRelease`、`assembleDebug` 和 fixture 构建通过。
 - 0.2.0 电脑端（2026-10-09，仓库在 `D:\USTC_Scheduler`）：`:core:rules:test` 通过核心规则 193 条、聊天规则 14 条、实时节流 23 条；`test-chat.sh` 通过地址校验 11 条；`:app:testDebugUnitTest` 通过群白名单 8 条；Python 脚本自测 87 条通过；`assembleDebug`（主应用和 fixture）成功；lint 0 errors。
 - lint 警告：15 条是原有的调试代码同步写 preferences；另有“依赖有更新版本”的提示，要联网查询，条数不固定，当天先后记录到 21、15 和 0 条（AGP 和 AndroidX 故意停在支持 compileSdk 35 的版本，见 [Kotlin 迁移方案](../architecture/kotlin-migration.md)）。
