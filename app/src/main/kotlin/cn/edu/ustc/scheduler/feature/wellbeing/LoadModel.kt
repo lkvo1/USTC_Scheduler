@@ -6,6 +6,7 @@ import cn.edu.ustc.scheduler.campus.CampusEvent
 import cn.edu.ustc.scheduler.campus.DayLayout
 import cn.edu.ustc.scheduler.campus.EventKind
 import cn.edu.ustc.scheduler.campus.isSpan
+import cn.edu.ustc.scheduler.feature.campus.SecondClassTasks
 import cn.edu.ustc.scheduler.feature.campus.ExamTasks
 import java.time.DayOfWeek
 import java.time.Instant
@@ -67,7 +68,7 @@ object LoadModel {
             // First steps are part of a task already counted.
             if (task.dueAt <= 0 || task.source == FirstStep.SOURCE) continue
             val due = LocalDateTime.ofInstant(Instant.ofEpochMilli(task.dueAt), zone)
-            if (due.toLocalDate() != date || ExamTasks.covered(task, due, campus)) continue
+            if (due.toLocalDate() != date || ExamTasks.covered(task, due, campus) || SecondClassTasks.covered(task, due, campus)) continue
             if (task.source == ExamTasks.SOURCE) exams++ else deadlines++
         }
         return DayLoad(

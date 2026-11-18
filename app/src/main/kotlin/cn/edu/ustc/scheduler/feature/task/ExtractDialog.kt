@@ -16,6 +16,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -23,6 +24,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import cn.edu.ustc.scheduler.Task
 import cn.edu.ustc.scheduler.feature.recurring.RecurrenceParser
+import cn.edu.ustc.scheduler.feature.triage.OcrImages
+import cn.edu.ustc.scheduler.feature.triage.OcrSettings
+import cn.edu.ustc.scheduler.feature.triage.OcrSettingsActivity
+import cn.edu.ustc.scheduler.triage.VisionOcr
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
 import cn.edu.ustc.scheduler.feature.triage.TriageHistory
 import cn.edu.ustc.scheduler.feature.triage.TriageService
 import cn.edu.ustc.scheduler.feature.triage.TriageSettingsActivity
@@ -40,7 +49,7 @@ internal class AnalysisPreview(val text: String, val tasks: List<Task>, val exis
 }
 
 internal fun analysisNote(mode: TriageMode): String = when (mode) {
-    TriageMode.KEYWORD -> "当前使用本机关键词规则，不联网。可在识别设置里启用 AI。"
+    TriageMode.KEYWORD -> "文字判断使用本机关键词规则，不联网。可在识别设置里启用 AI。"
     else -> "分析时，文字会发送到你配置的“${mode.label}”服务。"
 }
 
@@ -66,6 +75,30 @@ internal fun AnalysisForm(
     }
     var judging by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    var readingImage by remember { mutableStateOf(false) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) scope.launch {
+            readingImage = true
+            problem = null
+            try {
+                val transcription = runInterruptible(Dispatchers.IO) {
+                    val model = OcrSettings.load(context).model
+                    check(model.ready)
+                    val jpeg = requireNotNull(OcrImages.readJpeg(context.contentResolver, uri))
+                    VisionOcr().transcribe(model, jpeg)
+                }
+                if (transcription.isBlank()) problem = "这张图片没有识别到文字"
+                else onTextChange(listOf(text.trimEnd(), transcription).filter(String::isNotBlank).joinToString("\n"))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                problem = "图片识别失败，请检查图片和 OCR 模型设置后重试"
+            } finally {
+                readingImage = false
+            }
+        }
+    }
     // An AI judge can answer after the dialog has closed; that answer is dropped.
     val open = remember { booleanArrayOf(true) }
     DisposableEffect(Unit) { onDispose { open[0] = false } }
@@ -83,7 +116,7 @@ internal fun AnalysisForm(
                     onTextChange(it)
                     problem = null
                 },
-                readOnly = judging,
+                readOnly = judging || readingImage,
                 label = { Text("要记录什么？") },
                 placeholder = { Text("例如：明天下午3点前提交实验报告") },
                 minLines = 4,
@@ -93,6 +126,11 @@ internal fun AnalysisForm(
                 modifier = Modifier.fillMaxWidth().padding(top = 12.dp).testTag("extract_text"),
             )
             Text(analysisNote(mode), style = type.bodySmall, color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+            PillButton(if (readingImage) "正在识别图片…" else "选取图片并发送给 OCR", primary = false,
+                enabled = !judging && !readingImage, onClick = {
+                    if (OcrSettings.load(context).model.ready) picker.launch("image/*")
+                    else settings.launch(Intent(context, OcrSettingsActivity::class.java))
+                })
             if (RecurrenceParser.looksRecurring(text)) {
                 SurfaceCard(Modifier.padding(top = 12.dp), tone = CardTone.Notice) {
                     Text("这是重复的安排", style = type.titleMedium, color = colors.onHoneyContainer)
@@ -105,7 +143,7 @@ internal fun AnalysisForm(
             }
             PillButton(
                 if (judging) "正在识别…" else "提取并预览",
-                enabled = !judging,
+                enabled = !judging && !readingImage,
                 onClick = {
                     val raw = text.trim()
                     if (raw.isEmpty()) {

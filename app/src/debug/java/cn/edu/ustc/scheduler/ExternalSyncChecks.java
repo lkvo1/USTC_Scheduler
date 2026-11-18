@@ -7,6 +7,12 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.provider.CalendarContract;
 
+import cn.edu.ustc.scheduler.campus.CampusEvent;
+import cn.edu.ustc.scheduler.campus.EventKind;
+import cn.edu.ustc.scheduler.feature.campus.SecondClassTasks;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.Collections;
 import java.util.UUID;
 
@@ -87,7 +93,8 @@ public final class ExternalSyncChecks {
             store.upsertExternal(Collections.singletonList(source(marker, 0, "旧调用兼容")),
                     Collections.singletonList(legacyKey));
             check(store.getExternal(legacyKey).dueAt == 0, "原两参数接口继续允许来源清空截止日期");
-            return "PASS: external_sync 隔离库来源键查找、重复去重、手动截止保留、明确新截止更新、"
+            secondClass(store, marker);
+            return "PASS: 第二课堂复用、改期、撤回和删除抑制；external_sync 隔离库来源键查找、重复去重、手动截止保留、明确新截止更新、"
                     + "完成取消提醒、删除后持久抑制、旧接口行为兼容\n";
         } finally {
             try {
@@ -96,6 +103,45 @@ public final class ExternalSyncChecks {
             } finally { store.close(); }
             check(app.deleteDatabase(databaseName), "清理本轮隔离数据库及忽略记录");
         }
+    }
+
+    private static void secondClass(TaskStore store, String marker) {
+        long now = System.currentTimeMillis();
+        ZoneId zone = ZoneId.of("Asia/Shanghai");
+        LocalDateTime start = LocalDateTime.ofInstant(Instant.ofEpochMilli(now), zone).plusDays(2).withNano(0);
+        String key = "young:" + marker;
+        CampusEvent event = new CampusEvent(key, EventKind.SECOND_CLASS, marker, start,
+                start.plusHours(2), "模拟教室", "学时", false);
+        Task legacy = new Task();
+        legacy.title = "去参加：" + marker;
+        legacy.source = "去向规划";
+        legacy.dueAt = start.atZone(zone).toInstant().toEpochMilli();
+        store.save(legacy);
+
+        SecondClassTasks helper = SecondClassTasks.INSTANCE;
+        helper.sync(store, Collections.singletonList(event), Collections.singleton(key), now);
+        Task first = store.getExternal(key);
+        check(first != null && first.id.equals(legacy.id) && key.equals(first.importKey), "升级复用去向规划已有的活动");
+        check(first.eventDurationMillis == 7_200_000 && first.eventLocation.equals("模拟教室"), "活动时长、地点写入任务");
+        check(helper.covered(first, start, Collections.singletonList(event)), "首页和月历使用同一活动");
+        CampusEvent moved = new CampusEvent(key, EventKind.SECOND_CLASS, marker, start.plusHours(1),
+                start.plusHours(4), "更改的教室", "学时", false);
+        helper.sync(store, Collections.singletonList(moved), Collections.singleton(key), now);
+        Task changed = store.getExternal(key);
+        check(changed.id.equals(first.id) && changed.dueAt == first.dueAt + 3_600_000
+                && changed.eventDurationMillis == 10_800_000 && changed.eventLocation.equals("更改的教室"), "改期更新同一条");
+        helper.sync(store, Collections.emptyList(), null, now);
+        check(store.getExternal(key) != null, "不完整的活动列表保留任务");
+        helper.sync(store, Collections.emptyList(), Collections.emptySet(), now);
+        check(store.getExternal(key) == null, "完整列表中已撤回的未来活动移除");
+        helper.add(store, moved, now);
+        store.delete(store.getExternal(key).id);
+        helper.sync(store, Collections.singletonList(moved), Collections.singleton(key), now);
+        check(store.getExternal(key) == null, "后续自动同步尊重本地删除");
+        Task restored = helper.add(store, moved, now);
+        helper.sync(store, Collections.singletonList(moved), Collections.singleton(key),
+                moved.getEnd().atZone(zone).toInstant().toEpochMilli() + 1);
+        check(store.get(restored.id).completed, "结束的已入库活动标记完成");
     }
 
     private static Task source(String marker, long due, String notes) {

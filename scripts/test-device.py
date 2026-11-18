@@ -9,8 +9,8 @@ import sys
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('-s', '--serial', default=os.environ.get('ADB_SERIAL'))
-parser.add_argument('--phases', nargs='+', choices=['core', 'alarm', 'daily', 'ui', 'reminder_lifecycle', 'reminder_snapshot', 'import_deletion', 'daily_clock', 'daily_clock_restore', 'platform_status'],
-                    default=['core', 'alarm', 'daily', 'ui'])
+parser.add_argument('--phases', nargs='+', choices=['core', 'alarm', 'ui', 'reminder_lifecycle', 'reminder_snapshot', 'import_deletion', 'external_sync', 'platform_status'],
+                    default=['core', 'alarm', 'ui'])
 parser.add_argument('--report', default='artifacts/device-tests.log')
 args = parser.parse_args()
 adb = ['adb'] + (['-s', args.serial] if args.serial else [])
@@ -22,7 +22,7 @@ for phase in args.phases:
     try:
         run = subprocess.run(adb + ['shell', 'am', 'instrument', '-r', '-w', '-e', 'phase', phase,
                                    'cn.edu.ustc.scheduler/.DeviceChecks'],
-                             text=True, encoding='utf-8', errors='replace', capture_output=True, timeout=1000 if phase == 'daily_clock' else 240 if phase in ('ui', 'reminder_lifecycle') else 120 if phase == 'reminder_snapshot' else 70)
+                             text=True, encoding='utf-8', errors='replace', capture_output=True, timeout=240 if phase in ('ui', 'reminder_lifecycle') else 120 if phase == 'reminder_snapshot' else 70)
         output = run.stdout + run.stderr
         parts.append(f'[{phase}]\n{output}')
         report.write_text('\n'.join(parts), encoding='utf-8')

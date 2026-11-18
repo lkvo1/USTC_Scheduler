@@ -17,6 +17,7 @@ import androidx.compose.runtime.setValue
 import cn.edu.ustc.scheduler.TaskStore
 import cn.edu.ustc.scheduler.campus.CAMPUS_ZONE
 import cn.edu.ustc.scheduler.campus.CampusEvent
+import cn.edu.ustc.scheduler.feature.campus.SecondClassTasks
 import cn.edu.ustc.scheduler.feature.campus.CampusRepository
 import cn.edu.ustc.scheduler.ui.theme.UstcTheme
 import org.json.JSONArray
@@ -53,7 +54,7 @@ class WellbeingActivity : ComponentActivity() {
         page = intent.getStringExtra(EXTRA_PAGE)?.let { runCatching { WellbeingPage.valueOf(it) }.getOrNull() } ?: WellbeingPage.HELP
         if (page == WellbeingPage.CHECK_IN && WellbeingSettings.enabled(this, WellbeingSettings.EVENING_QUESTION)) {
             val now = LocalDateTime.now(CAMPUS_ZONE)
-            if (intent.getBooleanExtra(EXTRA_EVENING, false) || now.hour >= EVENING_FROM) {
+            if (now.hour >= EVENING_FROM) {
                 form = form.copy(question = EveningQuestions.forDay(now.toLocalDate()))
             }
         }
@@ -414,15 +415,16 @@ class WellbeingActivity : ComponentActivity() {
     }
 
     /** Saves [task] as a small experiment of [slot] (none when null), then reloads the page. */
-    private fun saveExperimentTask(task: cn.edu.ustc.scheduler.Task, slot: Int?) {
+    private fun saveExperimentTask(slot: Int?, save: (TaskStore) -> cn.edu.ustc.scheduler.Task) {
         val app = applicationContext
         worker.execute {
-            val ok = runCatching {
-                TaskStore(app).use { it.save(task) }
+            val saved = runCatching {
+                val task = TaskStore(app).use(save)
                 if (slot != null) WellbeingStore(app).use { it.addExperiment(slot, task.id) }
-            }.isSuccess
-            runOnUiThread { toast(if (ok) "已加进日程：" + task.title else WellbeingCopy.SAVE_FAILED) }
-            if (ok) loadPaths()
+                task
+            }.getOrNull()
+            runOnUiThread { toast(saved?.let { "已加进日程：" + it.title } ?: WellbeingCopy.SAVE_FAILED) }
+            if (saved != null) loadPaths()
         }
     }
 
@@ -464,7 +466,7 @@ class WellbeingActivity : ComponentActivity() {
                 return
             }
             pathUi = pathUi.copy(adding = null, actionText = "")
-            saveExperimentTask(PathModel.experimentTask(action, dueAt, System.currentTimeMillis()), slot)
+            saveExperimentTask(slot) { it.save(PathModel.experimentTask(action, dueAt, System.currentTimeMillis())) }
         }
 
         override fun pickExperimentDate() {
@@ -480,14 +482,16 @@ class WellbeingActivity : ComponentActivity() {
             AlertDialog.Builder(this@WellbeingActivity)
                 .setTitle("归到哪一条路？")
                 .setItems(names.toTypedArray()) { _, n ->
-                    saveExperimentTask(PathModel.activityTask(event, System.currentTimeMillis()), pathUi.plans.getOrNull(n)?.slot)
+                    saveExperimentTask(pathUi.plans.getOrNull(n)?.slot) { SecondClassTasks.add(it, event, System.currentTimeMillis()) }
                 }
                 .setNegativeButton("取消", null)
                 .show()
         }
 
         override fun addKeyDate(name: String) {
-            pickDateTime(9) { dueAt -> saveExperimentTask(PathModel.keyDateTask(name, dueAt, System.currentTimeMillis()), null) }
+            pickDateTime(9) { dueAt ->
+                saveExperimentTask(null) { it.save(PathModel.keyDateTask(name, dueAt, System.currentTimeMillis())) }
+            }
         }
 
         override fun back() = finish()
@@ -513,7 +517,6 @@ class WellbeingActivity : ComponentActivity() {
 
     companion object {
         private const val EXTRA_PAGE = "page"
-        private const val EXTRA_EVENING = "evening"
         private const val EXTRA_CRISIS = "crisis"
         private const val EXTRA_TASK_ID = "task_id"
         /** From this hour a check-in opened from the home page also asks the evening question. */
@@ -522,10 +525,6 @@ class WellbeingActivity : ComponentActivity() {
         @JvmStatic
         fun intent(context: Context, page: WellbeingPage): Intent =
             Intent(context, WellbeingActivity::class.java).putExtra(EXTRA_PAGE, page.name)
-
-        /** [evening]: opened from the evening review, so the evening question is asked whatever the hour. */
-        @JvmStatic
-        fun checkInIntent(context: Context, evening: Boolean): Intent = intent(context, WellbeingPage.CHECK_IN).putExtra(EXTRA_EVENING, evening)
 
         @JvmStatic
         fun helpIntent(context: Context, crisis: Boolean): Intent = intent(context, WellbeingPage.HELP).putExtra(EXTRA_CRISIS, crisis)

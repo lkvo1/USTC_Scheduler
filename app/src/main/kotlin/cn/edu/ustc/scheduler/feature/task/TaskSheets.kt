@@ -1,16 +1,11 @@
 package cn.edu.ustc.scheduler.feature.task
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -27,9 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import cn.edu.ustc.scheduler.Task
 import cn.edu.ustc.scheduler.feature.wellbeing.Overdue
@@ -38,7 +31,6 @@ import cn.edu.ustc.scheduler.ui.components.PillButton
 import cn.edu.ustc.scheduler.ui.components.UstcIcons
 import cn.edu.ustc.scheduler.ui.theme.UstcDimens
 import cn.edu.ustc.scheduler.ui.theme.UstcTheme
-import java.util.Locale
 
 /**
  * A task's details in a bottom sheet: source, deadline and calendar state, notes and the text it
@@ -126,80 +118,5 @@ internal fun OverdueSheet(task: Task, actions: OverdueActions, onDismiss: () -> 
         SheetAction("不做了") { close { actions.drop() } }
         HorizontalDivider(Modifier.padding(horizontal = 24.dp), thickness = UstcDimens.hairline, color = UstcTheme.colors.hairline)
         SheetAction("查看详情") { close { actions.details() } }
-    }
-}
-
-/**
- * The morning plan or evening review: the planner's text set as headings, numbered tasks and
- * notes, then 知道了 (and 记一下今天 in the evening when check-ins are on).
- */
-@Composable
-internal fun PlanSheet(title: String, summary: String, checkIn: Runnable?, onDismiss: () -> Unit) {
-    val colors = UstcTheme.colors
-    val type = UstcTheme.typography
-    val lines = remember(summary) { PlanText.lines(summary) }
-    TaskSheet(onDismiss) { close ->
-        SheetTitle(title)
-        Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp)) {
-            lines.forEachIndexed { index, line ->
-                when (line.kind) {
-                    PlanLineKind.Heading -> FormLabel(line.text, Modifier.padding(top = if (index == 0) 0.dp else 16.dp, bottom = 4.dp))
-                    PlanLineKind.Item -> Text(line.text, style = type.bodyLarge, color = colors.onSurface, modifier = Modifier.padding(vertical = 2.dp))
-                    PlanLineKind.Note -> Text(line.text, style = type.bodyMedium, color = colors.onSurfaceVariant, modifier = Modifier.padding(top = if (index == 0) 0.dp else 8.dp))
-                }
-            }
-        }
-        Row(
-            Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (checkIn != null) PillButton("记一下今天", onClick = { close { checkIn.run() } }, modifier = Modifier.weight(1f), primary = false)
-            PillButton("知道了", onClick = { close {} }, modifier = Modifier.weight(1f))
-        }
-    }
-}
-
-/**
- * The hour of the morning plan or evening review notice: the 24 hours as a grid of chips, the
- * current one filled; one tap sets it and closes the sheet.
- */
-@Composable
-internal fun HourSheet(evening: Boolean, current: Int, onChoose: (Int) -> Unit, onDismiss: () -> Unit) {
-    val columns = if (LocalWideWindow.current) 6 else 4
-    TaskSheet(onDismiss) { close ->
-        SheetTitle(
-            if (evening) "晚间复盘时间" else "早间计划时间",
-            supporting = if (evening) "每天这个时间提醒复盘今天、安排明天。" else "每天这个时间推送今天的任务和优先级。",
-        )
-        Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp)) {
-            (0 until 24).chunked(columns).forEach { row ->
-                Row(Modifier.fillMaxWidth()) {
-                    row.forEach { hour -> HourChip(hour, hour == current, Modifier.weight(1f)) { close { onChoose(hour) } } }
-                }
-            }
-        }
-    }
-}
-
-/** A 40dp chip like the filter chips (the chosen hour tonal, the others outlined); the touch area still reaches 48dp. */
-@Composable
-private fun HourChip(hour: Int, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val colors = UstcTheme.colors
-    val shape = RoundedCornerShape(8.dp)
-    Box(modifier.minimumInteractiveComponentSize().padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
-        Text(
-            String.format(Locale.CHINA, "%02d:00", hour),
-            style = UstcTheme.typography.numerals,
-            color = if (on) colors.onTonal else colors.onSurface,
-            textAlign = TextAlign.Center,
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 40.dp)
-                .clip(shape)
-                .then(if (on) Modifier.background(colors.tonal) else Modifier.border(UstcDimens.hairline, colors.outline, shape))
-                .semantics { selected = on }
-                .clickable(role = Role.RadioButton, onClick = onClick)
-                .padding(vertical = 9.dp),
-        )
     }
 }

@@ -10,6 +10,7 @@ import cn.edu.ustc.scheduler.campus.Intensity
 import cn.edu.ustc.scheduler.campus.SemesterInfo
 import cn.edu.ustc.scheduler.campus.Urgency
 import cn.edu.ustc.scheduler.campus.isSpan
+import cn.edu.ustc.scheduler.feature.campus.SecondClassTasks
 import cn.edu.ustc.scheduler.feature.campus.ExamTasks
 import cn.edu.ustc.scheduler.feature.wellbeing.Overdue
 import java.time.Instant
@@ -126,7 +127,7 @@ object HomeModel {
         val spans = todayCampus.filter { it.isSpan() }.map { campusEntry(it, now) }
         val timed = todayCampus.filterNot { it.isSpan() }.map { campusEntry(it, now) }
         // An exam already on the timeline as an exam is not repeated as its task's deadline.
-        fun deadlineShown(task: Task): Boolean = !ExamTasks.covered(task, dueOf(task), campus)
+        fun deadlineShown(task: Task): Boolean = !ExamTasks.covered(task, dueOf(task), campus) && !SecondClassTasks.covered(task, dueOf(task), campus)
         val todayDeadlines = tasks.filter { it.dueAt > 0 && dueOf(it).toLocalDate() == today && deadlineShown(it) }.map { deadlineEntry(it, dueOf(it), now) }
         val timeline = (timed + todayDeadlines).sortedWith(compareBy<TimelineEntry>({ it.start }, { it.kind != EntryKind.DEADLINE }, { it.title }))
         val nowIndex = timeline.indexOfFirst { it.start.isAfter(now) }.let { if (it < 0) timeline.size else it }
@@ -179,7 +180,7 @@ object HomeModel {
         )
     }
 
-    /** "3 节课，2 项截止，1 项已逾期"; the same sentence can head the morning notification. */
+    /** "3 节课，2 项截止，1 项已逾期"; the short summary shown on the home page. */
     fun headline(courses: Int, exams: Int, activities: Int, due: Int, overdue: Int, gentleOverdue: Boolean = false): String {
         val parts = listOfNotNull(
             exams.takeIf { it > 0 }?.let { "$it 场考试" },

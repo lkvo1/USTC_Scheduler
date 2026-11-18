@@ -5,37 +5,11 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.Icon
-import cn.edu.ustc.scheduler.campus.CAMPUS_ZONE
-import java.time.Instant
 import java.time.LocalDate
 
-/** What the wellbeing switches add to ReminderReceiver's notifications and MainActivity's plan dialog. */
+/** The home check-in prompt and the breathing shortcut on exam reminders. */
 object WellbeingNotices {
     private const val REQUEST_RELAX = 7301
-
-    /** The evening review offers "记一下今天" when either switch is on. */
-    @JvmStatic
-    fun offersCheckIn(context: Context): Boolean =
-        WellbeingSettings.enabled(context, WellbeingSettings.CHECK_IN) || WellbeingSettings.enabled(context, WellbeingSettings.EVENING_QUESTION)
-
-    /** Lines appended to the evening review notification; empty when both switches are off. */
-    @JvmStatic
-    fun eveningLines(context: Context, now: Long): String {
-        val today = Instant.ofEpochMilli(now).atZone(CAMPUS_ZONE).toLocalDate()
-        return eveningLines(
-            checkIn = WellbeingSettings.enabled(context, WellbeingSettings.CHECK_IN),
-            checkedInToday = WellbeingSettings.lastCheckInDay(context) == today.toEpochDay(),
-            question = WellbeingSettings.enabled(context, WellbeingSettings.EVENING_QUESTION),
-            today = today,
-        )
-    }
-
-    fun eveningLines(checkIn: Boolean, checkedInToday: Boolean, question: Boolean, today: LocalDate): String {
-        val lines = ArrayList<String>()
-        if (checkIn && !checkedInToday) lines += WellbeingCopy.EVENING_CHECK_IN
-        if (question) lines += WellbeingCopy.eveningQuestion(EveningQuestions.forDay(today))
-        return if (lines.isEmpty()) "" else "\n\n" + lines.joinToString("\n")
-    }
 
     /** The home page's check-in card, or null when check-ins are off or today already has one. */
     @JvmStatic

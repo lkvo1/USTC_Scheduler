@@ -52,27 +52,3 @@ internal object TaskText {
 
     private fun local(millis: Long, zone: ZoneId) = Instant.ofEpochMilli(millis).atZone(zone).toLocalDateTime()
 }
-
-internal enum class PlanLineKind { Heading, Item, Note }
-
-internal data class PlanLine(val kind: PlanLineKind, val text: String)
-
-/**
- * Splits the morning plan or evening review (DailyPlanner.summary, plus the evening's wellbeing
- * lines) into lines to set in type: numbered tasks, the heading above each run of them, and
- * everything else as notes. Blank lines only separate paragraphs and are dropped.
- */
-internal object PlanText {
-    private val ITEM = Regex("^\\d+\\. ")
-
-    fun lines(summary: String): List<PlanLine> {
-        val lines = summary.lines().map { it.trim() }.filter { it.isNotEmpty() }
-        return lines.mapIndexed { index, line ->
-            when {
-                ITEM.containsMatchIn(line) -> PlanLine(PlanLineKind.Item, line)
-                lines.getOrNull(index + 1)?.let { ITEM.containsMatchIn(it) } == true -> PlanLine(PlanLineKind.Heading, line)
-                else -> PlanLine(PlanLineKind.Note, line)
-            }
-        }
-    }
-}

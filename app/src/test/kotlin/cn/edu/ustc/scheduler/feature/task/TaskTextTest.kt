@@ -1,9 +1,6 @@
 package cn.edu.ustc.scheduler.feature.task
 
-import cn.edu.ustc.scheduler.DailyPlanner
-import cn.edu.ustc.scheduler.Task
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -55,37 +52,5 @@ class TaskTextTest {
         // Out-of-range priorities from old rows read as the nearest one.
         assertEquals("优先处理", TaskText.priorityNote(0))
         assertEquals("从容安排", TaskText.priorityNote(9))
-    }
-
-    @Test fun planTextMarksHeadingsItemsAndNotes() {
-        val lines = PlanText.lines("今日任务清单 · 10月19日 周一\n本地规则整理。\n\n今日截止\n1. 交报告 [高优先级] · 18:00\n2. 读论文 [中优先级]\n\n剩余 2 项。")
-        assertEquals(
-            listOf(
-                PlanLine(PlanLineKind.Note, "今日任务清单 · 10月19日 周一"),
-                PlanLine(PlanLineKind.Note, "本地规则整理。"),
-                PlanLine(PlanLineKind.Heading, "今日截止"),
-                PlanLine(PlanLineKind.Item, "1. 交报告 [高优先级] · 18:00"),
-                PlanLine(PlanLineKind.Item, "2. 读论文 [中优先级]"),
-                PlanLine(PlanLineKind.Note, "剩余 2 项。"),
-            ),
-            lines,
-        )
-    }
-
-    @Test fun theRealPlannerTextKeepsEveryTask() {
-        val now = at("2026-10-19T08:00")
-        val tasks = listOf(
-            Task().apply { title = "线代作业"; dueAt = at("2026-10-19T18:00"); priority = 1 },
-            Task().apply { title = "物理实验报告"; dueAt = at("2026-10-20T20:00") },
-            Task().apply { title = "借书" },
-        )
-        val lines = PlanText.lines(DailyPlanner.summary(tasks, now, false, true))
-        val items = lines.filter { it.kind == PlanLineKind.Item }.map { it.text }
-        assertEquals(3, items.size)
-        assertTrue(items.any { it.contains("线代作业") } && items.any { it.contains("物理实验报告") } && items.any { it.contains("借书") })
-        // Every run of tasks has its heading right above it.
-        lines.forEachIndexed { index, line ->
-            if (line.kind == PlanLineKind.Item && index > 0) assertTrue(lines[index - 1].kind != PlanLineKind.Note)
-        }
     }
 }

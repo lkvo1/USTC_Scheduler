@@ -13,8 +13,9 @@ import java.util.Calendar;
 
 public final class ReminderScheduler {
     static final String ACTION_TASK = "cn.edu.ustc.scheduler.REMIND_TASK";
-    static final String ACTION_MORNING = "cn.edu.ustc.scheduler.MORNING";
-    static final String ACTION_EVENING = "cn.edu.ustc.scheduler.EVENING";
+    static final String ACTION_MAINTENANCE = "cn.edu.ustc.scheduler.MAINTENANCE";
+    private static final String ACTION_MORNING = "cn.edu.ustc.scheduler.MORNING";
+    private static final String ACTION_EVENING = "cn.edu.ustc.scheduler.EVENING";
     private static final long LEAD_TIME = 15L * 60 * 1000;
 
     private ReminderScheduler() { }
@@ -39,7 +40,7 @@ public final class ReminderScheduler {
             pending.cancel();
             return;
         }
-        setAlarm(manager, reminderAt(task, System.currentTimeMillis()), pending, true);
+        setAlarm(manager, reminderAt(task, System.currentTimeMillis()), pending);
     }
 
     public static long reminderAt(Task task, long now) {
@@ -59,14 +60,37 @@ public final class ReminderScheduler {
         settings(context).edit().remove("reminded_due_" + task.id).apply();
     }
 
-    // Settings changes and receiver completion may reschedule concurrently.
-    // Serialize the read/cancel/set sequence so an older call cannot overwrite the new time.
-    public static synchronized void scheduleDaily(Context context) {
+    /** Match the old PendingIntents exactly so upgrades also remove outstanding reminders. */
+    static void clearLegacyPlans(Context context) {
+        AlarmManager manager = context.getSystemService(AlarmManager.class);
+        for (String action : new String[]{ACTION_MORNING, ACTION_EVENING}) {
+            PendingIntent old = PendingIntent.getBroadcast(context, 0,
+                    new Intent(context, ReminderReceiver.class).setAction(action),
+                    PendingIntent.FLAG_NO_CREATE | PendingIntent.FLAG_IMMUTABLE);
+            if (old != null) {
+                if (manager != null) manager.cancel(old);
+                old.cancel();
+            }
+        }
+        NotificationManager notices = context.getSystemService(NotificationManager.class);
+        if (notices != null && notices.getNotificationChannel("daily_plans") != null)
+            notices.deleteNotificationChannel("daily_plans");
+        settings(context).edit().remove("morning_hour").remove("evening_hour").apply();
+    }
+
+    /** An inexact offline tick keeps repeating tasks populated even without a network job. */
+    static synchronized void scheduleMaintenance(Context context) {
         AlarmManager manager = context.getSystemService(AlarmManager.class);
         if (manager == null) return;
-        SharedPreferences preferences = settings(context);
-        scheduleDailyAlarm(context, manager, ACTION_MORNING, preferences.getInt("morning_hour", 8));
-        scheduleDailyAlarm(context, manager, ACTION_EVENING, preferences.getInt("evening_hour", 21));
+        Intent intent = new Intent(context, ReminderReceiver.class).setAction(ACTION_MAINTENANCE);
+        PendingIntent tick = PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_IMMUTABLE);
+        Calendar next = Calendar.getInstance();
+        next.add(Calendar.DAY_OF_YEAR, 1);
+        next.set(Calendar.HOUR_OF_DAY, 0);
+        next.set(Calendar.MINUTE, 0);
+        next.set(Calendar.SECOND, 0);
+        next.set(Calendar.MILLISECOND, 0);
+        manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.getTimeInMillis(), tick);
     }
 
     public static boolean hasExactAlarmAccess(Context context) {
@@ -84,24 +108,10 @@ public final class ReminderScheduler {
         return PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
-    private static void scheduleDailyAlarm(Context context, AlarmManager manager, String action, int hour) {
-        Intent intent = new Intent(context, ReminderReceiver.class).setAction(action);
-        PendingIntent pending = PendingIntent.getBroadcast(context, 0, intent,
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        Calendar next = Calendar.getInstance();
-        next.set(Calendar.HOUR_OF_DAY, Math.max(0, Math.min(23, hour)));
-        next.set(Calendar.MINUTE, 0);
-        next.set(Calendar.SECOND, 0);
-        next.set(Calendar.MILLISECOND, 0);
-        if (next.getTimeInMillis() <= System.currentTimeMillis()) next.add(Calendar.DAY_OF_YEAR, 1);
-        manager.cancel(pending);
-        setAlarm(manager, next.getTimeInMillis(), pending, true);
-    }
-
-    private static void setAlarm(AlarmManager manager, long at, PendingIntent pending, boolean preferExact) {
+    private static void setAlarm(AlarmManager manager, long at, PendingIntent pending) {
         if (at <= 0) return;
         try {
-            if (preferExact && (Build.VERSION.SDK_INT < 31 || manager.canScheduleExactAlarms())) {
+            if (Build.VERSION.SDK_INT < 31 || manager.canScheduleExactAlarms()) {
                 manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending);
                 return;
             }

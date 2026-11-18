@@ -33,6 +33,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -83,7 +86,8 @@ class DayScheduleActivity : ComponentActivity() {
         setContent {
             UstcTheme {
                 val state by CampusRepository.state.collectAsState()
-                var date by remember { mutableStateOf(start) }
+                var day by rememberSaveable { mutableStateOf(start.toEpochDay()) }
+                val date = LocalDate.ofEpochDay(day)
                 val campus = state.snapshot?.events.orEmpty()
                 val taskEvents = remember(campus) { CampusRepository.taskEvents(tasks, campus) }
                 DayScheduleScreen(
@@ -92,8 +96,8 @@ class DayScheduleActivity : ComponentActivity() {
                     events = eventsFor(date, campus, taskEvents),
                     now = LocalDateTime.now(CAMPUS_ZONE),
                     onBack = ::finish,
-                    onShift = { days -> date = date.plusDays(days.toLong()) },
-                    onToday = { date = LocalDate.now(CAMPUS_ZONE) },
+                    onShift = { days -> day += days.toLong() },
+                    onToday = { day = LocalDate.now(CAMPUS_ZONE).toEpochDay() },
                 )
             }
         }
@@ -236,9 +240,13 @@ private fun Timeline(
     val nowMinute = now.hour * 60 + now.minute
     // Open at the first block (or the current time today), with an hour of context above it.
     val focusMinute = (if (isToday) nowMinute else placed.minOfOrNull { it.startMinute } ?: 8 * 60) - 60
-    // Keyed on maxValue too: the first pass runs before the timeline is measured and would be clamped to 0.
-    LaunchedEffect(date, scroll.maxValue > 0) {
-        scroll.scrollTo(with(density) { (HOUR_HEIGHT * (focusMinute.coerceAtLeast(0) / 60f)).roundToPx() })
+    var focusedDay by rememberSaveable { mutableStateOf<Long?>(null) }
+    LaunchedEffect(date) {
+        if (focusedDay != date.toEpochDay()) {
+            snapshotFlow { scroll.viewportSize }.first { it > 0 }
+            scroll.scrollTo(with(density) { (HOUR_HEIGHT * (focusMinute.coerceAtLeast(0) / 60f)).roundToPx() })
+            focusedDay = date.toEpochDay()
+        }
     }
     BoxWithConstraints(modifier.fillMaxWidth().verticalScroll(scroll).padding(end = UstcDimens.pageGutter)) {
         // The clock gutter widens with the font scale, so hour labels never run into the growth lines.

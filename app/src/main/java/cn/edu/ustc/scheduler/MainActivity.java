@@ -13,6 +13,7 @@ import cn.edu.ustc.scheduler.feature.home.ChromePalette;
 import cn.edu.ustc.scheduler.feature.home.HomeActions;
 import cn.edu.ustc.scheduler.feature.home.HomeEmbed;
 import cn.edu.ustc.scheduler.feature.schedule.ScheduleEmbed;
+import cn.edu.ustc.scheduler.feature.schedule.SchedulePosition;
 import cn.edu.ustc.scheduler.feature.settings.LegacySettings;
 import cn.edu.ustc.scheduler.feature.settings.BatteryOptimization;
 import cn.edu.ustc.scheduler.feature.settings.SettingsActions;
@@ -36,7 +37,6 @@ import cn.edu.ustc.scheduler.feature.wellbeing.Overdue;
 import cn.edu.ustc.scheduler.feature.wellbeing.RescheduleChoice;
 import cn.edu.ustc.scheduler.feature.wellbeing.WellbeingActivity;
 import cn.edu.ustc.scheduler.feature.wellbeing.WellbeingAlarms;
-import cn.edu.ustc.scheduler.feature.wellbeing.WellbeingNotices;
 import cn.edu.ustc.scheduler.feature.wellbeing.WellbeingSettings;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -58,8 +58,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     private FrameLayout shell, root;
     private final TaskDialogs dialogs=new TaskDialogs();
     private TaskStore store;
-    // tab: 0 今天, 1 日程, 2 设置. scheduleView/filter remember the 日程 page's 清单/月历 and filter.
-    private int tab=0, scheduleView=0, filter=0;
+    // tab: 0 今天, 1 日程, 2 设置. SchedulePosition owns the 日程 tab’s selection, month and scroll offsets.
+    private int tab=0;
+    private SchedulePosition schedulePosition;
     // The settings page is rebuilt on resume; coming back from a system dialog keeps its place.
     private int settingsScroll=0;
     private boolean registered=false;
@@ -82,8 +83,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         @Override public void toggleTask(String id,boolean done){saveWork(()->store.setCompleted(id,done),done?"完成一项，做得不错":"已恢复待办","没能更新任务状态，请重试");}
         @Override public void setTime(String id){Task t=store.get(id);if(t!=null)editTask(t);}
         @Override public void dismiss(String id){Task t=store.get(id);if(t!=null)confirmDelete(t);}
-        @Override public void openAllTasks(){tab=1;scheduleView=0;filter=0;render();}
-        @Override public void showPlan(boolean evening){MainActivity.this.showPlan(evening);}
+        @Override public void openAllTasks(){tab=1;schedulePosition.setView(0);schedulePosition.setFilter(0);render();}
         @Override public void demo(){MainActivity.this.demo();}
     };
 
@@ -102,7 +102,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         @Override public void openAppDetails(){open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName())));}
         @Override public void openAppNotifications(String packageName){open(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,packageName));}
         @Override public void requestBatteryUnrestricted(){open(BatteryOptimization.intent(MainActivity.this));}
-        @Override public void chooseHour(boolean evening){MainActivity.this.chooseHour(evening);}
         @Override public void setToggle(String key,boolean value){prefs().edit().putBoolean(key,value).apply();}
         @Override public void demo(){MainActivity.this.demo();}
         @Override public void cleanupDemo(){
@@ -115,9 +114,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         store=new TaskStore(this);
         // Reopening after a user force-stop must recreate alarms from persisted tasks.
         worker.execute(()->store.rescheduleReminders());
-        if(state!=null){tab=state.getInt("tab");scheduleView=state.getInt("schedule_view");filter=state.getInt("filter");}
+        schedulePosition=new SchedulePosition(state);
+        if(state!=null)tab=state.getInt("tab");
         LegacySettings.clear(this);
-        ReminderScheduler.scheduleDaily(this);
+        ReminderScheduler.clearLegacyPlans(this);
+        ReminderScheduler.scheduleMaintenance(this);
         WellbeingAlarms.schedule(this);
         BackgroundSync.schedule(this);
         ListenerConnection.ensure(this);
@@ -150,9 +151,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             i.removeExtra(Intent.EXTRA_TEXT);i.removeExtra(Intent.EXTRA_PROCESS_TEXT);
         }
         String taskId=i.getStringExtra("task_id");
-        if(taskId!=null){i.removeExtra("task_id");Task task=store.get(taskId);if(task!=null){tab=1;scheduleView=0;render();detail(task);}}
-        String planKind=i.getStringExtra(ReminderReceiver.EXTRA_PLAN_KIND);
-        if(planKind!=null){i.removeExtra(ReminderReceiver.EXTRA_PLAN_KIND);if("morning".equals(planKind)||"evening".equals(planKind)){tab=0;render();showPlan("evening".equals(planKind));}}
+        if(taskId!=null){i.removeExtra("task_id");Task task=store.get(taskId);if(task!=null){tab=1;schedulePosition.setView(0);render();detail(task);}}
     }
     @Override protected void onResume(){
         super.onResume();
@@ -187,7 +186,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         registerReceiver(changes,filter,getPackageName()+".INTERNAL",null);
     }
     @Override protected void onDestroy(){judging.shutdownNow();worker.execute(()->store.close());worker.shutdown();super.onDestroy();}
-    @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putInt("tab",tab);b.putInt("schedule_view",scheduleView);b.putInt("filter",filter);dialogs.saveRecordState(b);}
+    @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putInt("tab",tab);schedulePosition.save(b);dialogs.saveRecordState(b);}
 
     private void render(){
         ChromePalette chrome=HomeEmbed.palette(this);
@@ -202,7 +201,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         applySystemBars(chrome,wide);
         View page;
         if(tab==0)page=HomeEmbed.create(this,store.all(),homeActions,settingsActions);
-        else if(tab==1)page=ScheduleEmbed.create(this,store.all(),homeActions,scheduleView,filter,(view,f)->{scheduleView=view;filter=f;});
+        else if(tab==1)page=ScheduleEmbed.create(this,store.all(),homeActions,schedulePosition);
         else page=SettingsEmbed.create(this,settingsActions,settingsScroll,y->settingsScroll=y);
         View nav=ShellEmbed.navigation(this,tab,wide,index->{if(index!=tab)settingsScroll=0;tab=index;render();});
         if(wide){
@@ -243,13 +242,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         WindowInsetsControllerCompat bars=WindowCompat.getInsetsController(getWindow(),root);
         bars.setAppearanceLightStatusBars(false);
         bars.setAppearanceLightNavigationBars(!chrome.dark);
-    }
-
-    private void showPlan(boolean evening){
-        long now=System.currentTimeMillis();
-        String summary=DailyPlanner.summary(store.all(),now,evening,WellbeingSettings.gentleOverdue(this))+(evening?WellbeingNotices.eveningLines(this,now):"");
-        Runnable checkIn=evening&&WellbeingNotices.offersCheckIn(this)?()->startActivity(WellbeingActivity.checkInIntent(this,true)):null;
-        dialogs.plan(evening?"完成复盘与明日计划":"今日任务与优先级",summary,checkIn);
     }
 
     /** 改到… / 已经交了 / 不做了 for a task past its deadline; "查看详情" opens the usual details. */
@@ -333,10 +325,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
     private void demo(){recordTask("明天18:00前提交高等数学作业。\n后天晚上8点前提交物理实验报告。\n下周一下午3点参加社团筹备会议。","演示示例");}
 
-    private void chooseHour(boolean evening){
-        String key=evening?"evening_hour":"morning_hour";
-        dialogs.chooseHour(evening,prefs().getInt(key,evening?21:8),hour->{prefs().edit().putInt(key,hour).apply();ReminderScheduler.scheduleDaily(this);render();});
-    }
     @Override public void onRequestPermissionsResult(int r,String[] p,int[] grants){super.onRequestPermissionsResult(r,p,grants);if(r==12)refreshNotificationAccess();if(r==11&&CalendarBridge.hasPermission(this))saveWork(()->store.refreshIntegrations(),"日历已授权并同步");else render();}
 
     private void saveWork(Runnable action,String success){saveWork(action,success,"操作未完成，请重试");}

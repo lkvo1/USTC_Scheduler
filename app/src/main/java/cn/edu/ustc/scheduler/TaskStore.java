@@ -30,7 +30,7 @@ public final class TaskStore extends SQLiteOpenHelper {
 
     // Package-private so debug checks can exercise upgrades without touching the user's database.
     TaskStore(Context context, String databaseName) {
-        super(context.getApplicationContext(), databaseName, null, 3);
+        super(context.getApplicationContext(), databaseName, null, 4);
         app = context.getApplicationContext();
     }
 
@@ -40,7 +40,8 @@ public final class TaskStore extends SQLiteOpenHelper {
                 + "due_at INTEGER NOT NULL, created_at INTEGER NOT NULL, completed_at INTEGER NOT NULL, "
                 + "calendar_event_id INTEGER NOT NULL DEFAULT -1, completed INTEGER NOT NULL DEFAULT 0, "
                 + "priority INTEGER NOT NULL DEFAULT 2, import_key TEXT UNIQUE, "
-                + "notification_import INTEGER NOT NULL DEFAULT 0)");
+                + "notification_import INTEGER NOT NULL DEFAULT 0, event_duration INTEGER NOT NULL DEFAULT 0, "
+                + "event_location TEXT NOT NULL DEFAULT '')");
         db.execSQL("CREATE INDEX tasks_due ON tasks(completed,due_at)");
         createDeletionQueue(db);
         createIgnoredImports(db);
@@ -55,6 +56,10 @@ public final class TaskStore extends SQLiteOpenHelper {
             db.execSQL("UPDATE tasks SET notification_import=1 WHERE import_key IS NOT NULL AND "
                     + "(source='QQ' OR source GLOB 'QQ · *' OR source='微信' OR source GLOB '微信 · *' "
                     + "OR source='调试通知（模拟消息）' OR source GLOB '调试通知（模拟消息） · *')");
+        }
+        if (oldVersion < 4) {
+            db.execSQL("ALTER TABLE tasks ADD COLUMN event_duration INTEGER NOT NULL DEFAULT 0");
+            db.execSQL("ALTER TABLE tasks ADD COLUMN event_location TEXT NOT NULL DEFAULT ''");
         }
     }
 
@@ -90,6 +95,30 @@ public final class TaskStore extends SQLiteOpenHelper {
         try (Cursor cursor = getReadableDatabase().query("tasks", null, "import_key=?", new String[]{key},
                 null, null, null)) {
             return cursor.moveToFirst() ? read(cursor) : null;
+        }
+    }
+
+    /** Attach the old manually added activity to the feed without changing its task ID or path links. */
+    public synchronized void adoptPathActivity(String key, String title, long start, String source, boolean honorDeletions) {
+        synchronized (WRITE_LOCK) {
+            SQLiteDatabase db = getWritableDatabase();
+            if (getExternal(key) != null) return;
+            if (honorDeletions) {
+                try (Cursor ignored = db.query("ignored_imports", new String[]{"import_key"}, "import_key=?",
+                        new String[]{key}, null, null, null)) {
+                    if (ignored.moveToFirst()) return;
+                }
+            }
+            try (Cursor rows = db.query("tasks", new String[]{"id"},
+                    "import_key IS NULL AND source=? AND title=? AND due_at=?",
+                    new String[]{"去向规划", title, String.valueOf(start)}, null, null, "created_at ASC", "1")) {
+                if (!rows.moveToFirst()) return;
+                ContentValues values = new ContentValues();
+                values.put("import_key", key);
+                values.put("notification_import", 1);
+                values.put("source", source);
+                db.update("tasks", values, "id=?", new String[]{rows.getString(0)});
+            }
         }
     }
 
@@ -269,11 +298,16 @@ public final class TaskStore extends SQLiteOpenHelper {
                         ? current.dueAt : incoming.dueAt;
                 boolean finishNow = incoming.completed && !current.completed;
                 boolean changed = !current.title.equals(incoming.title) || current.dueAt != effectiveDue
-                        || !current.notes.equals(incoming.notes) || finishNow;
+                        || !current.notes.equals(incoming.notes) || finishNow
+                        || current.eventDurationMillis != incoming.eventDurationMillis
+                        || !current.eventLocation.equals(incoming.eventLocation);
                 if (!changed) { result.unchanged++; continue; }
                 current.title = incoming.title;
                 current.dueAt = effectiveDue;
                 current.notes = incoming.notes;
+                if (key.equals(incoming.importKey)) current.originalText = incoming.originalText;
+                current.eventDurationMillis = incoming.eventDurationMillis;
+                current.eventLocation = incoming.eventLocation;
                 if (finishNow) { current.completed = true; current.completedAt = System.currentTimeMillis(); }
                 saveLocked(current);
                 result.updated++;
@@ -392,7 +426,6 @@ public final class TaskStore extends SQLiteOpenHelper {
         synchronized (WRITE_LOCK) {
             retryCalendarDeletes();
             for (Task task : all()) integrate(task);
-            try { ReminderScheduler.scheduleDaily(app); } catch (RuntimeException ignored) { }
             changed();
         }
     }
@@ -490,6 +523,8 @@ public final class TaskStore extends SQLiteOpenHelper {
         task.source = safe(task.source);
         task.originalText = safe(task.originalText);
         task.notes = safe(task.notes);
+        task.eventLocation = safe(task.eventLocation);
+        task.eventDurationMillis = Math.max(0, task.eventDurationMillis);
         task.priority = Math.max(1, Math.min(3, task.priority));
         task.dueAt = Math.max(0, task.dueAt);
         if (task.createdAt <= 0) task.createdAt = System.currentTimeMillis();
@@ -505,6 +540,8 @@ public final class TaskStore extends SQLiteOpenHelper {
         values.put("original_text", task.originalText);
         values.put("notes", task.notes);
         values.put("due_at", task.dueAt);
+        values.put("event_duration", task.eventDurationMillis);
+        values.put("event_location", task.eventLocation);
         values.put("created_at", task.createdAt);
         values.put("completed_at", task.completedAt);
         values.put("calendar_event_id", task.calendarEventId);
@@ -520,6 +557,9 @@ public final class TaskStore extends SQLiteOpenHelper {
         task.source = cursor.getString(cursor.getColumnIndexOrThrow("source"));
         task.originalText = cursor.getString(cursor.getColumnIndexOrThrow("original_text"));
         task.notes = cursor.getString(cursor.getColumnIndexOrThrow("notes"));
+        task.importKey = cursor.getString(cursor.getColumnIndexOrThrow("import_key"));
+        task.eventLocation = cursor.getString(cursor.getColumnIndexOrThrow("event_location"));
+        task.eventDurationMillis = cursor.getLong(cursor.getColumnIndexOrThrow("event_duration"));
         task.dueAt = cursor.getLong(cursor.getColumnIndexOrThrow("due_at"));
         task.createdAt = cursor.getLong(cursor.getColumnIndexOrThrow("created_at"));
         task.completedAt = cursor.getLong(cursor.getColumnIndexOrThrow("completed_at"));

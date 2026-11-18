@@ -1,6 +1,7 @@
 package cn.edu.ustc.scheduler;
 
 import android.Manifest;
+import cn.edu.ustc.scheduler.feature.campus.SecondClassTasks;
 import android.content.ContentUris;
 import android.content.ContentValues;
 import android.content.Context;
@@ -44,8 +45,10 @@ public final class CalendarBridge {
                 + (task.notes.isEmpty() ? "" : "说明：" + task.notes + "\n")
                 + (task.originalText.isEmpty() ? "" : "原文：" + task.originalText));
         values.put(CalendarContract.Events.DTSTART, task.dueAt);
-        values.put(CalendarContract.Events.DTEND, task.dueAt + EVENT_LENGTH);
-        values.put(CalendarContract.Events.EVENT_TIMEZONE, TimeZone.getDefault().getID());
+        boolean activity = task.importKey != null && task.importKey.startsWith(SecondClassTasks.PREFIX);
+        values.put(CalendarContract.Events.DTEND, task.dueAt + (activity ? task.eventDurationMillis : EVENT_LENGTH));
+        if (activity) values.put(CalendarContract.Events.EVENT_LOCATION, task.eventLocation);
+        values.put(CalendarContract.Events.EVENT_TIMEZONE, activity ? "Asia/Shanghai" : TimeZone.getDefault().getID());
         values.put(CalendarContract.Events.ALL_DAY, 0);
         values.put(CalendarContract.Events.STATUS, CalendarContract.Events.STATUS_CONFIRMED);
         values.put(CalendarContract.Events.HAS_ALARM, task.completed ? 0 : 1);

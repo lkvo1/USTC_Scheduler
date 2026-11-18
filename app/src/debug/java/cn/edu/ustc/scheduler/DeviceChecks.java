@@ -108,10 +108,6 @@ public class DeviceChecks extends Instrumentation {
                 out.append(WellbeingChecks.run(c));
             }else if("ui".equals(phase)){
                 out.append(UiChecks.run(this));
-            }else if("daily_clock_restore".equals(phase)){
-                out.append(DailyClockChecks.restoreSettings(c));
-            }else if("daily_clock".equals(phase)){
-                out.append(DailyClockChecks.run(this,store));
             }else if("reminder_lifecycle".equals(phase)){
                 out.append(ReminderLifecycleChecks.run(this));
             }else if("reminder_snapshot".equals(phase)){
@@ -153,14 +149,6 @@ public class DeviceChecks extends Instrumentation {
                 for(int n=0;n<70&&!posted;n++){Thread.sleep(500);for(StatusBarNotification s:nm.getActiveNotifications())if(("task:"+t.id).equals(s.getTag()))posted=true;}
                 check(posted,"AlarmManager 到期触发真实提醒通知");nm.cancel("task:"+t.id,1);
                 out.append("PASS: AlarmManager 到期 → Receiver → 系统提醒通知\n");
-            }else if("daily".equals(phase)){
-                NotificationManager nm=c.getSystemService(NotificationManager.class);
-                nm.cancel("daily:morning",2);nm.cancel("daily:evening",2);Thread.sleep(250);
-                c.sendBroadcast(new Intent(c,ReminderReceiver.class).setAction(ReminderScheduler.ACTION_MORNING));
-                c.sendBroadcast(new Intent(c,ReminderReceiver.class).setAction(ReminderScheduler.ACTION_EVENING));
-                Thread.sleep(1800);boolean morning=false,evening=false;
-                for(StatusBarNotification s:nm.getActiveNotifications()){if("daily:morning".equals(s.getTag()))morning=true;if("daily:evening".equals(s.getTag()))evening=true;}
-                check(morning&&evening,"早晚计划真实系统通知");nm.cancel("daily:morning",2);nm.cancel("daily:evening",2);out.append("PASS: 早间计划、晚间复盘通知\n");
             }else throw new IllegalArgumentException("Unknown phase");
         }catch(Throwable e){exit=Activity.RESULT_CANCELED;out.append("FAIL: ").append(e.toString()).append('\n');}
         finally{try{for(String id:cleanup)store.delete(id,false);store.close();}catch(Throwable e){exit=Activity.RESULT_CANCELED;out.append("FAIL cleanup: ").append(e.toString()).append('\n');}}

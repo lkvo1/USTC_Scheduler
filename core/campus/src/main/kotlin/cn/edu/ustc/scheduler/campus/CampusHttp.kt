@@ -3,6 +3,7 @@ package cn.edu.ustc.scheduler.campus
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.io.OutputStream
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
@@ -82,22 +83,70 @@ class CampusHttp(
         throw CampusException("重定向次数过多")
     }
 
+    private fun connection(url: String, sessionCookies: Boolean = true): HttpURLConnection =
+        (URL(url).openConnection() as HttpURLConnection).apply {
+            instanceFollowRedirects = false
+            connectTimeout = timeoutMillis
+            readTimeout = timeoutMillis
+            setRequestProperty("User-Agent", userAgent)
+            setRequestProperty("Accept-Language", "zh-CN,zh;q=0.9")
+            if (sessionCookies) cookies.header(url)?.let { setRequestProperty("Cookie", it) }
+        }
+
+    /** Stream the authenticated attachment. Redirects to a CDN never receive the campus session. */
+    internal fun download(startUrl: String, output: OutputStream, htmlFile: Boolean, checkActive: () -> Unit) {
+        val origin = URI(startUrl)
+        var target = origin
+        repeat(MAX_REDIRECTS + 1) {
+            checkActive()
+            val sameOrigin = origin.scheme == target.scheme && origin.rawAuthority == target.rawAuthority
+            if (target.userInfo != null || (!sameOrigin && target.scheme != "https")) throw CampusException("附件跳转地址无效")
+            val conn = connection(target.toString(), sessionCookies = sameOrigin)
+            try {
+                conn.setRequestProperty("Accept-Encoding", "identity")
+                val code = conn.responseCode
+                if (sameOrigin) conn.headerFields.entries.filter { it.key.equals("Set-Cookie", ignoreCase = true) }
+                    .flatMap { it.value }.forEach { cookies.receive(target.toString(), it) }
+                if (code in listOf(301, 302, 303, 307, 308)) {
+                    val location = conn.getHeaderField("Location") ?: throw CampusException("附件跳转缺少地址")
+                    target = URI(upgrade(target.resolve(location).toString()))
+                    return@repeat
+                }
+                if (code != 200) throw CampusException("附件下载失败（HTTP $code）")
+                val loginPage = target.path.orEmpty().let { it.startsWith("/webapps/login") || it.startsWith("/cas/login") }
+                if (loginPage || (!htmlFile && conn.contentType.orEmpty().startsWith("text/html", ignoreCase = true)))
+                    throw CampusException("BB 返回了网页，请刷新登录后重试")
+                val expected = conn.contentLengthLong
+                var total = 0L
+                conn.inputStream.use { input ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        checkActive()
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        output.write(buffer, 0, count)
+                        total += count
+                    }
+                }
+                if (expected >= 0 && expected != total) throw CampusException("附件下载不完整")
+                return
+            } finally {
+                conn.disconnect()
+            }
+        }
+        throw CampusException("附件重定向次数过多")
+    }
+
     private fun once(method: String, url: String, headers: Map<String, String>, body: String?): HttpResult {
         val uri = URI(url)
         val connection = try {
-            URL(url).openConnection() as HttpURLConnection
+            connection(url)
         } catch (e: Exception) {
             throw CampusException("无法连接 ${uri.host}", e)
         }
         try {
-            connection.instanceFollowRedirects = false
-            connection.connectTimeout = timeoutMillis
-            connection.readTimeout = timeoutMillis
             connection.requestMethod = method
-            connection.setRequestProperty("User-Agent", userAgent)
-            connection.setRequestProperty("Accept-Language", "zh-CN,zh;q=0.9")
             for ((name, value) in headers) connection.setRequestProperty(name, value)
-            cookies.header(url)?.let { connection.setRequestProperty("Cookie", it) }
             if (body != null) {
                 connection.doOutput = true
                 connection.outputStream.use { it.write(body.toByteArray(StandardCharsets.UTF_8)) }

@@ -1,6 +1,7 @@
 package cn.edu.ustc.scheduler.feature.wellbeing
 
 import cn.edu.ustc.scheduler.campus.CAMPUS_ZONE
+import cn.edu.ustc.scheduler.feature.campus.SecondClassTasks
 import cn.edu.ustc.scheduler.campus.CampusEvent
 import cn.edu.ustc.scheduler.campus.EventKind
 import org.junit.Assert.assertEquals
@@ -62,10 +63,11 @@ class WellbeingPathTest {
         assertEquals(PathModel.SOURCE, experiment.source)
         assertEquals("来自去向规划的小实验", experiment.notes)
         val start = LocalDateTime.of(2026, 10, 15, 19, 0)
-        val activity = PathModel.activityTask(CampusEvent("y", EventKind.SECOND_CLASS, "生涯讲座", start, start.plusHours(2), "东区礼堂"), 1L)
+        val activity = SecondClassTasks.task(CampusEvent("y", EventKind.SECOND_CLASS, "生涯讲座", start, start.plusHours(2), "东区礼堂"), 1L)
         assertEquals("去参加：生涯讲座", activity.title)
         assertEquals(millis(start), activity.dueAt)
-        assertTrue(activity.notes.contains("地点：东区礼堂"))
+        assertEquals("东区礼堂", activity.eventLocation)
+        assertEquals(2 * 3_600_000L, activity.eventDurationMillis)
         val date = PathModel.keyDateTask("考研网上报名", 9L, 1L)
         assertEquals("考研网上报名", date.title)
         assertTrue(date.notes.contains("以学校或考试机构的通知为准"))

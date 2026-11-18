@@ -21,7 +21,7 @@ import cn.edu.ustc.scheduler.TaskStore
  * the listener component, which makes the system bind it again as the toggle would. Only when
  * nothing has connected after [GIVE_UP_MS] does the home page show the reconnect step.
  *
- * Besides MainActivity, the periodic background job and the morning/evening plan alarm call
+ * Besides MainActivity, the periodic background job and the overnight maintenance alarm call
  * [ensureAndWait], so the listener comes back without the app being opened.
  */
 object ListenerConnection {

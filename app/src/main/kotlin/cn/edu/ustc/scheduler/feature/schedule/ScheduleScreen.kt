@@ -1,8 +1,10 @@
 package cn.edu.ustc.scheduler.feature.schedule
 
 import android.content.Intent
+import android.os.Bundle
 import android.view.View
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -56,6 +58,7 @@ import cn.edu.ustc.scheduler.ui.theme.UstcTheme
 import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.YearMonth
 
 /** Task actions shared by the 今天 and 日程 pages; the dialogs behind them live in MainActivity. */
 interface TaskActions {
@@ -64,9 +67,22 @@ interface TaskActions {
     fun toggleTask(taskId: String, done: Boolean)
 }
 
-/** Remembers the 清单/月历 choice and the filter in MainActivity, which rebuilds pages on every task change. */
-fun interface ScheduleViewListener {
-    fun changed(view: Int, filter: Int)
+/** Owned by the activity, so rebuilding a ComposeView does not discard the reader's place. */
+class SchedulePosition(saved: Bundle?) {
+    var view by mutableIntStateOf(saved?.getInt("schedule_view")?.coerceIn(0, 1) ?: 0)
+    var filter by mutableIntStateOf(saved?.getInt("filter")?.coerceIn(TaskFilter.entries.indices) ?: 0)
+    var month by mutableStateOf(saved?.getString("schedule_month")?.let(YearMonth::parse) ?: YearMonth.now(CAMPUS_ZONE))
+    private val scrolls = List(TaskFilter.entries.size + 1) { index ->
+        ScrollState(saved?.getInt("schedule_scroll_$index") ?: 0)
+    }
+    val scroll: ScrollState get() = scrolls[if (view == 0) filter else scrolls.lastIndex]
+
+    fun save(out: Bundle) {
+        out.putInt("schedule_view", view)
+        out.putInt("filter", filter)
+        out.putString("schedule_month", month.toString())
+        scrolls.forEachIndexed { index, state -> out.putInt("schedule_scroll_$index", state.value) }
+    }
 }
 
 /** Entry point for MainActivity's 日程 tab. */
@@ -76,9 +92,7 @@ object ScheduleEmbed {
         activity: ComponentActivity,
         tasks: List<Task>,
         actions: TaskActions,
-        view: Int,
-        filter: Int,
-        listener: ScheduleViewListener,
+        position: SchedulePosition,
     ): View = ComposeView(activity).apply {
         CampusRepository.load(activity)
         CampusRepository.refresh(activity, force = false)
@@ -99,9 +113,7 @@ object ScheduleEmbed {
                     tasks = snapshot,
                     campus = campus,
                     now = now,
-                    initialView = view,
-                    initialFilter = filter,
-                    listener = listener,
+                    position = position,
                     actions = actions,
                     onOpenDay = { date -> activity.startActivity(DayScheduleActivity.intent(activity, date)) },
                     onLogin = { activity.startActivity(Intent(activity, CasLoginActivity::class.java)) },
@@ -119,9 +131,7 @@ fun ScheduleScreen(
     tasks: List<Task>,
     campus: CampusState,
     now: LocalDateTime,
-    initialView: Int,
-    initialFilter: Int,
-    listener: ScheduleViewListener,
+    position: SchedulePosition,
     actions: TaskActions,
     onOpenDay: (LocalDate) -> Unit,
     onLogin: () -> Unit,
@@ -129,13 +139,13 @@ fun ScheduleScreen(
     onOpenAccount: () -> Unit,
     gentleOverdue: Boolean = false,
 ) {
-    var view by remember { mutableIntStateOf(initialView.coerceIn(0, 1)) }
-    var filter by remember { mutableIntStateOf(initialFilter.coerceIn(0, TaskFilter.entries.lastIndex)) }
+    val view = position.view
+    val filter = position.filter
     Box(Modifier.fillMaxSize()) {
-        TabPage(title = "日程", bottomPadding = 88.dp) {
-            SegmentedControl(listOf("清单", "月历"), selected = view, onSelect = { view = it; listener.changed(view, filter) })
+        TabPage(title = "日程", bottomPadding = 88.dp, scrollState = position.scroll) {
+            SegmentedControl(listOf("清单", "月历"), selected = view, onSelect = { position.view = it })
             if (view == 0) {
-                FilterChips(TaskFilter.entries.map { it.label }, selected = filter, onSelect = { filter = it; listener.changed(view, filter) })
+                FilterChips(TaskFilter.entries.map { it.label }, selected = filter, onSelect = { position.filter = it })
                 val groups = remember(tasks, filter, now) { ScheduleModel.groups(tasks, TaskFilter.entries[filter], now, gentleOverdue = gentleOverdue) }
                 if (groups.isEmpty()) {
                     EmptyList(TaskFilter.entries[filter])
@@ -145,6 +155,8 @@ fun ScheduleScreen(
             } else {
                 CampusCalendarCard(
                     state = campus,
+                    month = position.month,
+                    onMonthChange = { position.month = it },
                     taskEvents = remember(tasks, campus.snapshot) { CampusRepository.taskEvents(tasks, campus.snapshot?.events.orEmpty()) },
                     onOpenDay = onOpenDay,
                     onLogin = onLogin,

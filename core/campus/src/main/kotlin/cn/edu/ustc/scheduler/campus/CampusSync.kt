@@ -75,10 +75,15 @@ class CampusSync(
             sources += SourceStatus(CampusSnapshot.SOURCE_EXAM, false, describe(e))
         }
 
+        var youngKnown: Set<String>? = null
         try {
             val young = YoungClient(http, cas, endpoints.young)
             young.login()
-            val activities = YoungClient.events(young.participated())
+            val records = young.participated(max = Int.MAX_VALUE)
+            val activities = YoungClient.events(records)
+            youngKnown = activities.mapTo(mutableSetOf()) { it.id } + records.mapNotNull { row ->
+                row.optStringOrNull("id")?.let { "young:$it" }
+            }
             events += activities
             sources += SourceStatus(CampusSnapshot.SOURCE_SECOND_CLASS, true, "${activities.size} 项活动", activities.size)
         } catch (e: NeedLoginException) {
@@ -123,7 +128,7 @@ class CampusSync(
             }
         }
 
-        return CampusSnapshot(now, semester, events.sortedBy { it.start }, sources, bb, tam, tamSyncedAt, bbKnown)
+        return CampusSnapshot(now, semester, events.sortedBy { it.start }, sources, bb, tam, tamSyncedAt, bbKnown, youngKnown)
     }
 
     /**
@@ -160,6 +165,7 @@ object SnapshotCodec {
         .put("version", VERSION)
         .put("syncedAt", snapshot.syncedAt)
         .put("tamSyncedAt", snapshot.tamSyncedAt)
+        .put("youngKnown", snapshot.youngKnown?.let { JSONArray(it.sorted()) })
         .put("semester", snapshot.semester?.let {
             JSONObject().put("id", it.id).put("name", it.name).put("firstMonday", it.firstMonday?.toString()).put("weekCount", it.weekCount)
         })
@@ -224,6 +230,7 @@ object SnapshotCodec {
             },
             tam = root.optJSONObject("tam")?.let(TamCacheCodec::decode),
             tamSyncedAt = root.optLong("tamSyncedAt"),
+            youngKnown = root.optJSONArray("youngKnown")?.let { array -> (0 until array.length()).map { array.getString(it) }.toSet() },
             bbKnown = root.optJSONArray("bbKnown")?.let { array -> (0 until array.length()).map { array.getString(it) }.toSet() },
         )
     }.getOrNull()

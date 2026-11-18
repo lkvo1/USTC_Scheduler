@@ -1,6 +1,5 @@
 package cn.edu.ustc.scheduler.campus
 
-import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -34,14 +33,29 @@ class YoungClient(
     /** Activities the user signed up for or took part in, newest pages first, at most [max]. */
     fun participated(max: Int = 200, pageSize: Int = 50): List<JSONObject> {
         val records = ArrayList<JSONObject>()
+        val seen = HashSet<String>()
+        var reportedTotal: Int? = null
         var page = 1
         while (records.size < max) {
             val data = request("item/scParticipateItem/list", mapOf("pageNo" to page, "pageSize" to pageSize))
             if (!data.optBoolean("success")) throw CampusException("读取第二课堂失败：" + data.optString("message"))
-            val result = data.optJSONObject("result") ?: break
-            val array = result.optJSONArray("records") ?: JSONArray()
-            for (index in 0 until array.length()) array.optJSONObject(index)?.let { records += it }
-            if (array.length() == 0 || page * pageSize >= result.optInt("total")) break
+            val result = data.getJSONObject("result")
+            val array = result.getJSONArray("records")
+            val total = result.optInt("total", -1)
+            if (total >= 0) {
+                if ((reportedTotal != null && reportedTotal != total) || records.size.toLong() + array.length() > total)
+                    throw CampusException("第二课堂活动列表已变化，请刷新重试")
+                reportedTotal = total
+            }
+            for (index in 0 until array.length()) {
+                val record = array.getJSONObject(index)
+                val id = record.optStringOrNull("id") ?: record.toString()
+                if (!seen.add(id)) throw CampusException("第二课堂分页重复，请刷新重试")
+                records += record
+            }
+            if (total >= 0 && records.size >= total) break
+            if (array.length() < pageSize && total < 0) break
+            if (array.length() == 0) throw CampusException("第二课堂活动列表不完整")
             page++
         }
         return records.take(max)
@@ -91,7 +105,7 @@ class YoungClient(
             31 to "追加学时公示", 32 to "公示已结束", 33 to "学时申请中", 34 to "学时审核通过", 35 to "学时驳回", 40 to "结项",
         )
 
-        /** Turns participated records into calendar blocks; records without both times are skipped. */
+        /** Turns participated records into calendar blocks; records missing a start are skipped, and an unknown end gets a one-hour block. */
         fun events(records: List<JSONObject>): List<CampusEvent> = records.mapNotNull { record ->
             val start = record.optStringOrNull("st")?.let { runCatching { LocalDateTime.parse(it, TIME) }.getOrNull() }
                 ?: return@mapNotNull null

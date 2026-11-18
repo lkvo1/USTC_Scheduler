@@ -5,7 +5,6 @@ import android.app.Notification;
 import cn.edu.ustc.scheduler.feature.campus.ExamTasks;
 import cn.edu.ustc.scheduler.feature.listen.ListenerConnection;
 import cn.edu.ustc.scheduler.feature.wellbeing.WellbeingNotices;
-import cn.edu.ustc.scheduler.feature.wellbeing.WellbeingSettings;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
@@ -19,15 +18,12 @@ import android.os.Build;
 import java.text.DateFormat;
 import java.util.Date;
 import cn.edu.ustc.scheduler.feature.recurring.RecurringTasks;
-import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public final class ReminderReceiver extends BroadcastReceiver {
-    static final String EXTRA_PLAN_KIND = "daily_plan";
     static final String NOTIFICATION_ACCESS_LAST_SEEN = "notification_access_last_seen";
     private static final String CHANNEL_TASKS = "task_deadlines";
-    private static final String CHANNEL_DAILY = "daily_plans";
     private static final String CHANNEL_IMPORTS = "import_results";
     private static final ExecutorService WORK = Executors.newSingleThreadExecutor();
 
@@ -35,8 +31,7 @@ public final class ReminderReceiver extends BroadcastReceiver {
         if (intent == null) return;
         String action = intent.getAction();
         if (!ReminderScheduler.ACTION_TASK.equals(action)
-                && !ReminderScheduler.ACTION_MORNING.equals(action)
-                && !ReminderScheduler.ACTION_EVENING.equals(action)) return;
+                && !ReminderScheduler.ACTION_MAINTENANCE.equals(action)) return;
         Context app = context.getApplicationContext();
         PendingResult result = goAsync();
         WORK.execute(() -> {
@@ -44,16 +39,7 @@ public final class ReminderReceiver extends BroadcastReceiver {
                 if (ReminderScheduler.ACTION_TASK.equals(action)) {
                     deliverTaskReminder(app, store, intent.getStringExtra("task_id"), intent.getLongExtra("due_at", -1));
                 } else {
-                    boolean evening = ReminderScheduler.ACTION_EVENING.equals(action);
-                    // This week's repeating tasks appear (with their reminders) even if the app stays closed.
                     try { RecurringTasks.sync(app, store); } catch (RuntimeException ignored) { }
-                    List<Task> tasks = store.all();
-                    long now = System.currentTimeMillis();
-                    String text = "根据本机蜗壳日程任务生成 · 本地规则\n\n"
-                            + DailyPlanner.summary(tasks, now, evening, WellbeingSettings.gentleOverdue(app))
-                            + (evening ? WellbeingNotices.eveningLines(app, now) : "");
-                    post(app, CHANNEL_DAILY, evening ? "daily:evening" : "daily:morning", 2,
-                            evening ? "晚间复盘与明日计划" : "今日任务与优先级", text, null);
                     // The listener may have been left unbound since the process was killed. Wait only until
                     // the attempt has toggled the component: the system then binds it without this receiver.
                     try { ListenerConnection.ensureAndWait(app, ListenerConnection.TOGGLE_WAIT_MS); } catch (RuntimeException ignored) { }
@@ -62,7 +48,7 @@ public final class ReminderReceiver extends BroadcastReceiver {
                 // Notification or calendar access may disappear while the app is in the background.
             } finally {
                 if (!ReminderScheduler.ACTION_TASK.equals(action)) {
-                    try { ReminderScheduler.scheduleDaily(app); } catch (RuntimeException ignored) { }
+                    try { ReminderScheduler.scheduleMaintenance(app); } catch (RuntimeException ignored) { }
                 }
                 result.finish();
             }
@@ -122,11 +108,6 @@ public final class ReminderReceiver extends BroadcastReceiver {
         launch.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         if (taskId != null) launch.putExtra("task_id", taskId).setData(
                 new Uri.Builder().scheme("ustc-scheduler").authority("task").appendPath(taskId).build());
-        else if (CHANNEL_DAILY.equals(channelId)) {
-            String planKind = "daily:evening".equals(tag) ? "evening" : "morning";
-            launch.putExtra(EXTRA_PLAN_KIND, planKind).setData(
-                    new Uri.Builder().scheme("ustc-scheduler").authority("plan").appendPath(planKind).build());
-        }
         PendingIntent open = PendingIntent.getActivity(context, 0, launch,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         String bounded = text.length() > 6000 ? text.substring(0, 6000) : text;
@@ -152,14 +133,10 @@ public final class ReminderReceiver extends BroadcastReceiver {
         deadlines.setDescription("已保存任务的截止提醒（提前 15 分钟；时间不足时在截止时提醒）");
         deadlines.enableVibration(true);
         deadlines.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
-        NotificationChannel daily = new NotificationChannel(CHANNEL_DAILY, "每日计划与复盘", NotificationManager.IMPORTANCE_DEFAULT);
-        daily.setDescription("根据本机任务生成清晨计划和晚间复盘");
-        daily.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
         NotificationChannel imports = new NotificationChannel(CHANNEL_IMPORTS, "消息提取结果", NotificationManager.IMPORTANCE_LOW);
         imports.setDescription("来自 QQ 或微信通知的任务提取结果");
         imports.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
         manager.createNotificationChannel(deadlines);
-        manager.createNotificationChannel(daily);
         manager.createNotificationChannel(imports);
     }
 }

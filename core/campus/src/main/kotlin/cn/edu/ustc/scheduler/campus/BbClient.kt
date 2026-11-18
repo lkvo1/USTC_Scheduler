@@ -3,6 +3,7 @@ package cn.edu.ustc.scheduler.campus
 import cn.edu.ustc.scheduler.RuleParser
 import org.json.JSONArray
 import org.json.JSONObject
+import java.net.URI
 import java.net.URL
 import java.time.Instant
 import java.time.LocalDate
@@ -37,6 +38,7 @@ data class BbAssignment(
 
 /** A course of a current term. [id] is Learn's key (`_36136_1`), [courseId] the 课堂号 with term (`011040.01.2026FA`). */
 data class BbCourse(val id: String, val courseId: String, val name: String)
+data class BbCourses(val courses: List<BbCourse>, val incomplete: Boolean)
 
 /**
  * One BB sync. [known] holds the ids of every assignment the student can see in the current
@@ -59,6 +61,16 @@ class BbClient(
     private val cas: CasClient,
     private val base: String = DEFAULT_BASE,
 ) {
+    val library = BbLibrary(http, base)
+
+    /** Previously enrolled courses can still contain downloadable materials. */
+    fun enrolledCourses(checkActive: () -> Unit = {}): BbCourses {
+        val read = RestRead()
+        val courses = currentCourses(null, read, checkActive) ?: throw CampusException("无法读取 BB 课程列表，请重新登录后重试")
+        if (!read.complete && courses.isEmpty()) throw CampusException("未能读取课程详情，请重试")
+        return BbCourses(courses, !read.complete)
+    }
+
     fun login() {
         val home = http.get("$base/", followRedirects = false)
         if (home.location?.contains("nginx_auth") == true) passGate()
@@ -132,33 +144,44 @@ class BbClient(
     /**
      * Enrolled courses in [terms], newest first. Course ids grow with creation time, so the walk
      * stops after [MAX_OLD_COURSES] courses in a row from other terms instead of reading every
-     * course the student ever took. A course that cannot be read makes [read] incomplete.
+     * course the student ever took. With null [terms], manual browsing lists every accessible course.
+     * A course that cannot be read makes [read] incomplete.
      */
-    private fun currentCourses(terms: Set<String>, read: RestRead): List<BbCourse>? {
+    private fun currentCourses(terms: Set<String>?, read: RestRead, checkActive: () -> Unit = {}): List<BbCourse>? {
         val ids = ArrayList<String>()
-        var next: String? = "/learn/api/public/v1/users/me/courses?limit=100"
-        var pages = 0
-        while (next != null && pages++ < 10) {
-            val page = json(next) ?: return null
-            val results = page.optJSONArray("results") ?: JSONArray()
+        val memberships = "/learn/api/public/v1/users/me/courses"
+        val origin = URI(base)
+        var next: String? = "$memberships?limit=100"
+        val seenPages = HashSet<String>()
+        while (next != null) {
+            checkActive()
+            val current = next
+            if (!seenPages.add(current)) return null
+            val page = json(current) ?: return null
+            val results = page.optJSONArray("results") ?: return null
             for (i in 0 until results.length()) {
                 val m = results.optJSONObject(i) ?: continue
                 if (m.optJSONObject("availability")?.optString("available") == "No") continue
                 m.optStringOrNull("courseId")?.let(ids::add)
             }
-            next = page.optJSONObject("paging")?.optStringOrNull("nextPage")
+            next = page.optJSONObject("paging")?.optStringOrNull("nextPage")?.let { link ->
+                bbNextPage(origin.resolve(current), link, origin, memberships)?.let { uri ->
+                    uri.rawPath + (uri.rawQuery?.let { "?$it" } ?: "")
+                } ?: return null
+            }
         }
         val courses = ArrayList<BbCourse>()
         var misses = 0
         for (id in ids.distinct().sortedByDescending(::numericId)) {
-            val c = json("/learn/api/public/v1/courses/$id?fields=id,courseId,name,termId,availability")
+            checkActive()
+            val c = json("/learn/api/public/v1/courses/${CampusHttp.encode(id)}?fields=id,courseId,name,termId,availability")
             if (c == null) read.complete = false
-            if (c != null && c.optStringOrNull("termId") in terms) {
+            if (c != null && (terms == null || c.optStringOrNull("termId") in terms)) {
                 misses = 0
                 if (c.optJSONObject("availability")?.optString("available") != "No") {
                     courses += BbCourse(id, c.optStringOrNull("courseId").orEmpty(), c.optStringOrNull("name").orEmpty())
                 }
-            } else if (++misses >= MAX_OLD_COURSES) {
+            } else if (terms != null && ++misses >= MAX_OLD_COURSES) {
                 break
             }
         }

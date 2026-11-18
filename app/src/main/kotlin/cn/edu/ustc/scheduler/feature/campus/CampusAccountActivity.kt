@@ -57,6 +57,7 @@ class CampusAccountActivity : ComponentActivity() {
                     onLogin = { startActivity(Intent(this, CasLoginActivity::class.java)) },
                     onSync = { CampusRepository.refresh(this, force = true) },
                     onLogout = { CampusRepository.logout(this) },
+                    onBbLibrary = { startActivity(Intent(this, BbLibraryActivity::class.java)) },
                     onTeachingAssistant = { startActivity(Intent(this, TeachingAssistantActivity::class.java)) },
                     onSaveAccount = { username, password -> CampusRepository.saveAccount(this, username, password) },
                     onClearAccount = { CampusRepository.clearAccount(this) },
@@ -76,6 +77,7 @@ fun CampusAccountScreen(
     bbEnabled: Boolean = true,
     onBbChange: (Boolean) -> Unit = {},
     onTeachingAssistant: () -> Unit = {},
+    onBbLibrary: () -> Unit = {},
     onSaveAccount: (username: String, password: String) -> Unit = { _, _ -> },
     onClearAccount: () -> Unit = {},
 ) {
@@ -92,6 +94,7 @@ fun CampusAccountScreen(
                 rows = buildList {
                     add { ValueRow("状态", accountStatus(state)) }
                     add { ActionRow(if (state.loggedIn) "重新登录" else "登录", onClick = onLogin) }
+                    if (state.loggedIn) add { ActionRow("BB 公告与课程资料", onClick = onBbLibrary) }
                     add { ActionRow("助教管理", onClick = onTeachingAssistant) }
                     if (state.loggedIn) add { ActionRow("退出登录并清除校园数据", onClick = { confirmLogout = true }, destructive = true) }
                 },
@@ -140,7 +143,7 @@ fun CampusAccountScreen(
                 val snapshot = state.snapshot
                 GroupedSection(
                     header = "数据同步",
-                    footer = "打开日程页时，如果距上次同步超过 12 小时会自动同步一次。教务系统里已经排好时间的考试会出现在日历上，也会变成待办任务，开考前提醒；考试时间或考场变了，下次同步会更新。BB 作业会变成待办任务（带提醒），在 BB 上已提交的自动标为完成。BB 作业以 BB 为准：删掉后只要 BB 上还有，下次同步会加回来，不想再提醒就标为完成；BB 上已经没有的作业（比如往年课程的）在完整同步后自动移除。",
+                    footer = "打开日程页时，如果距上次同步超过 12 小时会自动同步一次。已参加的第二课堂活动会自动加入日程并按开始时间提醒。教务系统里已经排好时间的考试会出现在日历上，也会变成待办任务，开考前提醒；考试时间或考场变了，下次同步会更新。BB 作业会变成待办任务（带提醒），在 BB 上已提交的自动标为完成。BB 作业以 BB 为准：删掉后只要 BB 上还有，下次同步会加回来，不想再提醒就标为完成；BB 上已经没有的作业（比如往年课程的）在完整同步后自动移除。",
                     rows = buildList {
                         add {
                             ValueRow(

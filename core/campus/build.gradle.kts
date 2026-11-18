@@ -17,6 +17,7 @@ kotlin {
 
 dependencies {
     implementation(project(":core:rules"))
+    implementation(libs.jsoup)
     // Android ships org.json; bundling it into the APK would duplicate platform classes.
     compileOnly(libs.org.json)
     testImplementation(libs.org.json)

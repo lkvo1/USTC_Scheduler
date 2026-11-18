@@ -6,6 +6,7 @@ import androidx.core.content.edit
 import android.webkit.WebSettings
 import cn.edu.ustc.scheduler.Task
 import cn.edu.ustc.scheduler.TaskStore
+import cn.edu.ustc.scheduler.campus.BbClient
 import cn.edu.ustc.scheduler.campus.BbAssignment
 import cn.edu.ustc.scheduler.campus.BbDueSource
 import cn.edu.ustc.scheduler.campus.CAMPUS_ZONE
@@ -66,7 +67,7 @@ object CampusRepository {
     private val mutableState = MutableStateFlow(CampusState())
     @Volatile private var loaded = false
     private val accountLock = Any()
-    private var accountGeneration = 0L
+    @Volatile private var accountGeneration = 0L
     private var tamGeneration = 0L
 
     val state: StateFlow<CampusState> = mutableState.asStateFlow()
@@ -182,6 +183,7 @@ object CampusRepository {
                 if (generation != accountGeneration) return
                 if (bbEnabled(app)) applyBb(app, snapshot)
                 applyExams(app, snapshot)
+                applySecondClass(app, snapshot)
                 val merged = CampusSnapshots.mergeCampus(mutableState.value.snapshot, snapshot)
                 writeCache(app, merged)
                 // A parallel source may have discovered expired credentials; only login clears that flag.
@@ -345,6 +347,24 @@ object CampusRepository {
         }
     }
 
+    internal val accountVersion: Long get() = accountGeneration
+
+    /** The library uses the user's existing session and the same expiry policy as background sync. */
+    internal fun openBb(context: Context, version: Long): BbClient {
+        val app = context.applicationContext
+        val http = CampusHttp(userAgent(app))
+        val tgc = synchronized(accountLock) {
+            if (version != accountGeneration) throw NeedLoginException()
+            CredentialVault(app).loadTgc()
+        }
+        val credential = if (tgc != null && CasClient(http, tgc).isValid()) tgc
+            else relogin(app, tgc, version) ?: throw NeedLoginException()
+        val client = BbClient(http, CasClient(http, credential))
+        client.login()
+        if (version != accountGeneration) throw NeedLoginException()
+        return client
+    }
+
     private fun userAgent(app: Context): String =
         runCatching { WebSettings.getDefaultUserAgent(app) }.getOrDefault(CampusHttp.DEFAULT_USER_AGENT)
 
@@ -491,13 +511,22 @@ object CampusRepository {
         }
     }
 
+    private fun applySecondClass(app: Context, snapshot: CampusSnapshot) {
+        if (snapshot.sources.none { it.id == CampusSnapshot.SOURCE_SECOND_CLASS && it.ok }) return
+        val now = System.currentTimeMillis()
+        val events = snapshot.events.filter { it.kind == EventKind.SECOND_CLASS }
+        TaskStore(app).use { store ->
+            SecondClassTasks.sync(store, events, snapshot.youngKnown, now)
+        }
+    }
+
     /**
      * Dated tasks become deadline blocks ending at their due time; undated tasks are left out, and
      * so are exam tasks whose exam is already among [campus].
      */
     fun taskEvents(tasks: List<Task>, campus: List<CampusEvent> = emptyList()): List<CampusEvent> = tasks.filter { it.dueAt > 0 }.mapNotNull { task ->
         val due = LocalDateTime.ofInstant(Instant.ofEpochMilli(task.dueAt), CAMPUS_ZONE)
-        if (ExamTasks.covered(task, due, campus)) return@mapNotNull null
+        if (ExamTasks.covered(task, due, campus) || SecondClassTasks.covered(task, due, campus)) return@mapNotNull null
         CampusEvent(
             id = "task:" + task.id,
             kind = EventKind.DEADLINE,

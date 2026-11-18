@@ -92,12 +92,12 @@ import cn.edu.ustc.scheduler.feature.wellbeing.Overdue
 import cn.edu.ustc.scheduler.feature.wellbeing.WeekLoad
 import cn.edu.ustc.scheduler.feature.wellbeing.WeekLoadCard
 import cn.edu.ustc.scheduler.feature.wellbeing.WellbeingActivity
+import cn.edu.ustc.scheduler.feature.wellbeing.WellbeingPage
 import cn.edu.ustc.scheduler.feature.wellbeing.WellbeingNotices
 import cn.edu.ustc.scheduler.feature.wellbeing.WellbeingSettings
 import cn.edu.ustc.scheduler.ui.components.CardHeader
 import cn.edu.ustc.scheduler.ui.components.CardTone
 import cn.edu.ustc.scheduler.ui.components.CheckCircle
-import cn.edu.ustc.scheduler.ui.components.CompactButton
 import cn.edu.ustc.scheduler.ui.components.LinkText
 import cn.edu.ustc.scheduler.ui.components.PillButton
 import cn.edu.ustc.scheduler.ui.components.SurfaceCard
@@ -122,7 +122,6 @@ interface HomeActions : TaskActions {
     /** A task without a date that the user does not need; deleting it also blocks re-import. */
     fun dismiss(taskId: String)
     fun openAllTasks()
-    fun showPlan(evening: Boolean)
     fun demo()
 }
 
@@ -182,7 +181,7 @@ object HomeEmbed {
                     missingSetup = missing,
                     onFixSetup = { step -> system.fix(step) },
                     checkIn = checkIn,
-                    onCheckIn = { activity.startActivity(WellbeingActivity.checkInIntent(activity, evening = false)) },
+                    onCheckIn = { activity.startActivity(WellbeingActivity.intent(activity, WellbeingPage.CHECK_IN)) },
                 )
             }
         }
@@ -245,7 +244,7 @@ fun HomeScreen(
                             if (state.confirms.isNotEmpty()) ConfirmCard(state, actions)
                             if (week != null) WeekLoadCard(week)
                             TodoSection(state, actions)
-                            TomorrowSection(state, actions, onOpenDay)
+                            TomorrowSection(state, onOpenDay)
                             if (checkIn != null) CheckInCard(checkIn, onCheckIn)
                         }
                     }
@@ -257,7 +256,7 @@ fun HomeScreen(
                         if (state.confirms.isNotEmpty()) ConfirmCard(state, actions)
                         if (week != null) WeekLoadCard(week)
                         TodoSection(state, actions)
-                        TomorrowSection(state, actions, onOpenDay)
+                        TomorrowSection(state, onOpenDay)
                         if (checkIn != null) CheckInCard(checkIn, onCheckIn)
                     }
                 }
@@ -651,7 +650,7 @@ private fun TodoSection(state: HomeState, actions: HomeActions) {
 }
 
 @Composable
-private fun TomorrowSection(state: HomeState, actions: HomeActions, onOpenDay: (LocalDate) -> Unit) {
+private fun TomorrowSection(state: HomeState, onOpenDay: (LocalDate) -> Unit) {
     val colors = UstcTheme.colors
     val tomorrow = state.today.plusDays(1)
     SurfaceCard {
@@ -670,10 +669,6 @@ private fun TomorrowSection(state: HomeState, actions: HomeActions, onOpenDay: (
                     }
                 }
             }
-        }
-        Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            CompactButton("早间计划", onClick = { actions.showPlan(false) })
-            CompactButton("晚间复盘", onClick = { actions.showPlan(true) })
         }
     }
 }
@@ -727,7 +722,6 @@ private object PreviewActions : HomeActions {
     override fun setTime(taskId: String) {}
     override fun dismiss(taskId: String) {}
     override fun openAllTasks() {}
-    override fun showPlan(evening: Boolean) {}
     override fun demo() {}
 }
 

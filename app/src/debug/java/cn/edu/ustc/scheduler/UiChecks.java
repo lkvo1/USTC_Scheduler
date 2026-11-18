@@ -91,7 +91,9 @@ public final class UiChecks {
                         | AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS;
                 automation.setServiceInfo(info);
                 flagsChanged = true;
+                restoredScheduleOffsets();
                 manualFormFlow();
+                monthReturnFlow();
                 step = "临时改用关键词规则";
                 triageSwitched = true;
                 TriageDebugChecks.useKeywordRules(context);
@@ -217,6 +219,40 @@ public final class UiChecks {
             await("删除后的本地任务", () -> store.get(taskId) == null);
             await("删除后的系统日历事件", () -> calendarDeleted(eventId));
             report.append("PASS: UI 二次确认删除，同时移除任务与对应日历事件\n");
+        }
+
+        void restoredScheduleOffsets() throws UiFailure {
+            android.os.Bundle saved = new android.os.Bundle();
+            saved.putInt("schedule_scroll_0", 600);
+            saved.putInt("schedule_scroll_1", 95);
+            saved.putInt("schedule_scroll_3", 240);
+            cn.edu.ustc.scheduler.feature.schedule.SchedulePosition position =
+                    new cn.edu.ustc.scheduler.feature.schedule.SchedulePosition(saved);
+            if (position.getScroll().getValue() != 600) throw new UiFailure("待完成清单位置未恢复");
+            position.setFilter(1);
+            if (position.getScroll().getValue() != 95) throw new UiFailure("筛选切换未恢复独立位置");
+            position.setView(1);
+            android.os.Bundle recreated = new android.os.Bundle();
+            position.save(recreated);
+            position = new cn.edu.ustc.scheduler.feature.schedule.SchedulePosition(recreated);
+            if (position.getScroll().getValue() != 240 || position.getView() != 1 || position.getFilter() != 1)
+                throw new UiFailure("页面重建后月历或列表状态丢失");
+        }
+
+        void monthReturnFlow() throws Exception {
+            step = "从跨月的日视图返回";
+            select(text("月历"), "月历视图", true);
+            tap(description("下个月"), "翻到下个月", true);
+            java.time.YearMonth shown = java.time.YearMonth.now(java.time.ZoneId.of("Asia/Shanghai")).plusMonths(1);
+            String month = shown.getYear() + "年" + shown.getMonthValue() + "月";
+            awaitNode(text(month), "目标月份", true);
+            String label = shown.getMonthValue() + "月15日";
+            tap(node -> chars(node.getContentDescription()).startsWith(label + "，"), "目标月份的十五日", true);
+            awaitNode(node -> chars(node.getText()).startsWith(label + " "), "日视图日期", false);
+            instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
+            awaitNode(text(month), "返回后仍在刚才浏览的月份", true);
+            select(text("清单"), "恢复清单视图", true);
+            report.append("PASS: 月历翻月 → 日视图 → 返回保留月份\n");
         }
 
         void shareFlow() throws Exception {

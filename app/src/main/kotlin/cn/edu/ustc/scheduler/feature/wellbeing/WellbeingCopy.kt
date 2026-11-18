@@ -30,11 +30,10 @@ object WellbeingCopy {
     const val GROUNDING_INTRO = "慌的时候，把注意力放回身边的东西上。每一步都可以慢慢来。"
     const val GROUNDING_DONE = "做完了。可以再做一遍，或者回去做事。"
 
-    const val HISTORY_EMPTY = "还没有记录。打开心情签到后，首页和晚间复盘会问你一句。"
+    const val HISTORY_EMPTY = "还没有记录。打开心情签到后，可以在首页记录。"
     const val EXPORT_NOTE = "导出的是明文，交给哪个应用，就等于给它看。"
     const val DELETE_ALL_CONFIRM = "所有心情记录、回答和担心清单都会从这台手机上删掉，删除后不能恢复。"
 
-    const val EVENING_CHECK_IN = "今天感觉怎么样？打开蜗壳，点两下就能记下。"
 
     const val FIRST_STEP_TITLE = "先做一小步"
     const val FIRST_STEP_LINK = "先做一小步"
@@ -64,7 +63,6 @@ object WellbeingCopy {
 
     fun recorded(days: Int): String = "已经记了 $days 天。漏记的日子不会清零。"
     fun homeRecorded(days: Int): String = "已经记了 $days 天"
-    fun eveningQuestion(question: String): String = "今天的问题：$question"
     fun firstStepSaved(label: String, action: String): String = "定好了：$label，$action。"
     fun worryDropped(count: Int): String = "已经划掉了 $count 条。"
     fun worryTimeText(count: Int): String = "清单里有 $count 条，花 ${WorryModel.REVIEW_MINUTES} 分钟过一遍。"
@@ -76,11 +74,11 @@ object WellbeingCopy {
             CHECK_IN_TITLE, CHECK_IN_HINT, WORDS_LABEL, REASONS_LABEL, NOTE_LABEL, CHOOSE_FIRST, SAVE_FAILED, SAVED,
             OFFER_RELAX, SUGGEST_HELP, HOME_PROMPT, HOME_FIRST,
             BREATHING_READY, BREATHING_DONE, GROUNDING_INTRO, GROUNDING_DONE,
-            HISTORY_EMPTY, EXPORT_NOTE, DELETE_ALL_CONFIRM, EVENING_CHECK_IN,
+            HISTORY_EMPTY, EXPORT_NOTE, DELETE_ALL_CONFIRM,
             FIRST_STEP_TITLE, FIRST_STEP_LINK, FIRST_STEP_ACTION, FIRST_STEP_WHEN, FIRST_STEP_WHERE, FIRST_STEP_NOTE, FIRST_STEP_MISSING, FIRST_STEP_PAST, AI_FAILED,
             WORRY_TITLE, WORRY_INTRO, WORRY_PRIVACY, WORRY_EMPTY, WORRY_ACTION_HINT, WORRY_TIME_TITLE, AI_REFUSED, AiText.LABEL,
             PATH_TITLE, PATH_INTRO, PATH_PRIVACY, PATH_EXPERIMENT_HINT, PATH_ACTIVITIES_EMPTY, PATH_ACTIVITIES_NOTE, PATH_DATES_NOTE,
-            recorded(3), homeRecorded(3), eveningQuestion(EveningQuestions.all.first()),
+            recorded(3), homeRecorded(3),
             firstStepSaved("今天 20:00", "列三个要点"), worryDropped(2), worryTimeText(3),
         ) + EveningQuestions.all + Grounding.steps + FirstStep.templates + FirstStep.places +
             PathModel.prompts + PathModel.gauges + PathModel.experimentIdeas + PathModel.keyDates +

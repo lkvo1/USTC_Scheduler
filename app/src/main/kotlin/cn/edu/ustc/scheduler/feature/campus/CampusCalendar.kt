@@ -89,7 +89,10 @@ object CampusCalendarEmbed {
             UstcTheme {
                 val state by CampusRepository.state.collectAsState()
                 val campus = state.snapshot?.events.orEmpty()
+                var month by remember { mutableStateOf(YearMonth.now(CAMPUS_ZONE)) }
                 CampusCalendarCard(
+                    month = month,
+                    onMonthChange = { month = it },
                     state = state,
                     taskEvents = remember(campus) { CampusRepository.taskEvents(tasks, campus) },
                     onOpenDay = { date -> activity.startActivity(DayScheduleActivity.intent(activity, date)) },
@@ -104,6 +107,8 @@ object CampusCalendarEmbed {
 
 @Composable
 fun CampusCalendarCard(
+    month: YearMonth,
+    onMonthChange: (YearMonth) -> Unit,
     state: CampusState,
     taskEvents: List<CampusEvent>,
     onOpenDay: (LocalDate) -> Unit,
@@ -114,7 +119,6 @@ fun CampusCalendarCard(
     now: LocalDateTime = LocalDateTime.now(CAMPUS_ZONE),
 ) {
     val colors = UstcTheme.colors
-    var month by remember { mutableStateOf(YearMonth.from(today)) }
     val semester = state.snapshot?.semester
     val campus = state.snapshot?.events.orEmpty()
     // No card: the calendar sits on the ground under its own heading.
@@ -142,8 +146,8 @@ fun CampusCalendarCard(
             Text("上次同步失败：${state.error}", style = UstcTheme.typography.bodySmall, color = colors.urgent)
         }
         Spacer(Modifier.height(12.dp))
-        MonthHeader(month, onPrevious = { month = month.minusMonths(1) }, onNext = { month = month.plusMonths(1) },
-            onToday = { month = YearMonth.from(today) })
+        MonthHeader(month, onPrevious = { onMonthChange(month.minusMonths(1)) }, onNext = { onMonthChange(month.plusMonths(1)) },
+            onToday = { onMonthChange(YearMonth.from(today)) })
         Spacer(Modifier.height(8.dp))
         MonthGrid(month, today, semester, now, eventsOf = { date -> eventsFor(date, campus, taskEvents) }, onOpenDay = onOpenDay)
         Spacer(Modifier.height(10.dp))

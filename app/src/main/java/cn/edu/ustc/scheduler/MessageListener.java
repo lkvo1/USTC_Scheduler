@@ -12,9 +12,13 @@ import cn.edu.ustc.scheduler.feature.groups.GroupAllowlistStore;
 import cn.edu.ustc.scheduler.feature.listen.ListenApps;
 import cn.edu.ustc.scheduler.feature.listen.ListenerConnection;
 import cn.edu.ustc.scheduler.feature.triage.TriageService;
+import cn.edu.ustc.scheduler.feature.triage.NotificationOcr;
+import cn.edu.ustc.scheduler.feature.triage.OcrSettings;
 import cn.edu.ustc.scheduler.triage.TriageResult;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.function.BooleanSupplier;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -26,11 +30,17 @@ public final class MessageListener extends NotificationListenerService {
     public static volatile boolean connected;
     private final ExecutorService work = Executors.newSingleThreadExecutor();
 
+    private NotificationOcr ocr;
+
+    @Override public void onCreate() {
+        super.onCreate();
+        ocr = new NotificationOcr(getApplicationContext());
+    }
+
     @Override public void onListenerConnected() {
         connected=true;
         getSharedPreferences("settings", 0).edit().putBoolean("listener_connected", true).apply();
         sendBroadcast(new android.content.Intent(TaskStore.ACTION_CHANGED).setPackage(getPackageName()));
-        ReminderScheduler.scheduleDaily(this);
     }
 
     @Override public void onListenerDisconnected() {
@@ -59,32 +69,40 @@ public final class MessageListener extends NotificationListenerService {
         List<DeliveredText> texts;
         try { texts = notificationTexts(notification, sbn.getPostTime()); }
         catch (RuntimeException malformedExtras) { return; }
-        if (texts.isEmpty()) return;
-        work.execute(() -> {
-            // Honor a switch turned off while an earlier callback was being processed.
-            SharedPreferences preferences = getSharedPreferences("settings", 0);
-            if (!preferences.getBoolean("auto_import", true)) return;
-            int imported = 0;
-            try (TaskStore store = new TaskStore(this)) {
-                for (DeliveredText text : texts) {
-                    try {
-                        // Keyword rules, an AI API or Jev decide, per the user's setting; then the usual
-                        // dedupe and calendar integration apply.
-                        TriageResult result = TriageService.judge(this, text.text, source, text.when);
+        String pkg = sbn.getPackageName();
+        String conversation = bounded(title, 120);
+        BooleanSupplier allowed = () -> getSharedPreferences("settings", 0).getBoolean("auto_import", true)
+                && ListenApps.isListened(this, pkg) && GroupAllowlistStore.shouldImport(this, pkg, conversation);
+        BooleanSupplier allowImages = () -> OcrSettings.enabled(this) && allowed.getAsBoolean();
+        boolean hasPictures = ocr.submit(sbn, allowImages, (text, at) ->
+                work.execute(() -> importTexts(Collections.singletonList(new DeliveredText(text, at)), source, allowImages, false)));
+        if (!texts.isEmpty() || hasPictures)
+            work.execute(() -> importTexts(texts, source, allowed, true));
+    }
+
+    private void importTexts(List<DeliveredText> texts, String source, BooleanSupplier allowed, boolean countNotification) {
+        if (!allowed.getAsBoolean()) return;
+        int imported = 0;
+        try (TaskStore store = new TaskStore(this)) {
+            for (DeliveredText text : texts) {
+                try {
+                    if (!allowed.getAsBoolean()) break;
+                    TriageResult result = TriageService.judge(this, text.text, source, text.when);
+                    if (allowed.getAsBoolean())
                         imported += store.importParsedNotification(result.getTasks(), text.text, source).size();
-                    } catch (RuntimeException ignored) { }
-                }
-            } catch (RuntimeException ignored) { }
-            preferences.edit()
-                    .putLong("last_notification_at", System.currentTimeMillis())
-                    .putInt("notification_count", preferences.getInt("notification_count", 0) + 1)
-                    .putInt("imported_count", preferences.getInt("imported_count", 0) + imported)
-                    .apply();
-            if (imported > 0) {
-                try { ReminderReceiver.notifyImported(this, source, imported); }
-                catch (RuntimeException ignored) { }
+                } catch (RuntimeException ignored) { }
             }
-        });
+        } catch (RuntimeException ignored) { }
+        SharedPreferences preferences = getSharedPreferences("settings", 0);
+        preferences.edit()
+                .putLong("last_notification_at", System.currentTimeMillis())
+                .putInt("notification_count", preferences.getInt("notification_count", 0) + (countNotification ? 1 : 0))
+                .putInt("imported_count", preferences.getInt("imported_count", 0) + imported)
+                .apply();
+        if (imported > 0) {
+            try { ReminderReceiver.notifyImported(this, source, imported); }
+            catch (RuntimeException ignored) { }
+        }
     }
 
     private String label(String packageName) {
@@ -139,6 +157,7 @@ public final class MessageListener extends NotificationListenerService {
     @Override public void onDestroy() {
         connected=false;
         getSharedPreferences("settings", 0).edit().putBoolean("listener_connected", false).apply();
+        ocr.close();
         work.shutdown();
         super.onDestroy();
     }

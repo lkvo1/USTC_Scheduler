@@ -21,3 +21,4 @@ artifacts/
 .impeccable/questions/
 .impeccable/mocks/
 .impeccable/config.local.json
+.DS_Store

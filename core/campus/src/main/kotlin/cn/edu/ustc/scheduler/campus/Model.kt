@@ -76,6 +76,8 @@ data class CampusSnapshot(
      * read them all; null otherwise. The app removes BB tasks that are missing from it.
      */
     val bbKnown: Set<String>? = null,
+    /** All participated IDs from a complete read, including activities with no usable start yet. */
+    val youngKnown: Set<String>? = null,
 ) {
     fun eventsOn(date: LocalDate): List<CampusEvent> = events.filter { DayLayout.occursOn(it, date) }
 

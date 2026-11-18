@@ -21,7 +21,6 @@ public final class CoreTest {
         parserNoiseAndLists();
         parserCompletedBackground();
         plannerOrder();
-        plannerSummary();
         timeZoneBehavior();
         System.out.println("PASS: " + assertions + " assertions (RuleParser + DailyPlanner)");
     }
@@ -144,42 +143,6 @@ public final class CoreTest {
         eq(8, input.size(), "input size preserved");
         eq(0, DailyPlanner.sorted(null, now).size(), "null list safe");
         eq(0, DailyPlanner.sorted(Collections.emptyList(), now).size(), "empty list safe");
-    }
-
-    private static void plannerSummary() {
-        Task late = task("逾期实验", now - 1, 1);
-        Task today = task("今日报告", at(2026, 10, 2, 18, 0), 2);
-        Task tomorrow = task("明日会议", at(2026, 10, 3, 18, 0), 2);
-        Task unknown = task("没有日期", 0, 3);
-        Task done = task("做完的作业", 0, 2);
-        done.completed = true;
-        done.completedAt = now - 1000;
-        Task doneYesterday = task("昨天完成的任务", 0, 2);
-        doneYesterday.completed = true;
-        doneYesterday.completedAt = at(2026, 10, 1, 23, 59);
-        List<Task> tasks = Arrays.asList(late, today, tomorrow, unknown, done, doneYesterday);
-        String morning = DailyPlanner.summary(tasks, now, false);
-        contains(morning, "今日任务清单", "morning title");
-        contains(morning, "已逾期", "overdue highlighted");
-        contains(morning, "今日截止", "today section");
-        contains(morning, "待确认日期", "unknown deadlines are visible");
-        contains(morning, "剩余 4 项", "pending count");
-        check(!morning.contains("做完的作业"), "completed is absent in morning plan");
-        String gentle = DailyPlanner.summary(tasks, now, false, true);
-        contains(gentle, "有 1 项过了截止", "gentle overdue is counted");
-        check(!gentle.contains("逾期实验"), "gentle overdue is not listed one by one");
-        check(!gentle.contains("已逾期"), "gentle overdue avoids the blaming word");
-        contains(gentle, "今日截止", "gentle keeps the other sections");
-        eq(morning, DailyPlanner.summary(tasks, now, false, false), "default wording unchanged");
-        String evening = DailyPlanner.summary(tasks, now, true);
-        contains(evening, "今日已完成（1项）", "daily completion count");
-        contains(evening, "做完的作业", "completed today is shown");
-        check(!evening.contains("昨天完成的任务"), "yesterday completion not claimed for today");
-        contains(evening, "明日计划", "tomorrow plan");
-        contains(evening, "明日会议", "tomorrow task");
-        contains(evening, "今晚仍需关注", "remaining today not lost in evening");
-        contains(DailyPlanner.summary(null, now, false), "没有未完成任务", "empty morning state");
-        contains(DailyPlanner.summary(null, now, true), "尚无标记完成", "empty evening doesn't invent completion");
     }
 
     private static void timeZoneBehavior() {

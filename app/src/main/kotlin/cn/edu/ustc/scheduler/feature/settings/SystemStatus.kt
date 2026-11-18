@@ -46,7 +46,7 @@ enum class SetupStep(val title: String, val detail: String) {
     NOTIFICATION_ACCESS("读取群通知", "从 QQ、微信等应用的通知里自动找出任务"),
     NOTIFICATION_RECONNECT("重新连接通知读取", "已授权，但服务没有连上，自动重连也没成功。到系统设置里关掉再打开"),
     CALENDAR("写入系统日历", "任务会出现在独立的“蜗壳日程”日历里"),
-    NOTIFICATIONS("发送提醒", "截止前 15 分钟提醒，早晚推送计划"),
+    NOTIFICATIONS("发送提醒", "在任务截止前 15 分钟提醒"),
 }
 
 /** Missing steps in the order the user should fix them; empty when everything needed is on. */

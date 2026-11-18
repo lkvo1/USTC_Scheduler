@@ -29,12 +29,14 @@
         </activity>
         <activity android:name=".feature.groups.GroupAllowlistActivity" android:exported="false" android:label="选择要收集的群"/>
         <activity android:name=".feature.campus.CasLoginActivity" android:exported="false" android:label="统一身份认证" android:windowSoftInputMode="adjustResize"/>
+        <activity android:name=".feature.campus.BbLibraryActivity" android:exported="false" android:label="BB 公告与课程资料"/>
         <activity android:name=".feature.campus.CampusAccountActivity" android:exported="false" android:label="校园账号"/>
         <activity android:name=".feature.campus.TeachingAssistantActivity" android:exported="false" android:label="助教管理"/>
         <activity android:name=".feature.mail.MailAccountActivity" android:exported="false" android:label="科大邮箱" android:windowSoftInputMode="adjustResize"/>
         <activity android:name=".feature.campus.DayScheduleActivity" android:exported="false" android:label="当天安排"/>
         <activity android:name=".feature.listen.ListenAppsActivity" android:exported="false" android:label="监听的应用" android:windowSoftInputMode="adjustResize"/>
         <activity android:name=".feature.recurring.RecurringListActivity" android:exported="false" android:label="重复任务"/>
+        <activity android:name=".feature.triage.OcrSettingsActivity" android:exported="false" android:label="通知图片识别" android:windowSoftInputMode="adjustResize"/>
         <activity android:name=".feature.triage.TriageSettingsActivity" android:exported="false" android:label="任务识别方式" android:windowSoftInputMode="adjustResize"/>
         <activity android:name=".feature.wellbeing.WellbeingActivity" android:exported="false" android:label="心情与休息" android:windowSoftInputMode="adjustResize"/>
         <service android:name=".MessageListener" android:label="蜗壳日程 · 群通知提取" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE" android:exported="true">

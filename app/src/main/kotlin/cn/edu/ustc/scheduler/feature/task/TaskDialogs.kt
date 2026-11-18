@@ -22,7 +22,6 @@ import cn.edu.ustc.scheduler.feature.shell.ShellEmbed
 import cn.edu.ustc.scheduler.feature.wellbeing.RescheduleChoice
 import cn.edu.ustc.scheduler.ui.theme.UstcTheme
 import java.util.function.Consumer
-import java.util.function.IntConsumer
 
 /** What the task form saves; MainActivity copies it onto the task and stores it on its worker thread. */
 class TaskEdit(@JvmField val title: String, @JvmField val notes: String, @JvmField val dueAt: Long, @JvmField val priority: Int)
@@ -68,7 +67,7 @@ interface OverdueActions {
 
 /**
  * The dialogs and sheets MainActivity opens over its pages: the task form, repeating tasks, details,
- * delete confirmation, the past-deadline choices, text extraction, the daily plan and the plan times.
+ * delete confirmation, the past-deadline choices and text extraction.
  * One shows at a time; opening another replaces it, as the old dialogs closed before the next.
  *
  * They are composed in [host], a view MainActivity creates once and keeps outside the page it
@@ -87,8 +86,6 @@ class TaskDialogs {
         id: Long, val initial: String, val source: String, val term: Term?, val extractor: Extractor,
         val onImport: ExtractSave, val onSave: Consumer<TaskEdit>, val onRepeat: Consumer<RecurringRule>,
     ) : Shown(id)
-    internal class Plan(id: Long, val title: String, val summary: String, val checkIn: Runnable?) : Shown(id)
-    internal class Hour(id: Long, val evening: Boolean, val current: Int, val onChoose: IntConsumer) : Shown(id)
 
     internal var shown by mutableStateOf<Shown?>(null)
         private set
@@ -129,12 +126,6 @@ class TaskDialogs {
         open(Confirm(++ids, title, message, action, onConfirm))
 
     fun overdue(task: Task, actions: OverdueActions) = open(Overdue(++ids, task, actions))
-
-    /** The morning plan or evening review; [checkIn] adds "记一下今天". */
-    fun plan(title: String, summary: String, checkIn: Runnable?) = open(Plan(++ids, title, summary, checkIn))
-
-    /** The hour of the morning plan or evening review notice. */
-    fun chooseHour(evening: Boolean, current: Int, onChoose: IntConsumer) = open(Hour(++ids, evening, current, onChoose))
 
     private fun open(dialog: Shown) {
         shown = dialog
@@ -184,8 +175,6 @@ private fun ShownDialog(shown: TaskDialogs.Shown, close: () -> Unit) {
         )
         is TaskDialogs.Overdue -> OverdueSheet(shown.task, shown.actions, onDismiss = close)
         is TaskDialogs.Record -> RecordTaskDialog(shown, onDismiss = close)
-        is TaskDialogs.Plan -> PlanSheet(shown.title, shown.summary, shown.checkIn, onDismiss = close)
-        is TaskDialogs.Hour -> HourSheet(shown.evening, shown.current, onChoose = { close(); shown.onChoose.accept(it) }, onDismiss = close)
     }
 }
 

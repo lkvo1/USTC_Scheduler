@@ -29,10 +29,13 @@ public final class BootReceiver extends BroadcastReceiver {
         WORK.execute(() -> {
             try (TaskStore store = new TaskStore(app)) {
                 // An update from a version with the removed chat assistant drops its leftover settings.
-                if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) LegacySettings.clear(app);
+                if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) {
+                    LegacySettings.clear(app);
+                    ReminderScheduler.clearLegacyPlans(app);
+                }
                 store.rescheduleReminders();
                 try { RecurringTasks.sync(app, store); } catch (RuntimeException ignored) { }
-                ReminderScheduler.scheduleDaily(app);
+                ReminderScheduler.scheduleMaintenance(app);
                 WellbeingAlarms.schedule(app);
                 // Keeps a matching pending job (persisted across reboots); adds it after an update from a version without it.
                 BackgroundSync.schedule(app);

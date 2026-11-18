@@ -118,17 +118,6 @@ class WellbeingModelTest {
         assertEquals(listOf("明天 23:59"), late.map { it.label })
     }
 
-    @Test fun eveningNotificationLinesFollowTheSwitches() {
-        assertEquals("", WellbeingNotices.eveningLines(checkIn = false, checkedInToday = false, question = false, today = day))
-        val both = WellbeingNotices.eveningLines(checkIn = true, checkedInToday = false, question = true, today = day)
-        assertTrue(both.startsWith("\n\n"))
-        assertTrue(both.contains(WellbeingCopy.EVENING_CHECK_IN))
-        assertTrue(both.contains(EveningQuestions.forDay(day)))
-        // Already checked in today: only the question is left.
-        val asked = WellbeingNotices.eveningLines(checkIn = true, checkedInToday = true, question = true, today = day)
-        assertFalse(asked.contains(WellbeingCopy.EVENING_CHECK_IN))
-    }
-
     @Test fun copyFollowsTheWritingRules() {
         WellbeingCopy.all.forEach { line ->
             assertFalse("exclamation mark in: $line", line.contains('!') || line.contains('！'))

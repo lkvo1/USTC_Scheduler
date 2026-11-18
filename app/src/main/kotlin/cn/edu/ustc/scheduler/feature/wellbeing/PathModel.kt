@@ -109,14 +109,6 @@ object PathModel {
         notes = "来自去向规划的小实验"
     }
 
-    fun activityTask(event: CampusEvent, now: Long, zone: ZoneId = CAMPUS_ZONE): Task = Task().apply {
-        title = "去参加：" + event.title
-        source = SOURCE
-        dueAt = event.start.atZone(zone).toInstant().toEpochMilli()
-        createdAt = now
-        notes = listOfNotNull("来自去向规划的小实验，第二课堂活动", event.location.takeIf { it.isNotBlank() }?.let { "地点：$it" }).joinToString("；")
-    }
-
     fun keyDateTask(name: String, dueAt: Long, now: Long): Task = Task().apply {
         title = name.trim()
         source = SOURCE

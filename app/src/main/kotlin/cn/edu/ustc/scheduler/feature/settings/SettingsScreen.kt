@@ -30,6 +30,7 @@ import cn.edu.ustc.scheduler.feature.campus.TeachingAssistantActivity
 import cn.edu.ustc.scheduler.feature.listen.ListenAppsActivity
 import cn.edu.ustc.scheduler.feature.mail.MailAccountActivity
 import cn.edu.ustc.scheduler.feature.mail.MailRepository
+import cn.edu.ustc.scheduler.feature.triage.OcrSettingsActivity
 import cn.edu.ustc.scheduler.feature.triage.TriageService
 import cn.edu.ustc.scheduler.feature.triage.TriageSettingsActivity
 import cn.edu.ustc.scheduler.feature.update.AppUpdater
@@ -50,7 +51,6 @@ import java.util.Locale
 
 /** Settings rows that still open Java dialogs or touch MainActivity state. */
 interface SettingsActions : SystemActions {
-    fun chooseHour(evening: Boolean)
     /** Saves a boolean in SharedPreferences("settings"). */
     fun setToggle(key: String, value: Boolean)
     fun demo()
@@ -66,8 +66,6 @@ data class SettingsState(
     val triage: String,
     val lastNotificationAt: Long,
     val importedCount: Int,
-    val morningHour: Int,
-    val eveningHour: Int,
     val system: SystemStatus,
     /** Null on stock Android and makers without their own background switches. */
     val phoneFamily: PhoneFamily?,
@@ -93,8 +91,6 @@ data class SettingsState(
                 triage = TriageService.summary(context),
                 lastNotificationAt = p.getLong("last_notification_at", 0),
                 importedCount = p.getInt("imported_count", 0),
-                morningHour = p.getInt("morning_hour", 8),
-                eveningHour = p.getInt("evening_hour", 21),
                 system = SystemStatus.read(context),
                 phoneFamily = SystemStatus.phoneFamily,
                 version = BuildConfig.VERSION_NAME,
@@ -201,15 +197,14 @@ fun SettingsScreen(
                 },
                 { NavigationRow("监听的应用", onClick = { open(ListenAppsActivity::class.java) }, value = state.listenApps) },
                 { NavigationRow("收集的群", onClick = { open(GroupAllowlistActivity::class.java) }, value = state.groups) },
+                { NavigationRow("通知图片识别", onClick = { open(OcrSettingsActivity::class.java) }, subtitle = "单独选择 OCR 服务商和视觉模型") },
                 { NavigationRow("任务识别方式", onClick = { open(TriageSettingsActivity::class.java) }, value = state.triage) },
             ),
         )
         GroupedSection(
             header = "提醒",
-            footer = "截止前 15 分钟提醒；早上推送今日计划，晚上推送复盘和明日安排。",
+            footer = "任务默认在截止前 15 分钟提醒。",
             rows = listOf(
-                { NavigationRow("早间计划", onClick = { actions.chooseHour(false) }, value = hour(state.morningHour)) },
-                { NavigationRow("晚间复盘", onClick = { actions.chooseHour(true) }, value = hour(state.eveningHour)) },
                 { NavigationRow("重复任务", onClick = { open(RecurringListActivity::class.java) }, value = state.repeating) },
             ),
         )
@@ -224,12 +219,12 @@ fun SettingsScreen(
                     ToggleRow(
                         "心情签到", checked = checkIn,
                         onCheckedChange = { checkIn = it; setWellbeing(WellbeingSettings.CHECK_IN, it) },
-                        subtitle = "首页和晚间复盘问一句今天感觉怎么样，两下点完",
+                        subtitle = "从首页记录今天的心情",
                     )
                 },
                 {
                     ToggleRow(
-                        "晚间复盘多问一个问题", checked = eveningQuestion,
+                        "晚上签到时多问一个问题", checked = eveningQuestion,
                         onCheckedChange = { eveningQuestion = it; setWellbeing(WellbeingSettings.EVENING_QUESTION, it) },
                         subtitle = "例如“今天做成了哪件事，哪怕很小？”",
                     )
@@ -318,7 +313,6 @@ private fun StatusRow(title: String, status: Pair<String, Color>, onClick: () ->
     NavigationRow(title, onClick = onClick, value = status.first, valueColor = status.second)
 }
 
-private fun hour(h: Int) = String.format(Locale.CHINA, "%02d:00", h)
 
 private object PreviewSettingsActions : SettingsActions {
     override fun openNotificationAccess() {}
@@ -328,7 +322,6 @@ private object PreviewSettingsActions : SettingsActions {
     override fun openAppDetails() {}
     override fun openAppNotifications(packageName: String) {}
     override fun requestBatteryUnrestricted() {}
-    override fun chooseHour(evening: Boolean) {}
     override fun setToggle(key: String, value: Boolean) {}
     override fun demo() {}
     override fun cleanupDemo() {}
@@ -336,7 +329,7 @@ private object PreviewSettingsActions : SettingsActions {
 
 private fun previewState() = SettingsState(
     loggedIn = true, autoImport = true, listenApps = "QQ、微信", groups = "已选 3 个", triage = "关键词规则",
-    lastNotificationAt = 0, importedCount = 0, morningHour = 8, eveningHour = 21,
+    lastNotificationAt = 0, importedCount = 0,
     system = SystemStatus(true, true, true, false, false), phoneFamily = PhoneFamily.XIAOMI, version = "0.7.0",
     updateEnabled = true, newVersion = "0.7.1", mail = "已开启",
 )

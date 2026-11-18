@@ -331,7 +331,7 @@ internal fun TriageHistory(entries: List<TriageLogEntry>, onClear: (() -> Unit)?
 }
 
 @Composable
-private fun ChoiceRow(title: String, subtitle: String, selected: Boolean, onSelect: () -> Unit) {
+internal fun ChoiceRow(title: String, subtitle: String, selected: Boolean, onSelect: () -> Unit) {
     val colors = UstcTheme.colors
     Row(
         Modifier.fillMaxWidth().heightIn(min = UstcDimens.rowMinHeight).clickable(role = Role.RadioButton, onClick = onSelect)
