@@ -85,7 +85,7 @@ class HomeModelTest {
         assertEquals(2, state.nowIndex)
         assertEquals("进行中：大学物理，11:20 结束", state.next)
         assertEquals(EntryKind.DEADLINE, state.timeline.last().kind)
-        assertTrue(state.timeline.last().taskId != null)
+        assertEquals(at(18, 0), state.timeline.last().start)
     }
 
     @Test fun nextNamesTheComingClassWithItsRoom() {

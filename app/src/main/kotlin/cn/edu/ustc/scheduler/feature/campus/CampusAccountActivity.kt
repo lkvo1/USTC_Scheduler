@@ -57,7 +57,7 @@ class CampusAccountActivity : ComponentActivity() {
                     onLogin = { startActivity(Intent(this, CasLoginActivity::class.java)) },
                     onSync = { CampusRepository.refresh(this, force = true) },
                     onLogout = { CampusRepository.logout(this) },
-                    onBbLibrary = { startActivity(Intent(this, BbLibraryActivity::class.java)) },
+                    onBbLibrary = { startActivity(cn.edu.ustc.scheduler.MainActivity.coursesIntent(this)) },
                     onTeachingAssistant = { startActivity(Intent(this, TeachingAssistantActivity::class.java)) },
                     onSaveAccount = { username, password -> CampusRepository.saveAccount(this, username, password) },
                     onClearAccount = { CampusRepository.clearAccount(this) },
@@ -94,7 +94,7 @@ fun CampusAccountScreen(
                 rows = buildList {
                     add { ValueRow("状态", accountStatus(state)) }
                     add { ActionRow(if (state.loggedIn) "重新登录" else "登录", onClick = onLogin) }
-                    if (state.loggedIn) add { ActionRow("BB 课程", onClick = onBbLibrary) }
+                    if (state.loggedIn) add { ActionRow("打开课程栏目", onClick = onBbLibrary) }
                     add { ActionRow("助教管理", onClick = onTeachingAssistant) }
                     if (state.loggedIn) add { ActionRow("退出登录并清除校园数据", onClick = { confirmLogout = true }, destructive = true) }
                 },

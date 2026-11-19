@@ -407,16 +407,24 @@ Material segmented buttons: equal-width segments in one 20dp-radius outlined con
 Material outlined text fields (`OutlinedTextField`) with no fill, an 8dp radius (the theme's extraSmall shape) and a 1dp `control-outline` edge; focus thickens the edge in brand green, errors use urgent.
 
 ### Navigation
-- **Phone (`NavigationBar`):** pale surface, three tabs ("今天", "日程", "设置") with 24dp icons and `label-medium` labels; the selected item gets a tonal mint indicator, on-tonal icon and ink label.
+- **Phone (`NavigationBar`):** four destinations in order ("今天", "日程", "课程", "设置") on a pale surface. Use 24dp icons and `label-medium` labels. The selected item has a tonal mint indicator, an on-tonal icon and an ink label.
 - **Tablet from 600dp (`NavigationRail`):** moss shell, the honey spiral shell mark (32dp) at the top, selected item on `shell-indicator` with on-shell icon and label, unselected in on-shell-muted.
 - **Top app bars (`ShellTopBar`):** moss, at least 64dp, back arrow in a 48dp target read as "返回", `title-large` title in on-shell; it reaches under the status bar, whose icons are light in both themes. Pages that end with a text action ("完成") put it on the trailing side instead of the arrow.
 - **Feedback:** Material snackbars (`Feedback` / `FeedbackHost`) for short confirmations, never toasts.
 - **Close (`CloseButton`):** the close icon of full-screen dialogs in a 48dp target, `ShellTopBar(close = true)`.
 
+### Courses and documents
+
+The course header carries the course name and the sidebar toggle. The sidebar lists 公告, 作业 and 课程资源 with a tonal selection. It expands horizontally and collapses into the section menu above the grid. Narrow screens stack each sidebar icon over its label. Wide screens place them side by side.
+
+Course files use flat icons in brand green and tonal mint. Distinguish PDF by its curved mark, Word by its typeset page and PowerPoint by its projection screen. The reader places file actions above the document and page and zoom controls below it.
+
 ### Moss Header (Today)
 The Today header on moss: the spiral mark (30dp, header honey, phones only) beside the date in Display, a muted line with the teaching week and today's counts ("第 8 周 · 3 节课，…"), then the next item: its start time in Headline with tabular figures in header honey, its title in `title-large` on-shell, and where and how long until it starts or ends in muted on-shell.
 
 ### Growth-Line Timeline (Signature)
+The Today timeline and the 24-hour event blocks are read-only. The day header opens the full-day view. Course announcements, assignments and files open from the Courses tab.
+
 The Today page's vertical axis. Time already lived is hatched with 1dp `growth-line` ticks 14dp wide every 4dp; "now" is the honey lip, a 22×5dp fully rounded bar drawn over the rows; time still ahead is a solid 2dp brand-green line. During a class the lip sits inside that class's row at the elapsed share; between items a 32dp "现在 HH:mm" row in honey text holds it. Past and done rows fade to muted ink and outline-colored nodes. On the day's first open the lip slides once from the top of the day to now (900ms, `cubic-bezier(0.16, 1, 0.3, 1)`); with system animations off it is placed directly. The 24-hour view continues the grammar: 64dp per hour, 1dp hour hairlines, growth hatching in the gutter for hours already passed today, a 2dp honey now line under the event blocks, and a 16×5dp honey lip in the gutter on top. Event blocks there are 8dp-radius tints of their urgency color (18% light, 32% dark, composited opaque over the ground) with no side stripe.
 
 ### Dialogs and Sheets (`feature.task`)

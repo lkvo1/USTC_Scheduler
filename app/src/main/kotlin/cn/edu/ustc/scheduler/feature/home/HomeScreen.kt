@@ -1,7 +1,6 @@
 package cn.edu.ustc.scheduler.feature.home
 
 import android.content.Context
-import android.content.Intent
 import android.content.res.Configuration
 import android.provider.Settings
 import android.view.View
@@ -76,7 +75,6 @@ import cn.edu.ustc.scheduler.campus.EventKind
 import cn.edu.ustc.scheduler.campus.SemesterInfo
 import cn.edu.ustc.scheduler.campus.Urgency
 import cn.edu.ustc.scheduler.feature.campus.CampusRepository
-import cn.edu.ustc.scheduler.feature.campus.CasLoginActivity
 import cn.edu.ustc.scheduler.feature.campus.DayScheduleActivity
 import cn.edu.ustc.scheduler.feature.mail.MailRepository
 import cn.edu.ustc.scheduler.ui.components.FloatingAddButton
@@ -100,7 +98,6 @@ import cn.edu.ustc.scheduler.feature.wellbeing.WellbeingSettings
 import cn.edu.ustc.scheduler.ui.components.CardHeader
 import cn.edu.ustc.scheduler.ui.components.CardTone
 import cn.edu.ustc.scheduler.ui.components.CheckCircle
-import cn.edu.ustc.scheduler.ui.components.LinkText
 import cn.edu.ustc.scheduler.ui.components.PillButton
 import cn.edu.ustc.scheduler.ui.components.SurfaceCard
 import cn.edu.ustc.scheduler.ui.components.TabPage
@@ -181,12 +178,6 @@ object HomeEmbed {
                     actions = actions,
                     scroll = scroll,
                     onOpenDay = { date -> activity.startActivity(DayScheduleActivity.intent(activity, date)) },
-                    onLogin = { activity.startActivity(Intent(activity, CasLoginActivity::class.java)) },
-                    onOpenCampus = { entry ->
-                        val event = campus.snapshot?.events?.find { it.id == entry.key }
-                        if (event == null || !cn.edu.ustc.scheduler.feature.campus.BbNavigation.openEvent(activity, event))
-                            activity.startActivity(DayScheduleActivity.intent(activity, entry.start.toLocalDate()))
-                    },
                     missingSetup = missing,
                     onFixSetup = { step -> system.fix(step) },
                     checkIn = checkIn,
@@ -231,9 +222,7 @@ fun HomeScreen(
     now: LocalDateTime,
     actions: HomeActions,
     onOpenDay: (LocalDate) -> Unit,
-    onLogin: () -> Unit,
     modifier: Modifier = Modifier,
-    onOpenCampus: (TimelineEntry) -> Unit = { onOpenDay(it.start.toLocalDate()) },
     missingSetup: List<SetupStep> = emptyList(),
     onFixSetup: (SetupStep) -> Unit = {},
     checkIn: CheckInPrompt? = null,
@@ -249,13 +238,13 @@ fun HomeScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(40.dp)) {
                         Column(Modifier.weight(1.15f), verticalArrangement = Arrangement.spacedBy(20.dp)) {
                             if (missingSetup.isNotEmpty()) SetupCard(missingSetup, onFixSetup)
-                            TimelineSection(state, now, actions, onOpenDay, onLogin, onOpenCampus)
+                            TimelineSection(state, now, onOpenDay)
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(20.dp)) {
                             if (state.confirms.isNotEmpty()) ConfirmCard(state, actions)
                             if (week != null) WeekLoadCard(week)
                             TodoSection(state, actions)
-                            TomorrowSection(state, onOpenDay) { if (it.taskId != null) actions.openTask(it.taskId) else onOpenCampus(it) }
+                            TomorrowSection(state, onOpenDay)
                             if (checkIn != null) CheckInCard(checkIn, onCheckIn)
                         }
                     }
@@ -263,11 +252,11 @@ fun HomeScreen(
                     // The first viewport is the header, then the timeline; what waits on the user follows it.
                     Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
                         if (missingSetup.isNotEmpty()) SetupCard(missingSetup, onFixSetup)
-                        TimelineSection(state, now, actions, onOpenDay, onLogin, onOpenCampus)
+                        TimelineSection(state, now, onOpenDay)
                         if (state.confirms.isNotEmpty()) ConfirmCard(state, actions)
                         if (week != null) WeekLoadCard(week)
                         TodoSection(state, actions)
-                        TomorrowSection(state, onOpenDay) { if (it.taskId != null) actions.openTask(it.taskId) else onOpenCampus(it) }
+                        TomorrowSection(state, onOpenDay)
                         if (checkIn != null) CheckInCard(checkIn, onCheckIn)
                     }
                 }
@@ -383,16 +372,13 @@ private fun ConfirmCard(state: HomeState, actions: HomeActions) {
 private fun TimelineSection(
     state: HomeState,
     now: LocalDateTime,
-    actions: HomeActions,
     onOpenDay: (LocalDate) -> Unit,
-    onLogin: () -> Unit,
-    onOpenCampus: (TimelineEntry) -> Unit,
 ) {
     val colors = UstcTheme.colors
     SurfaceCard {
         CardHeader("时间线", action = "查看全天", onAction = { onOpenDay(state.today) })
         state.spans.forEach { span ->
-            Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { onOpenCampus(span) }.heightIn(min = 48.dp).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(if (span.kind == EntryKind.ANNOUNCEMENT) "公告" else "跨天", style = UstcTheme.typography.labelMedium, color = colors.onSurfaceVariant, softWrap = false, modifier = Modifier.widthIn(min = TIME_COLUMN).padding(end = 8.dp))
                 Text(
                     if (span.kind == EntryKind.ANNOUNCEMENT) span.title else span.title + " · 至 " + span.end.format(MONTH_DAY), style = UstcTheme.typography.bodyMedium, color = colors.onSurface,
@@ -402,12 +388,11 @@ private fun TimelineSection(
         }
         if (state.timeline.isEmpty()) {
             Text(
-                if (state.loggedIn) "今天没有课程、活动和截止。" else "登录统一身份认证后，这里会显示今天的课程和第二课堂活动。",
+                if (state.loggedIn) "今天没有课程、活动和截止。" else "在「课程」登录校园账号后，这里会显示已同步的课程和第二课堂活动。",
                 style = UstcTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
             )
-            if (!state.loggedIn) LinkText("登录统一身份认证", onClick = onLogin)
         } else {
-            GrowthTimeline(state, now) { entry -> if (entry.taskId != null) actions.openTask(entry.taskId) else onOpenCampus(entry) }
+            GrowthTimeline(state, now)
         }
     }
 }
@@ -419,7 +404,7 @@ private fun TimelineSection(
  * slides once from the top of the day to now (placed directly when animations are off).
  */
 @Composable
-private fun GrowthTimeline(state: HomeState, now: LocalDateTime, onOpen: (TimelineEntry) -> Unit) {
+private fun GrowthTimeline(state: HomeState, now: LocalDateTime) {
     val colors = UstcTheme.colors
     val entries = state.timeline
     // Row index -> top and bottom in px within the column; NOW_ROW is the gap row for "now".
@@ -462,7 +447,7 @@ private fun GrowthTimeline(state: HomeState, now: LocalDateTime, onOpen: (Timeli
         Column(Modifier.fillMaxWidth()) {
             entries.forEachIndexed { index, entry ->
                 if (gapNow && index == state.nowIndex) NowRow(now, timeColumn, Modifier.track(bounds, NOW_ROW))
-                TimelineRow(entry, now, state.gentleOverdue, timeColumn, onClick = { onOpen(entry) }, modifier = Modifier.track(bounds, index))
+                TimelineRow(entry, now, state.gentleOverdue, timeColumn, modifier = Modifier.track(bounds, index))
             }
             if (gapNow && state.nowIndex == entries.size) NowRow(now, timeColumn, Modifier.track(bounds, NOW_ROW))
         }
@@ -539,7 +524,7 @@ private fun NowRow(now: LocalDateTime, timeColumn: Dp, modifier: Modifier = Modi
 }
 
 @Composable
-private fun TimelineRow(entry: TimelineEntry, now: LocalDateTime, gentle: Boolean, timeColumn: Dp, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun TimelineRow(entry: TimelineEntry, now: LocalDateTime, gentle: Boolean, timeColumn: Dp, modifier: Modifier = Modifier) {
     val colors = UstcTheme.colors
     val type = UstcTheme.typography
     val faded = entry.status == EntryStatus.PAST || entry.status == EntryStatus.DONE
@@ -554,7 +539,7 @@ private fun TimelineRow(entry: TimelineEntry, now: LocalDateTime, gentle: Boolea
         else -> entry.detail
     }
     Row(
-        modifier.fillMaxWidth().height(height).clickable(role = Role.Button, onClick = onClick),
+        modifier.fillMaxWidth().height(height),
         verticalAlignment = Alignment.Top,
     ) {
         Column(Modifier.width(timeColumn).padding(end = 8.dp, top = 6.dp), horizontalAlignment = Alignment.End) {
@@ -663,7 +648,7 @@ private fun TodoSection(state: HomeState, actions: HomeActions) {
 }
 
 @Composable
-private fun TomorrowSection(state: HomeState, onOpenDay: (LocalDate) -> Unit, onOpen: (TimelineEntry) -> Unit) {
+private fun TomorrowSection(state: HomeState, onOpenDay: (LocalDate) -> Unit) {
     val colors = UstcTheme.colors
     val tomorrow = state.today.plusDays(1)
     SurfaceCard {
@@ -672,7 +657,7 @@ private fun TomorrowSection(state: HomeState, onOpenDay: (LocalDate) -> Unit, on
         if (state.tomorrowExpanded && state.tomorrow.isNotEmpty()) {
             Column(Modifier.padding(top = 6.dp)) {
                 state.tomorrow.forEach { entry ->
-                    Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { onOpen(entry) }.heightIn(min = 48.dp).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(entry.start.format(TIME), style = UstcTheme.typography.numerals, color = colors.onSurfaceVariant, softWrap = false, modifier = Modifier.widthIn(min = TIME_COLUMN).padding(end = 8.dp))
                         Text(
                             if (entry.kind == EntryKind.DEADLINE) entry.title + " 截止" else entry.title,
@@ -742,19 +727,19 @@ private object PreviewActions : HomeActions {
 @Composable
 private fun HomePreview() {
     val (state, now) = previewState()
-    UstcTheme(darkTheme = false) { HomeScreen(state, now, PreviewActions, onOpenDay = {}, onLogin = {}) }
+    UstcTheme(darkTheme = false) { HomeScreen(state, now, PreviewActions, onOpenDay = {}) }
 }
 
 @Preview(name = "Home · dark", showBackground = true, backgroundColor = 0xFF0F1512, heightDp = 1200)
 @Composable
 private fun HomeDarkPreview() {
     val (state, now) = previewState()
-    UstcTheme(darkTheme = true) { HomeScreen(state, now, PreviewActions, onOpenDay = {}, onLogin = {}) }
+    UstcTheme(darkTheme = true) { HomeScreen(state, now, PreviewActions, onOpenDay = {}) }
 }
 
 @Preview(name = "Home · tablet", showBackground = true, widthDp = 1280, heightDp = 800)
 @Composable
 private fun HomeTabletPreview() {
     val (state, now) = previewState()
-    UstcTheme(darkTheme = false) { HomeScreen(state, now, PreviewActions, onOpenDay = {}, onLogin = {}) }
+    UstcTheme(darkTheme = false) { HomeScreen(state, now, PreviewActions, onOpenDay = {}) }
 }

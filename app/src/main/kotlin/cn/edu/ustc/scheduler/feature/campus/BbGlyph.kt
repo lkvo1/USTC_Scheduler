@@ -16,12 +16,13 @@ import androidx.compose.ui.unit.dp
 import cn.edu.ustc.scheduler.campus.BbResource
 import cn.edu.ustc.scheduler.ui.theme.UstcTheme
 
-internal enum class BbGlyph {
-    NOTICE, HOMEWORK, SUBMITTED, FOLDER, PDF, SLIDES, IMAGE, TEXT, ARCHIVE, FILE;
+internal enum class BbGlyph(val format: String? = null) {
+    NOTICE, HOMEWORK, SUBMITTED, FOLDER, PDF("PDF"), WORD("DOCX"), SLIDES("演示文稿"), IMAGE, TEXT, ARCHIVE, FILE;
 
     companion object {
         fun file(file: BbResource): BbGlyph = when (val mime = BbFiles.mime(file)) {
             "application/pdf" -> PDF
+            BbFiles.DOCX -> WORD
             "application/vnd.ms-powerpoint", "application/vnd.openxmlformats-officedocument.presentationml.presentation" -> SLIDES
             else -> when {
                 mime.startsWith("image/") -> IMAGE
@@ -72,6 +73,13 @@ internal fun FileGlyph(kind: BbGlyph, side: Dp = 42.dp) {
                             moveTo(15f, 34f); cubicTo(11f, 29f, 25f, 30f, 26f, 18f)
                             cubicTo(27f, 11f, 18f, 23f, 29f, 29f); cubicTo(39f, 34f, 25f, 23f, 15f, 34f)
                         }, ink, style = stroke)
+                        BbGlyph.WORD -> {
+                            drawPath(Path().apply {
+                                moveTo(13f, 20f); lineTo(15.5f, 29f); lineTo(19f, 22f)
+                                lineTo(22.5f, 29f); lineTo(25f, 20f)
+                            }, ink, style = stroke)
+                            line(28, 22, 33, 22); line(28, 27, 33, 27); line(14, 34, 32, 34)
+                        }
                         BbGlyph.HOMEWORK -> { line(15, 23, 18, 23); line(22, 23, 31, 23); line(15, 30, 18, 30); line(22, 30, 31, 30) }
                         BbGlyph.SUBMITTED -> { line(15, 28, 21, 34); line(21, 34, 33, 21) }
                         BbGlyph.IMAGE -> { drawCircle(ink, 2.5f, Offset(16f, 21f)); line(13, 35, 21, 26); line(21, 26, 26, 30); line(26, 30, 32, 23) }

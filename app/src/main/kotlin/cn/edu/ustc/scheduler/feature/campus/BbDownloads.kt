@@ -10,6 +10,8 @@ import java.io.File
 import java.io.IOException
 import java.util.Locale
 
+internal data class BbSavedFile(val uri: Uri, val mime: String)
+
 /** One user-selected SAF folder. Existing files, including same-named slides, are preserved. */
 internal class BbDownloads(context: Context, tree: Uri) {
     private val app = context.applicationContext
@@ -25,34 +27,44 @@ internal class BbDownloads(context: Context, tree: Uri) {
         cursor.use { while (it.moveToNext()) names += it.getString(0).orEmpty().lowercase(Locale.ROOT) }
     }
 
-    fun save(library: BbLibrary, file: BbResource, checkActive: () -> Unit) {
+    fun save(library: BbLibrary, file: BbResource, checkActive: () -> Unit): BbSavedFile {
         // Finish the network transfer before creating a visible file in the destination.
         val temp = File.createTempFile("bb-resource-", ".part", app.cacheDir)
         try {
-            temp.outputStream().use { library.download(file, it, checkActive) }
+            val header = temp.outputStream().buffered().use { library.download(file, it, checkActive) }
             checkActive()
-            val name = availableName(file.name)
-            val dest = DocumentsContract.createDocument(resolver, parent, file.mime, name)
-                ?: throw IOException("不能在所选目录创建文件")
-            try {
-                val out = resolver.openOutputStream(dest, "w") ?: throw IOException("无法写入文件")
-                out.use { output -> temp.inputStream().use { input ->
-                    val buffer = ByteArray(64 * 1024)
-                    while (true) {
-                        checkActive()
-                        val n = input.read(buffer)
-                        if (n < 0) break
-                        output.write(buffer, 0, n)
-                    }
-                } }
-            } catch (e: Exception) {
-                runCatching { DocumentsContract.deleteDocument(resolver, dest) }
-                throw e
-            }
-            names += name.lowercase(Locale.ROOT)
+            val details = BbFiles.describe(file, header, temp)
+            return copyToFolder(temp, details.name, details.mime, checkActive)
         } finally {
             temp.delete()
         }
+    }
+
+    fun save(local: BbLocalFile, check: () -> Unit) = copyToFolder(local.file, local.file.name, local.mime, check)
+
+    private fun copyToFolder(source: File, displayName: String, mime: String, checkActive: () -> Unit): BbSavedFile {
+        checkActive()
+        val name = availableName(displayName)
+        val dest = DocumentsContract.createDocument(resolver, parent, mime, name)
+            ?: throw IOException("不能在所选目录创建文件")
+        try {
+            val out = resolver.openOutputStream(dest, "w") ?: throw IOException("无法写入文件")
+            out.use { output -> source.inputStream().use { input ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    checkActive()
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    output.write(buffer, 0, n)
+                }
+            } }
+            checkActive()
+        } catch (e: Exception) {
+            runCatching { DocumentsContract.deleteDocument(resolver, dest) }
+            throw e
+        }
+        names += name.lowercase(Locale.ROOT)
+        return BbSavedFile(dest, mime)
     }
 
     private fun availableName(input: String): String {

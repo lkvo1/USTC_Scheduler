@@ -4,91 +4,22 @@ import android.graphics.*
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
-import android.util.Xml
-import org.xmlpull.v1.XmlPullParser
 import java.io.Closeable
 import java.io.File
-import java.net.URI
-import java.util.zip.ZipFile
 import kotlin.math.roundToInt
 
-/** Read a single OOXML slide and its own relationships. External relationships are never followed. */
 internal class BbSlides(file: File) : Closeable {
-    private val zip = ZipFile(file)
-    override fun close() = zip.close()
-
-    private class Node(val name: String, val attrs: Map<String, String>) {
-        val children = mutableListOf<Node>()
-        val text = StringBuilder()
-        fun child(tag: String) = children.find { it.name == tag }
-        fun paragraphs(target: MutableList<String>) {
-            if (name == "p") {
-                val line = children.joinToString("") { it.child("t")?.text?.toString().orEmpty() }.trim()
-                if (line.isNotEmpty()) target.add(line)
-            } else children.forEach { it.paragraphs(target) }
-        }
-        fun first(tag: String): Node? = if (name == tag) this else children.firstNotNullOfOrNull { it.first(tag) }
-        fun number(attr: String, fallback: Float = 0f) = attrs[attr]?.toFloatOrNull()?.takeIf(Float::isFinite) ?: fallback
-    }
-
-    private fun xml(path: String): Node {
-        val entry = requireNotNull(zip.getEntry(path))
-        require(entry.size in 1..4_194_304L)
-        return zip.getInputStream(entry).use { stream ->
-            val parser = Xml.newPullParser().apply {
-                setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
-                setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL, false)
-                setInput(stream, null)
-            }
-            val root = Node("", emptyMap())
-            val stack = ArrayDeque<Node>().apply { addLast(root) }
-            var count = 0
-            while (true) {
-                when (parser.nextToken()) {
-                    XmlPullParser.END_DOCUMENT -> break
-                    XmlPullParser.DOCDECL -> error("Unsupported document type")
-                    XmlPullParser.START_TAG -> {
-                        require(++count <= 80_000 && stack.size < 80)
-                        val attrs = (0 until parser.attributeCount).associate { i ->
-                            val key = parser.getAttributeName(i)
-                            (if (parser.getAttributeNamespace(i).orEmpty().endsWith("/relationships")) "r:$key" else key) to parser.getAttributeValue(i)
-                        }
-                        val node = Node(parser.name, attrs)
-                        stack.last().children.add(node)
-                        stack.addLast(node)
-                    }
-                    XmlPullParser.END_TAG -> stack.removeLast()
-                    XmlPullParser.TEXT, XmlPullParser.CDSECT, XmlPullParser.ENTITY_REF -> if (stack.last().name == "t" || stack.last().name == "v") {
-                        stack.last().text.append(parser.text.orEmpty())
-                    }
-                }
-            }
-            root.children.single()
-        }
-    }
-
-    private data class Rel(val path: String, val type: String)
-    private fun relations(part: String): Map<String, Rel> {
-        val dir = part.substringBeforeLast('/', "")
-        val path = "$dir/_rels/${part.substringAfterLast('/')}.rels".trimStart('/')
-        if (zip.getEntry(path) == null) return emptyMap()
-        return xml(path).children.filter { it.name == "Relationship" && it.attrs["TargetMode"] != "External" }.mapNotNull { node ->
-            val target = node.attrs["Target"] ?: return@mapNotNull null
-            val resolved = runCatching { URI("/$part").resolve(target.replace(" ", "%20")).normalize() }.getOrNull() ?: return@mapNotNull null
-            val local = resolved.path?.trimStart('/') ?: return@mapNotNull null
-            if (resolved.isAbsolute || resolved.rawAuthority != null || !local.startsWith("ppt/") || ".." in local.split('/')) return@mapNotNull null
-            node.attrs["Id"]?.let { it to Rel(local, node.attrs["Type"].orEmpty().substringAfterLast('/')) }
-        }.toMap()
-    }
+    private val archive = OfficeArchive(file, "ppt")
+    override fun close() = archive.close()
 
     fun page(index: Int, pixels: Int): BbPage {
         val presentation = "ppt/presentation.xml"
-        val doc = xml(presentation)
+        val doc = archive.xml(presentation)
         val list = requireNotNull(doc.child("sldIdLst")).children.filter { it.name == "sldId" }
-        val slideId = requireNotNull(list[index].attrs["r:id"])
-        val relation = requireNotNull(relations(presentation)[slideId])
-        val slide = xml(relation.path)
-        val links = relations(relation.path)
+        val slideId = requireNotNull(list[index.coerceIn(0, list.lastIndex)].attrs["r:id"])
+        val relation = requireNotNull(archive.relations(presentation)[slideId])
+        val slide = archive.xml(relation.path)
+        val links = archive.relations(relation.path)
         val size = doc.child("sldSz")
         val width = size?.number("cx", 9_144_000f) ?: 9_144_000f
         val height = size?.number("cy", 6_858_000f) ?: 6_858_000f
@@ -98,15 +29,15 @@ internal class BbSlides(file: File) : Closeable {
         val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val factor = 960f / width
-        val layout = links.values.find { it.type == "slideLayout" }?.let { xml(it.path) }
-        val masterRel = links.values.find { it.type == "slideLayout" }?.let { relations(it.path).values.find { r -> r.type == "slideMaster" } }
-        val master = masterRel?.let { xml(it.path) }
-        val theme = masterRel?.let { relations(it.path).values.find { r -> r.type == "theme" } }?.let { xml(it.path).first("clrScheme") }
+        val layout = links.values.find { it.type == "slideLayout" }?.let { archive.xml(it.path) }
+        val masterRel = links.values.find { it.type == "slideLayout" }?.let { archive.relations(it.path).values.find { r -> r.type == "slideMaster" } }
+        val master = masterRel?.let { archive.xml(it.path) }
+        val theme = masterRel?.let { archive.relations(it.path).values.find { r -> r.type == "theme" } }?.let { archive.xml(it.path).first("clrScheme") }
         val palette = theme?.children.orEmpty().mapNotNull { swatch ->
             val rgb = swatch.children.firstOrNull()?.let { it.attrs["lastClr"] ?: it.attrs["val"] }
             color(rgb)?.let { swatch.name to it }
         }.toMap()
-        fun fill(node: Node?): Int? {
+        fun fill(node: OfficeNode?): Int? {
             val rgb = node?.child("solidFill") ?: return null
             val key = rgb.child("schemeClr")?.attrs?.get("val")
             val swatch = when (key) { "tx1" -> "dk1"; "bg1" -> "lt1"; "tx2" -> "dk2"; "bg2" -> "lt2"; else -> key }
@@ -117,15 +48,15 @@ internal class BbSlides(file: File) : Closeable {
         canvas.drawColor(bg)
         canvas.scale(w / 960f, w / 960f)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-        fun rect(xf: Node?): RectF? {
+        fun rect(xf: OfficeNode?): RectF? {
             val off = xf?.child("off") ?: return null
             val ext = xf.child("ext") ?: return null
             val x = off.number("x") * factor
             val y = off.number("y") * factor
             return RectF(x,y,x + ext.number("cx") * factor,y + ext.number("cy") * factor)
         }
-        fun xfrm(shape: Node) = shape.child("spPr")?.child("xfrm") ?: shape.child("xfrm")
-        fun placeholder(tree: Node?, ph: Node?): Node? {
+        fun xfrm(shape: OfficeNode) = shape.child("spPr")?.child("xfrm") ?: shape.child("xfrm")
+        fun placeholder(tree: OfficeNode?, ph: OfficeNode?): OfficeNode? {
             if (ph == null) return null
             val shapes = tree?.child("cSld")?.child("spTree")?.children.orEmpty()
             return shapes.firstOrNull { s -> s.first("ph")?.let {
@@ -134,7 +65,7 @@ internal class BbSlides(file: File) : Closeable {
             } == true }
         }
         var partial = false
-        fun draw(shape: Node) {
+        fun draw(shape: OfficeNode) {
             if (shape.name == "grpSp") {
                 val xf = shape.child("grpSpPr")?.child("xfrm")
                 val bounds = rect(xf)
@@ -197,7 +128,7 @@ internal class BbSlides(file: File) : Closeable {
                         }
                     }
                     chartPath != null -> {
-                        val chart = xml(chartPath)
+                        val chart = archive.xml(chartPath)
                         val plot = chart.first("plotArea")?.children?.firstOrNull { it.name.endsWith("Chart") }
                         if (plot != null) drawChart(canvas, box, plot, palette)
                         partial = true
@@ -214,12 +145,12 @@ internal class BbSlides(file: File) : Closeable {
             }
             val image = shape.child("blipFill")?.first("blip")?.attrs?.get("r:embed")?.let(links::get)?.path
             if (image != null) {
-                zip.getEntry(image)?.takeIf { it.size in 1..32_000_000L }?.let { entry ->
+                archive.zip.getEntry(image)?.takeIf { it.size in 1..32_000_000L }?.let { entry ->
                     val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                    zip.getInputStream(entry).use { BitmapFactory.decodeStream(it, null, options) }
+                    archive.zip.getInputStream(entry).use { BitmapFactory.decodeStream(it, null, options) }
                     if (options.outWidth > 0 && options.outHeight > 0) {
                         sampleImage(options, w)
-                        zip.getInputStream(entry).use { BitmapFactory.decodeStream(it, null, options) }?.let {
+                        archive.zip.getInputStream(entry).use { BitmapFactory.decodeStream(it, null, options) }?.let {
                             paint.color = Color.WHITE
                             canvas.drawBitmap(it, null, box, paint)
                             it.recycle()
@@ -270,9 +201,9 @@ internal class BbSlides(file: File) : Closeable {
     }
 
     /** Use cached chart values in the presentation. Embedded or external spreadsheets are not opened. */
-    private fun drawChart(canvas: Canvas, box: RectF, plot: Node, palette: Map<String, Int>) {
+    private fun drawChart(canvas: Canvas, box: RectF, plot: OfficeNode, palette: Map<String, Int>) {
         val series = plot.children.filter { it.name == "ser" }
-        fun points(node: Node?): Map<Int, String> {
+        fun points(node: OfficeNode?): Map<Int, String> {
             val cache = node?.first("numCache") ?: node?.first("strCache") ?: node?.first("numLit") ?: node?.first("strLit")
             return cache?.children.orEmpty().filter { it.name == "pt" }.mapNotNull { p ->
                 val index = p.attrs["idx"]?.toIntOrNull()?.takeIf { it in 0..1000 } ?: return@mapNotNull null

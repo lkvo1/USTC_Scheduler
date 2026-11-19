@@ -9,6 +9,7 @@ import cn.edu.ustc.scheduler.campus.BbLibrary
 import cn.edu.ustc.scheduler.campus.BbResource
 import java.io.File
 import java.io.IOException
+import java.io.OutputStream
 import java.util.Locale
 import java.util.UUID
 
@@ -17,14 +18,19 @@ class BbFileProvider : FileProvider()
 internal data class BbLocalFile(val resource: BbResource, val file: File, val mime: String)
 
 internal object BbFiles {
+    const val DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     private fun root(context: Context) = File(context.cacheDir, "bb-share")
-    fun clear(context: Context) { root(context).deleteRecursively() }
+    fun clear(context: Context) {
+        root(context).deleteRecursively()
+        ReaderPosition.clear(context)
+    }
 
     fun mime(resource: BbResource): String {
         val ext = resource.name.substringAfterLast('.', "").lowercase(Locale.ROOT)
         val declared = resource.mime.substringBefore(';').trim().lowercase(Locale.ROOT)
         return when (ext) {
             "pdf" -> "application/pdf"
+            "docx" -> DOCX
             "ppt", "pps" -> "application/vnd.ms-powerpoint"
             "pptx", "ppsx" -> "application/vnd.openxmlformats-officedocument.presentationml.presentation"
             else -> declared.takeUnless { it.isEmpty() || it == "application/octet-stream" }
@@ -32,41 +38,71 @@ internal object BbFiles {
         }
     }
 
-    fun prepare(context: Context, library: BbLibrary, resource: BbResource, check: () -> Unit): BbLocalFile {
+    fun prepare(context: Context, library: BbLibrary, resource: BbResource, check: () -> Unit) =
+        prepare(context, resource, check) { output -> library.download(resource, output, check) }
+
+    fun prepare(context: Context, saved: BbSavedFile, resource: BbResource, check: () -> Unit) =
+        prepare(context, resource, check) { output ->
+            val input = context.contentResolver.openInputStream(saved.uri) ?: throw IOException("文件已移动")
+            input.use {
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    check()
+                    val n = it.read(buffer)
+                    if (n < 0) break
+                    output.write(buffer, 0, n)
+                }
+            }
+            saved.mime
+        }
+
+    private fun prepare(context: Context, resource: BbResource, check: () -> Unit, receive: (OutputStream) -> String?): BbLocalFile {
         val base = root(context)
         val cutoff = System.currentTimeMillis() - 86_400_000L
         base.listFiles()?.filter { it.lastModified() < cutoff }?.forEach { it.deleteRecursively() }
         val dir = File(base, UUID.randomUUID().toString())
         if (!dir.mkdirs()) throw IOException("无法准备附件目录")
         try {
-            val safe = resource.name.map { if (it.isISOControl() || it in "/\\:*?\"<>|") '_' else it }
-                .joinToString("").trim().trim('.').ifBlank { "课程附件" }
-            val suffix = safe.substringAfterLast('.', "").takeIf { '.' in safe && it.length in 1..10 }
-            val name = if (suffix == null) safe.take(70) else safe.substringBeforeLast('.').take(70) + "." + suffix
             val temp = File.createTempFile(".download-", ".part", dir)
-            val header = temp.outputStream().buffered().use { library.download(resource, it, check) }
+            val header = temp.outputStream().buffered().use(receive)
             check()
-            val declared = mime(resource)
-            val type: String = when {
-                declared != "application/octet-stream" -> declared
-                header?.startsWith("application/") == true && header !in setOf("application/octet-stream", "application/download", "application/x-download", "application/zip") -> requireNotNull(header)
-                header?.startsWith("image/") == true || header?.startsWith("text/") == true -> requireNotNull(header)
-                else -> identify(temp) ?: declared
-            }
-            val ext = when (type) {
-                "application/pdf" -> "pdf"
-                "application/vnd.ms-powerpoint" -> "ppt"
-                "application/vnd.openxmlformats-officedocument.presentationml.presentation" -> "pptx"
-                else -> MimeTypeMap.getSingleton().getExtensionFromMimeType(type)
-            }
-            val dest = File(dir, if (suffix == null && ext != null) "$name.$ext" else name)
+            val details = describe(resource, header, temp)
+            val dest = File(dir, details.name)
             if (!temp.renameTo(dest)) throw IOException("附件保存失败")
             check()
-            return BbLocalFile(resource, dest, type)
+            return BbLocalFile(resource, dest, details.mime)
         } catch (e: Exception) {
             dir.deleteRecursively()
             throw e
         }
+    }
+
+    data class FileDetails(val name: String, val mime: String)
+    private val genericTypes = setOf("", "application/octet-stream", "binary/octet-stream", "application/download",
+        "application/x-download", "application/force-download", "application/zip", "application/x-zip-compressed")
+
+    fun describe(resource: BbResource, header: String?, file: File): FileDetails {
+        val declared = mime(resource)
+        val responseType = header?.substringBefore(';')?.trim()?.lowercase(Locale.ROOT).orEmpty()
+        val type = when {
+            declared !in genericTypes -> declared
+            responseType.isNotEmpty() && responseType !in genericTypes -> responseType
+            else -> identify(file) ?: declared
+        }
+        val safeName = resource.name.map { if (it.isISOControl() || it in "/\\:*?\"<>|") '_' else it }
+            .joinToString("").trim().trim('.').ifBlank { "课程附件" }
+        val suffix = safeName.substringAfterLast('.', "").takeIf { it.length in 1..10 }
+        val name = if (suffix != null) safeName.substringBeforeLast('.').take(70) + "." + suffix else {
+            val ext = when (type) {
+                "application/pdf" -> "pdf"
+                DOCX -> "docx"
+                "application/vnd.ms-powerpoint" -> "ppt"
+                "application/vnd.openxmlformats-officedocument.presentationml.presentation" -> "pptx"
+                else -> MimeTypeMap.getSingleton().getExtensionFromMimeType(type)
+            }
+            listOfNotNull(safeName.take(70), ext).joinToString(".")
+        }
+        return FileDetails(name, type)
     }
 
     private fun identify(file: File): String? {
@@ -74,8 +110,15 @@ internal object BbFiles {
         if (file.inputStream().use { it.read(head) } < 5) return null
         if (String(head, 0, 5, Charsets.US_ASCII) == "%PDF-") return "application/pdf"
         if (head[0] == 0x50.toByte() && head[1] == 0x4b.toByte()) {
-            val slides = runCatching { java.util.zip.ZipFile(file).use { it.getEntry("ppt/presentation.xml") != null } }.getOrDefault(false)
-            if (slides) return "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+            return runCatching {
+                java.util.zip.ZipFile(file).use { zip ->
+                    when {
+                        zip.getEntry("word/document.xml") != null -> DOCX
+                        zip.getEntry("ppt/presentation.xml") != null -> "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+                        else -> null
+                    }
+                }
+            }.getOrNull()
         }
         if (head[0] == 0xd0.toByte() && ClassicSlides.isPowerPoint(file)) return "application/vnd.ms-powerpoint"
         return null

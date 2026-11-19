@@ -12,6 +12,7 @@ import android.widget.*;
 import cn.edu.ustc.scheduler.feature.home.ChromePalette;
 import cn.edu.ustc.scheduler.feature.home.HomeActions;
 import cn.edu.ustc.scheduler.feature.home.HomeEmbed;
+import cn.edu.ustc.scheduler.feature.campus.CourseTab;
 import cn.edu.ustc.scheduler.feature.schedule.ScheduleEmbed;
 import cn.edu.ustc.scheduler.feature.schedule.SchedulePosition;
 import cn.edu.ustc.scheduler.feature.settings.LegacySettings;
@@ -49,18 +50,20 @@ import java.util.*;
 import java.util.concurrent.*;
 
 /**
- * Hosts the three tabs (今天, 日程, 设置) as Compose pages beside the Material navigation
+ * Hosts the four tabs (今天, 日程, 课程, 设置) as Compose pages beside the Material navigation
  * (bottom bar on phones, rail from 600dp), and owns the task dialogs ([TaskDialogs]), share intents
  * and permission requests they call. Confirmations go to [Feedback] snackbars.
  */
 // ComponentActivity (still an Activity) so the Compose pages can be embedded.
 public class MainActivity extends androidx.activity.ComponentActivity {
-    // shell is the content view for the activity's lifetime: it holds the page (root), rebuilt by
-    // render(), and the dialog host, which is never rebuilt so an open form keeps its state.
-    private FrameLayout shell, root;
+    // Keep the course browser attached while switching tabs or returning from the system file picker.
+    private FrameLayout shell, root, pages, feedbackSlot;
+    private LinearLayout frame;
+    private View regularPage, nav, statusScrim, navScrim;
+    private CourseTab courses;
     private final TaskDialogs dialogs=new TaskDialogs();
     private TaskStore store;
-    // tab: 0 今天, 1 日程, 2 设置. SchedulePosition owns the 日程 tab’s selection, month and scroll offsets.
+    // ShellEmbed destination IDs also identify previously saved tabs.
     private int tab=0;
     private SchedulePosition schedulePosition;
     private androidx.compose.foundation.ScrollState homeScroll;
@@ -80,7 +83,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         @Override public void record(){recordTask("", "文字识别");}
         @Override public void openTask(String id){
             Task t=store.get(id);if(t==null)return;
-            if(cn.edu.ustc.scheduler.feature.campus.BbNavigation.openTask(MainActivity.this,store,t))return;
             // A task past its deadline first asks what to do with it (docs/modules/wellbeing.md).
             if(Overdue.isOverdue(t.dueAt,t.completed,System.currentTimeMillis())&&WellbeingSettings.gentleOverdue(MainActivity.this))overdueDialog(t);else detail(t);
         }
@@ -116,6 +118,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
         store=new TaskStore(this);
+        courses=new CourseTab(this);
         // Reopening after a user force-stop must recreate alarms from persisted tasks.
         worker.execute(()->store.rescheduleReminders());
         schedulePosition=new SchedulePosition(state);
@@ -139,7 +142,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                 String draft = state.getString("inbox_draft", "");
                 if (!draft.trim().isEmpty()) recordTask(draft, "文字识别");
             } else {
-                tab = Math.min(tab, 2);
+                if(tab!=ShellEmbed.COURSES)tab=Math.max(0,Math.min(tab,ShellEmbed.SETTINGS));
                 dialogs.restoreRecord(state, this::recordTask);
             }
         }
@@ -149,8 +152,18 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         AppUpdater.attach(this,state==null);
     }
     @Override protected void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);handleShare(i);}
+    public static Intent coursesIntent(Context context){
+        return new Intent(context,MainActivity.class).setAction("cn.edu.ustc.scheduler.SHOW_COURSES")
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+    }
     private void handleShare(Intent i){
         if(i==null)return;
+        if("cn.edu.ustc.scheduler.SHOW_COURSES".equals(i.getAction())){
+            i.setAction(null);
+            tab=ShellEmbed.COURSES;
+            render();
+            return;
+        }
         CharSequence shared=Intent.ACTION_PROCESS_TEXT.equals(i.getAction()) ? i.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT) :
                 Intent.ACTION_SEND.equals(i.getAction()) ? i.getCharSequenceExtra(Intent.EXTRA_TEXT) : null;
         if(shared!=null&&!shared.toString().trim().isEmpty()){
@@ -198,34 +211,41 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     private void render(){
         ChromePalette chrome=HomeEmbed.palette(this);
         boolean wide=getResources().getConfiguration().screenWidthDp>=ShellEmbed.RAIL_WIDTH_DP;
-        if(root!=null)shell.removeView(root);
-        root=new FrameLayout(this);root.setBackgroundColor(chrome.background);
-        shell.addView(root,0,new FrameLayout.LayoutParams(-1,-1));
-        LinearLayout frame=wide?row():column();
-        // Baseline alignment would first measure the weighted page with an unbounded height, which a scrolling Compose page rejects.
-        frame.setBaselineAligned(false);
-        root.addView(frame,new FrameLayout.LayoutParams(-1,-1));
+        if(root==null)createPageContainer();
+        root.setBackgroundColor(chrome.background);
+        statusScrim.setBackgroundColor(chrome.shell);
+        navScrim.setBackgroundColor(wide?chrome.background:chrome.surface);
         applySystemBars(chrome,wide);
-        View page;
-        if(tab==0)page=HomeEmbed.create(this,store.all(),homeActions,settingsActions,homeScroll);
-        else if(tab==1)page=ScheduleEmbed.create(this,store.all(),homeActions,schedulePosition);
-        else page=SettingsEmbed.create(this,settingsActions,settingsPosition);
-        View nav=ShellEmbed.navigation(this,tab,wide,index->{tab=index;render();});
-        if(wide){
-            frame.addView(nav,new LinearLayout.LayoutParams(-2,-1));
-            frame.addView(page,new LinearLayout.LayoutParams(0,-1,1));
-        }else{
-            frame.addView(page,new LinearLayout.LayoutParams(-1,0,1));
-            frame.addView(nav,new LinearLayout.LayoutParams(-1,-2));
-        }
-        // Snackbars float above the bottom bar and, on 今天 and 日程, above the add button.
-        boolean fab=tab==0||tab==1;
-        View feedback=ShellEmbed.feedback(this,(wide?8:88)+(fab?72:0));
-        root.addView(feedback,new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));
-        // The window is edge to edge (forced from Android 15), so status and navigation bar colors are
-        // drawn here: moss behind the status bar, the bar's own color behind the system navigation.
-        View statusScrim=new View(this);statusScrim.setBackgroundColor(chrome.shell);
-        View navScrim=new View(this);navScrim.setBackgroundColor(wide?chrome.background:chrome.surface);
+        frame.setOrientation(wide?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);
+        pages.setLayoutParams(wide?new LinearLayout.LayoutParams(0,-1,1):new LinearLayout.LayoutParams(-1,0,1));
+        if(nav!=null)frame.removeView(nav);
+        nav=ShellEmbed.navigation(this,tab,wide,index->{tab=index;render();});
+        frame.addView(nav,wide?0:1,wide?new LinearLayout.LayoutParams(-2,-1):new LinearLayout.LayoutParams(-1,-2));
+
+        if(regularPage!=null){pages.removeView(regularPage);regularPage=null;}
+        courses.show(pages,tab==ShellEmbed.COURSES);
+        if(tab==ShellEmbed.TODAY)regularPage=HomeEmbed.create(this,store.all(),homeActions,settingsActions,homeScroll);
+        else if(tab==ShellEmbed.SCHEDULE)regularPage=ScheduleEmbed.create(this,store.all(),homeActions,schedulePosition);
+        else if(tab==ShellEmbed.SETTINGS)regularPage=SettingsEmbed.create(this,settingsActions,settingsPosition);
+        if(regularPage!=null)pages.addView(regularPage,new FrameLayout.LayoutParams(-1,-1));
+        boolean fab=tab==ShellEmbed.TODAY||tab==ShellEmbed.SCHEDULE;
+        feedbackSlot.removeAllViews();
+        feedbackSlot.addView(ShellEmbed.feedback(this,(wide?8:88)+(fab?72:0)));
+        ViewCompat.requestApplyInsets(root);
+    }
+
+    private void createPageContainer(){
+        root=new FrameLayout(this);
+        shell.addView(root,0,new FrameLayout.LayoutParams(-1,-1));
+        frame=new LinearLayout(this);
+        frame.setBaselineAligned(false);
+        pages=new FrameLayout(this);
+        frame.addView(pages);
+        root.addView(frame,new FrameLayout.LayoutParams(-1,-1));
+        feedbackSlot=new FrameLayout(this);
+        root.addView(feedbackSlot,new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));
+        statusScrim=new View(this);
+        navScrim=new View(this);
         root.addView(statusScrim,new FrameLayout.LayoutParams(-1,0,Gravity.TOP));
         root.addView(navScrim,new FrameLayout.LayoutParams(-1,0,Gravity.BOTTOM));
         ViewCompat.setOnApplyWindowInsetsListener(root,(v,insets)->{
@@ -235,10 +255,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             content.setMargins(bars.left,bars.top,bars.right,Math.max(bars.bottom,ime.bottom));frame.setLayoutParams(content);
             FrameLayout.LayoutParams top=(FrameLayout.LayoutParams)statusScrim.getLayoutParams();top.height=bars.top;statusScrim.setLayoutParams(top);
             FrameLayout.LayoutParams bottom=(FrameLayout.LayoutParams)navScrim.getLayoutParams();bottom.height=bars.bottom;navScrim.setLayoutParams(bottom);
-            FrameLayout.LayoutParams note=(FrameLayout.LayoutParams)feedback.getLayoutParams();note.bottomMargin=Math.max(bars.bottom,ime.bottom);feedback.setLayoutParams(note);
+            FrameLayout.LayoutParams note=(FrameLayout.LayoutParams)feedbackSlot.getLayoutParams();note.bottomMargin=Math.max(bars.bottom,ime.bottom);feedbackSlot.setLayoutParams(note);
             return WindowInsetsCompat.CONSUMED;
         });
-        ViewCompat.requestApplyInsets(root);
     }
     private void applySystemBars(ChromePalette chrome,boolean wide){
         // Draw behind the bars on every version; render() paints the moss and bar colors itself.

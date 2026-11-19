@@ -39,8 +39,19 @@ object ShellEmbed {
     /** Width from which the rail replaces the bottom bar (Material's medium window class). */
     const val RAIL_WIDTH_DP = 600
 
-    private val TITLES = listOf("今天", "日程", "设置")
-    private val ICONS = listOf(R.drawable.ic_tab_today, R.drawable.ic_tab_schedule, R.drawable.ic_tab_settings)
+    // Keep the IDs used by saved activity state, independently of the visual order.
+    const val TODAY = 0
+    const val SCHEDULE = 1
+    const val SETTINGS = 2
+    // ID 3 belonged to Settings in saved state from the older four-tab shell.
+    const val COURSES = 4
+    private data class Destination(val id: Int, val title: String, val icon: Int)
+    private val destinations = listOf(
+        Destination(TODAY, "今天", R.drawable.ic_tab_today),
+        Destination(SCHEDULE, "日程", R.drawable.ic_tab_schedule),
+        Destination(COURSES, "课程", R.drawable.ic_tab_courses),
+        Destination(SETTINGS, "设置", R.drawable.ic_tab_settings),
+    )
 
     @JvmStatic
     fun navigation(activity: ComponentActivity, selected: Int, wide: Boolean, onSelect: IntConsumer): View = ComposeView(activity).apply {
@@ -58,11 +69,11 @@ object ShellEmbed {
         val colors = UstcTheme.colors
         // The window does not draw behind the system bars, so the bar adds no inset padding itself.
         NavigationBar(containerColor = colors.surface, contentColor = colors.onSurfaceVariant, windowInsets = WindowInsets(0)) {
-            TITLES.forEachIndexed { index, title ->
+            destinations.forEach { (id, title, icon) ->
                 NavigationBarItem(
-                    selected = index == selected,
-                    onClick = { if (index != selected) onSelect(index) },
-                    icon = { Icon(painterResource(ICONS[index]), contentDescription = null, modifier = Modifier.size(24.dp)) },
+                    selected = id == selected,
+                    onClick = { if (id != selected) onSelect(id) },
+                    icon = { Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(24.dp)) },
                     label = { Text(title, style = UstcTheme.typography.labelMedium) },
                     modifier = Modifier.semantics { contentDescription = title },
                     colors = NavigationBarItemDefaults.colors(
@@ -88,11 +99,11 @@ object ShellEmbed {
                 Icon(UstcIcons.Shell, contentDescription = null, tint = colors.onShellAccent, modifier = Modifier.padding(top = 20.dp, bottom = 12.dp).size(RailMark))
             },
         ) {
-            TITLES.forEachIndexed { index, title ->
+            destinations.forEach { (id, title, icon) ->
                 NavigationRailItem(
-                    selected = index == selected,
-                    onClick = { if (index != selected) onSelect(index) },
-                    icon = { Icon(painterResource(ICONS[index]), contentDescription = null, modifier = Modifier.size(24.dp)) },
+                    selected = id == selected,
+                    onClick = { if (id != selected) onSelect(id) },
+                    icon = { Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(24.dp)) },
                     label = { Text(title, style = UstcTheme.typography.labelMedium) },
                     modifier = Modifier.padding(vertical = 4.dp).semantics { contentDescription = title },
                     colors = NavigationRailItemDefaults.colors(

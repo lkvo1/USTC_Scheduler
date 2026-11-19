@@ -100,15 +100,6 @@ public final class TaskStore extends SQLiteOpenHelper {
         }
     }
 
-    /** A BB import can have been linked to an existing manual or notification task. */
-    public synchronized String bbKey(Task task) {
-        if (task.importKey != null && task.importKey.startsWith("bb:")) return task.importKey;
-        try (Cursor cursor = getReadableDatabase().query("import_aliases", new String[]{"import_key"},
-                "task_id=? AND import_key GLOB 'bb:*'", new String[]{task.id}, null, null, "import_key", "1")) {
-            return cursor.moveToFirst() ? cursor.getString(0) : null;
-        }
-    }
-
     /** Looks up the locally editable task for an external source's stable import key. */
     public synchronized Task getExternal(String key) {
         if (key == null || key.isEmpty()) return null;

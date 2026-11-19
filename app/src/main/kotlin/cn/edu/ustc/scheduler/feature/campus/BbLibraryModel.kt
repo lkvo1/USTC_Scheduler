@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import cn.edu.ustc.scheduler.campus.*
+import cn.edu.ustc.scheduler.ui.components.Feedback
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -26,6 +27,7 @@ internal data class BbLibraryState(
     val verified: Set<String> = emptySet(), val files: List<BbResource> = emptyList(), val selected: Set<String> = emptySet(),
     val item: BbItem? = null, val preview: BbResource? = null, val localFile: BbLocalFile? = null,
     val busy: String? = null, val message: String? = null, val problem: Boolean = false,
+    val transfer: String? = null,
 )
 
 class BbLibraryModel(private val app: Application) : AndroidViewModel(app) {
@@ -34,42 +36,38 @@ class BbLibraryModel(private val app: Application) : AndroidViewModel(app) {
     private val sessionLock = Mutex()
     private var session: Pair<Long, BbClient>? = null
     private val prepared = mutableMapOf<String, BbLocalFile>()
+    private val savedFiles = mutableMapOf<String, BbSavedFile>()
+    private var rosterComplete = false
     private var version = -1L
-    private var target: BbTarget? = null
-    private var directItem = false
     private var work: Job? = null
-    internal val taskId get() = target?.localTask
-    internal val meeting get() = target?.meetingId?.let { key -> snapshot?.events?.find { it.id == key } }
+    private var export: Job? = null
+    private var pending: ExportRequest? = null
+    private var canConnect: Boolean? = null
+    private data class ExportRequest(val account: Long, val course: String, val files: List<BbResource>)
     private val snapshot get() = CampusRepository.state.value.snapshot
 
-    internal fun resume(request: BbTarget) {
-        CampusRepository.load(app)
+    internal fun resume() {
+        val campus = CampusRepository.load(app)
         val account = CampusRepository.accountVersion
-        if (version == account) return
-        val first = version == -1L
-        reset(BbLibraryState())
-        prepared.clear()
+        val connect = campus.loggedIn || campus.autoLogin
+        if (version == account && canConnect == connect) return
+        if (version != account) {
+            export?.cancel()
+            pending = null
+            prepared.clear()
+            savedFiles.clear()
+            mutable.update { it.copy(transfer = null) }
+        }
         version = account
-        target = request.takeIf { first && it.direct }
-        directItem = false
-        val notice = target?.noticeEvent?.let { key -> snapshot?.events?.find { it.id == key }?.bbNotice }
-        if (notice != null) {
-            directItem = true
-            mutable.value = BbLibraryState(course = notice.course, item = BbItem.Notice(notice.notice))
-            return
-        }
-        val key = target?.courseKey.orEmpty()
-        val cached = target?.matches(snapshot?.bbCourses.orEmpty())?.singleOrNull()?.takeIf { request.matchesCode(it) && request.current(it) }
-        when {
-            key.isNotEmpty() -> open(BbCourse(key, request.courseCode, request.courseName))
-            cached != null -> open(cached)
-            else -> courses()
-        }
+        canConnect = connect
+        rosterComplete = false
+        reset(BbLibraryState(courses = snapshot?.bbCourses.orEmpty()))
+        if (connect) courses()
     }
 
     private fun reset(value: BbLibraryState) {
         work?.cancel()
-        mutable.value = value
+        mutable.value = value.copy(transfer = mutable.value.transfer)
     }
 
     private suspend fun <T> read(account: Long, check: () -> Unit, block: (BbClient) -> T): T =
@@ -86,21 +84,15 @@ class BbLibraryModel(private val app: Application) : AndroidViewModel(app) {
         }
 
     internal fun courses() {
-        reset(BbLibraryState())
+        reset(BbLibraryState(courses = mutable.value.courses.ifEmpty { snapshot?.bbCourses.orEmpty() }))
         run("正在读取课程") { account, check ->
             val result = read(account, check) { it.enrolledCourses(check) }
-            val matches = target?.matches(result.courses).orEmpty()
-            val choices = matches.ifEmpty { result.courses }
-            mutable.value = BbLibraryState(courses = choices, message = when {
-                choices.isEmpty() -> "当前账号没有可浏览的课程。"
-                target != null && matches.size != 1 -> "请选择对应的 BB 教学班。"
+            rosterComplete = !result.incomplete
+            mutable.update { it.copy(courses = result.courses, message = when {
                 result.incomplete -> "部分课程未能读取，可刷新重试。"
+                result.courses.isEmpty() -> "当前账号没有可浏览的课程。"
                 else -> null
-            })
-            val link = target
-            val single = matches.singleOrNull()
-            if (single != null && link != null && !result.incomplete && link.current(single) &&
-                (link.courseCode.isBlank() || link.matchesCode(single))) open(single)
+            }) }
         }
     }
 
@@ -108,25 +100,7 @@ class BbLibraryModel(private val app: Application) : AndroidViewModel(app) {
         val notices = snapshot?.events.orEmpty().mapNotNull { it.bbNotice }.filter { it.course.id == course.id }.map { it.notice }.sortedByDescending { it.posted }
         val workItems = snapshot?.bb.orEmpty().filter { it.courseKey == course.id }
         reset(BbLibraryState(courses = mutable.value.courses, course = course, announcements = notices, assignments = workItems))
-        val link = target
-        val id = link?.assignmentId
-        if (id != null) {
-            directItem = true
-            val item = snapshot?.bb?.find { it.id == id && (it.courseKey.isEmpty() || it.courseKey == course.id) }
-                ?: BbAssignment(id, BbClient.GRADABLE_ITEM, link?.title.orEmpty(), course.name, null, null,
-                    courseKey = course.id, courseCode = course.courseId)
-            mutable.update { it.copy(section = BbSection.HOMEWORK) }
-            homework(item)
-        } else if (link?.noticeEvent != null) {
-            val noticeId = link.noticeEvent.removePrefix("bb-notice:${course.id}:")
-            directItem = true
-            run("正在读取公告") { account, check ->
-                val notices = read(account, check) { it.library.announcements(course, check) }
-                val found = notices.firstOrNull { it.id == noticeId }
-                mutable.update { it.copy(announcements = notices, loaded = it.loaded + BbSection.NOTICES,
-                    item = found?.let { notice -> BbItem.Notice(notice) }, message = if (found == null) "这条公告已撤下，可查看本课其他公告。" else null) }
-            }
-        } else section(BbSection.NOTICES, force = true)
+        section(BbSection.NOTICES, force = true)
     }
 
     internal fun section(section: BbSection, force: Boolean = false) {
@@ -148,14 +122,16 @@ class BbLibraryModel(private val app: Application) : AndroidViewModel(app) {
                     val list = read(account, check) { it.library.assignments(course, snapshot?.semester?.firstMonday, check) }
                     val cached = (snapshot?.bb.orEmpty().filter { it.courseKey == course.id } + before.assignments).associateBy { it.id }
                     val items = list.items.map { it.copy(submitted = cached[it.id]?.submitted) }
-                    mutable.update { it.copy(assignments = items, loaded = it.loaded + section, verified = emptySet(), busy = "正在核对提交状态",
+                    mutable.update { it.copy(assignments = items, loaded = if (list.incomplete) it.loaded - section else it.loaded + section,
+                        verified = emptySet(), busy = "正在核对提交状态",
                         message = if (list.incomplete) "部分作业未能读取。" else null) }
                     verify(items, account, check)
                 }
                 BbSection.MATERIALS -> {
                     val result = read(account, check) { it.library.resources(course, check) }
                     mutable.update { it.copy(files = result.files, selected = it.selected.intersect(result.files.map(BbResource::path).toSet()),
-                        loaded = it.loaded + section, message = if (result.incomplete) "部分课件或附件未能读取。" else null) }
+                        loaded = if (result.incomplete) it.loaded - section else it.loaded + section,
+                        message = if (result.incomplete) "部分课件或附件未能读取。" else null) }
                 }
             }
         }
@@ -172,8 +148,9 @@ class BbLibraryModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     internal fun notice(notice: BbAnnouncement) {
-        directItem = false
-        reset(mutable.value.copy(item = BbItem.Notice(notice), busy = null, message = null, problem = false))
+        val state = mutable.value
+        reset(state.copy(item = BbItem.Notice(notice), busy = null, message = null, problem = false))
+        if (BbSection.NOTICES !in state.loaded && canConnect == true) retry()
     }
 
     internal fun homework(item: BbAssignment) {
@@ -193,8 +170,17 @@ class BbLibraryModel(private val app: Application) : AndroidViewModel(app) {
             mutable.update { it.copy(localFile = file) }
             return
         }
-        run("正在下载附件") { account, check ->
-            val local = read(account, check) { BbFiles.prepare(app, it.library, resource, check) }
+        val saved = savedFiles[resource.path]
+        run(if (saved == null) "正在下载附件" else "正在打开已保存的文件") { account, check ->
+            val fromDisk = if (saved == null) null else try {
+                runInterruptible(Dispatchers.IO) { BbFiles.prepare(app, saved, resource, check) }
+            } catch (e: CancellationException) { throw e } catch (_: Exception) {
+                check()
+                savedFiles.remove(resource.path)
+                null
+            }
+            val local = fromDisk ?: read(account, check) { BbFiles.prepare(app, it.library, resource, check) }
+            check()
             prepared[resource.path] = local
             mutable.update { it.copy(localFile = local) }
         }
@@ -207,21 +193,52 @@ class BbLibraryModel(private val app: Application) : AndroidViewModel(app) {
         it.copy(selected = if (it.selected.size == it.files.size) emptySet() else it.files.map(BbResource::path).toSet())
     }
 
-    internal fun download(tree: Uri) {
-        val selected = mutable.value.files.filter { it.path in mutable.value.selected }
-        if (selected.isEmpty()) return
-        run("正在准备下载") { account, check ->
-            val folder = runInterruptible(Dispatchers.IO) { BbDownloads(app, tree) }
-            var saved = 0
-            for ((index, file) in selected.withIndex()) {
-                mutable.update { it.copy(busy = "正在下载 ${index + 1}/${selected.size} · ${file.name}") }
-                try {
-                    read(account, check) { folder.save(it.library, file, check) }
-                    saved++
-                    mutable.update { it.copy(selected = it.selected - file.path) }
-                } catch (e: CancellationException) { throw e } catch (_: Exception) { check() }
+    internal fun queueDownload(files: List<BbResource>): Boolean {
+        val course = mutable.value.course ?: return false
+        if (files.isEmpty() || export?.isActive == true || pending != null) return false
+        pending = ExportRequest(version, course.id, files.distinctBy { it.path })
+        return true
+    }
+
+    internal fun download(tree: Uri?) {
+        val request = pending
+        pending = null
+        if (tree == null) return
+        if (request == null || request.account != CampusRepository.accountVersion) {
+            mutable.update { it.copy(message = "请重新选择要保存的附件。") }
+            return
+        }
+        export = viewModelScope.launch {
+            val job = coroutineContext.job
+            val check: () -> Unit = {
+                job.ensureActive()
+                if (request.account != CampusRepository.accountVersion) throw NeedLoginException()
             }
-            mutable.update { it.copy(message = "已保存 $saved 个文件。" + if (saved < selected.size) "其余文件仍已勾选，可重试。" else "") }
+            var count = 0
+            try {
+                check()
+                val folder = runInterruptible(Dispatchers.IO) { BbDownloads(app, tree) }
+                for ((index, file) in request.files.withIndex()) {
+                    mutable.update { it.copy(transfer = "正在保存 ${index + 1}/${request.files.size} · ${file.name}") }
+                    val local = prepared[file.path]?.takeIf { it.file.isFile }
+                    try {
+                        val saved = if (local != null) runInterruptible(Dispatchers.IO) { folder.save(local, check) }
+                            else read(request.account, check) { folder.save(it.library, file, check) }
+                        check()
+                        savedFiles[file.path] = saved
+                        count++
+                        mutable.update { if (it.course?.id == request.course) it.copy(selected = it.selected - file.path) else it }
+                    } catch (e: CancellationException) { throw e } catch (_: Exception) { check() }
+                }
+                val failures = request.files.size - count
+                if (failures == 0) Feedback.show("已保存 $count 个文件。")
+                else mutable.update { it.copy(message = "已保存 $count 个，$failures 个文件保存失败。") }
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) {
+                if (request.account == CampusRepository.accountVersion) mutable.update { it.copy(message = "保存失败，请重新选择目录或检查校园登录。") }
+            } finally {
+                if (request.account == CampusRepository.accountVersion) mutable.update { it.copy(transfer = null) }
+            }
         }
     }
 
@@ -232,14 +249,9 @@ class BbLibraryModel(private val app: Application) : AndroidViewModel(app) {
                 reset(state.copy(preview = null, localFile = null, busy = null, message = null, problem = false))
                 if (state.item == null && state.section !in state.loaded) section(state.section)
             }
-            state.item != null && directItem -> {
-                if (state.courses.size <= 1) return false
-                directItem = false
-                reset(BbLibraryState(courses = state.courses, message = "请选择对应的 BB 教学班。"))
-            }
             state.item != null -> section(state.section)
-            state.course == null || target != null && state.courses.size <= 1 -> return false
-            else -> { reset(BbLibraryState(courses = state.courses)); if (state.courses.isEmpty()) courses() }
+            state.course == null -> return false
+            else -> { reset(BbLibraryState(courses = state.courses)); if (!rosterComplete) courses() }
         }
         return true
     }

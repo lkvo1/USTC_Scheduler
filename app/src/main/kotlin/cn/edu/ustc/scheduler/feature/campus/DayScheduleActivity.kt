@@ -7,7 +7,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -26,9 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -46,7 +43,6 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDecoration
@@ -102,7 +98,6 @@ class DayScheduleActivity : ComponentActivity() {
                     events = eventsFor(date, campus, taskEvents),
                     now = LocalDateTime.now(CAMPUS_ZONE),
                     onBack = ::finish,
-                    onOpenEvent = { BbNavigation.openEvent(this, it) },
                     onShift = { days -> day += days.toLong() },
                     onToday = { day = LocalDate.now(CAMPUS_ZONE).toEpochDay() },
                 )
@@ -140,11 +135,8 @@ fun DayScheduleScreen(
     onBack: () -> Unit,
     onShift: (Int) -> Unit,
     onToday: () -> Unit,
-    onOpenEvent: (CampusEvent) -> Boolean = { false },
 ) {
     val colors = UstcTheme.colors
-    var detail by remember { mutableStateOf<CampusEvent?>(null) }
-    val open: (CampusEvent) -> Unit = { if (!onOpenEvent(it)) detail = it }
     val load = Intensity.load(events, now)
     val courses = events.count { it.kind == EventKind.COURSE || it.kind == EventKind.EXAM }
     val activities = events.count { it.kind == EventKind.SECOND_CLASS }
@@ -196,30 +188,14 @@ fun DayScheduleScreen(
                         style = UstcTheme.typography.bodySmall, color = colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp).clip(RoundedCornerShape(6.dp))
                             .background(color.copy(alpha = if (colors.isDark) 0.28f else 0.14f))
-                            .clickable(role = Role.Button) { open(span) }.heightIn(min = 48.dp).padding(horizontal = 8.dp, vertical = 4.dp),
+                            .heightIn(min = 48.dp).padding(horizontal = 8.dp, vertical = 4.dp),
                     )
                   }
                 }
                 Spacer(Modifier.height(4.dp))
             }
         }
-        Timeline(date, events, now, onSelect = open, modifier = Modifier.weight(1f))
-    }
-
-    detail?.let { event ->
-        AlertDialog(
-            onDismissRequest = { detail = null },
-            confirmButton = { TextButton(onClick = { detail = null }) { Text("知道了") } },
-            title = { Text(event.title) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(timeRange(event, date))
-                    if (event.location.isNotBlank()) Text("地点：" + event.location)
-                    if (event.detail.isNotBlank()) Text(event.detail)
-                    Text("紧张程度：" + Intensity.of(event, now).label + if (event.done) "（已完成）" else "")
-                }
-            },
-        )
+        Timeline(date, events, now, modifier = Modifier.weight(1f))
     }
 }
 
@@ -242,7 +218,6 @@ private fun Timeline(
     date: LocalDate,
     events: List<CampusEvent>,
     now: LocalDateTime,
-    onSelect: (CampusEvent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = UstcTheme.colors
@@ -309,8 +284,10 @@ private fun Timeline(
                         .clip(RoundedCornerShape(8.dp))
                         // Opaque, so the hour lines behind never cross the text (a crossed line reads as "done").
                         .background(color.copy(alpha = if (colors.isDark) 0.32f else 0.18f).compositeOver(colors.background))
-                        .clickable(role = Role.Button) { onSelect(item.event) }
-                        .semantics { contentDescription = "${kindLabel(item.event.kind)}：${item.event.title}，${timeRange(item.event, date)}，${urgency.label}" },
+                        .semantics(mergeDescendants = true) {
+                            contentDescription = listOf(kindLabel(item.event.kind), item.event.title, timeRange(item.event, date),
+                                item.event.location, item.event.detail, urgency.label).filter(String::isNotBlank).joinToString("，")
+                        },
                 ) {
                     Column(Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) {
                         Text(

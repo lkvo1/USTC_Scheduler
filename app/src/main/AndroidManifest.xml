@@ -35,7 +35,6 @@
             android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/bb_share_paths"/>
         </provider>
-        <activity android:name=".feature.campus.BbLibraryActivity" android:exported="false" android:label="BB 课程"/>
         <activity android:name=".feature.campus.CampusAccountActivity" android:exported="false" android:label="校园账号"/>
         <activity android:name=".feature.campus.TeachingAssistantActivity" android:exported="false" android:label="助教管理"/>
         <activity android:name=".feature.mail.MailAccountActivity" android:exported="false" android:label="科大邮箱" android:windowSoftInputMode="adjustResize"/>

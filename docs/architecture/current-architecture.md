@@ -7,7 +7,7 @@
 - 原生 Android，包名 `cn.edu.ustc.scheduler`，minSdk 26，targetSdk/compileSdk 35。字节码目标 Java 17。
 - 0.2.0 起是 Kotlin 和 Java 混合工程：构建脚本改成 Kotlin DSL，依赖版本在 `gradle/libs.versions.toml`；引入了 AndroidX、Kotlin 2.1.21 和 Jetpack Compose。新功能用 Kotlin 写，旧的 Java 类原样保留。
 - Gradle 模块：`:app`（应用）、`:core:rules`（纯 Java 规则，JVM 库）、`:core:campus`（统一身份认证、教务、第二课堂，0.3.0）、`:core:triage`（通知任务识别的三种方式，0.4.0）、`:core:mail`（只读 IMAP 读科大邮箱，2026-10-15）、`:core:designsystem`（Compose 主题和组件）、`:core:update`（应用内更新的清单、签名和下载，0.7.0）、`:tools:update-publisher`（发布更新的桌面工具，不进 APK）、`:fixture`（测试应用）。
-- 主导航由今天（`feature.home`）、日程（`feature.schedule`）、设置（`feature.settings`）三个 Compose 页面组成。`feature.shell` 绘制导航，`feature.task` 提供记录表单和任务对话框，`MainActivity` 管理入口和各页回调。
+- 主导航由今天（`feature.home`）、日程（`feature.schedule`）、课程（`feature.campus.CourseTab`）、设置（`feature.settings`）四个 Compose 页面组成。`feature.shell` 绘制导航，`feature.task` 提供记录表单和任务对话框，`MainActivity` 管理入口和各页回调。
 - debug 构建另有一组真机检查类，由 `DeviceChecks` 按阶段分派。
 - 本地规则可以完全离线运行；通知识别的 AI 接口和 Jev 是可选项，默认用关键词规则。
 - 2026-10-16 删掉了聊天辅助（QQ/微信聊天页浮层、收件箱的沟通分析、聊天云分析），连同 `ChatAssistantService`、`ModelClient`、`ChatAnalyzer`、`LiveCloudThrottle` 和它们的设置。
@@ -26,7 +26,7 @@ flowchart LR
 
     subgraph APP["蜗壳日程（:app）"]
         ML["MessageListener<br/>通知监听 + 群白名单"]
-        MA["MainActivity + Compose 页面<br/>今天 / 日程 / 设置"]
+        MA["MainActivity + Compose 页面<br/>今天 / 日程 / 课程 / 设置"]
         BG["BackgroundSyncService<br/>JobScheduler 每 2 小时"]
         CR["CampusRepository<br/>:core:campus"]
         MR["MailRepository<br/>:core:mail"]
@@ -78,7 +78,7 @@ flowchart LR
 
 | 类 | 模块 | 语言 | 做什么 |
 | --- | --- | --- | --- |
-| `MainActivity` | `:app` | Java | 导航（`ShellEmbed`：手机底部导航栏、平板侧边导航栏）、Snackbar 消息层和系统栏颜色；按页签放入三个 Compose 页面；实现各页的回调接口，经 `TaskDialogs`（`feature.task`，Compose）打开任务表单、详情和删除确认、粘贴提取、早晚计划和提醒时刻；权限请求和系统设置跳转；分享入口（直接打开记录表单的分析模式）和通知跳转。内容根 `shell` 只建一次，放对话框宿主和每次重建的页面 |
+| `MainActivity` | `:app` | Java | 导航（`ShellEmbed`：手机底部导航栏、平板侧边导航栏）、Snackbar 消息层和系统栏颜色；按页签呈现四个 Compose 页面；实现各页的回调接口，经 `TaskDialogs`（`feature.task`，Compose）打开任务表单、详情和删除确认、粘贴提取、早晚计划和提醒时刻；权限请求和系统设置跳转；分享入口（直接打开记录表单的分析模式）和通知跳转。内容根 `shell` 承载对话框宿主和页面容器。已打开的课程页在切换页签时保留 |
 | `feature.schedule.ScheduleModel`、`ScheduleScreen`、`ScheduleEmbed`、`TaskActions` | `:app` | Kotlin + Compose | 日程页：清单按到期时间分组（纯逻辑有单元测试）、月历复用 `CampusCalendarCard`；`TaskActions` 是今天和日程共用的任务回调 |
 | `feature.task.RecordTaskDialog` | `:app` | Kotlin + Compose | 加号打开记录表单，手动记录可开启重复任务，AI 分析可预览文字提取结果和查看最近的识别记录 |
 | `feature.settings.SettingsScreen`、`SettingsEmbed`、`SettingsActions`、`SystemStatus` | `:app` | Kotlin + Compose | 设置页分组列表；`SystemStatus` 读通知读取、日历、通知、准时提醒的状态，`missingSetup()` 给首页的“还差 N 步”卡片用；`LegacySettings` 清掉已删除功能留下的旧设置 |

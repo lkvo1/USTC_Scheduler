@@ -80,7 +80,8 @@ internal object ClassicSlides {
                 if (slide == index) slideRef = bytes.i32(record.start)
             } else if (slide == index) addText(record, paragraphs)
         }
-        require(index in 0..slide)
+        require(slide >= 0)
+        if (index !in 0..slide) return@use BbPage(slide + 1)
         // A slide may store text boxes in its own OfficeArt ClientTextbox instead of in the outline.
         var rendered: Bitmap? = null
         slideRef?.let(objects::get)?.let { pos ->

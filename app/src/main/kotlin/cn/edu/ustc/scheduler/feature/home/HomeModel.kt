@@ -35,8 +35,6 @@ data class TimelineEntry(
     val end: LocalDateTime,
     val status: EntryStatus,
     val urgency: Urgency,
-    /** Set for deadlines that come from a task, so a tap can open it. */
-    val taskId: String? = null,
     /** The parser guessed 23:59 because the text named a day but no time. */
     val tentativeTime: Boolean = false,
 )
@@ -256,7 +254,6 @@ object HomeModel {
             end = due,
             status = status,
             urgency = Intensity.of(event, now),
-            taskId = task.id,
             tentativeTime = task.notes.orEmpty().contains(TENTATIVE_NOTE),
         )
     }
