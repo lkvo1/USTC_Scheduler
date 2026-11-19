@@ -20,7 +20,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -56,7 +57,7 @@ class RecurringListActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableShellEdgeToEdge()
         setContent {
-            val wide = LocalConfiguration.current.screenWidthDp >= ShellEmbed.RAIL_WIDTH_DP
+            val wide = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() } >= ShellEmbed.RAIL_WIDTH_DP.dp
             CompositionLocalProvider(LocalWideWindow provides wide) { UstcTheme { Screen() } }
         }
     }

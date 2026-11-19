@@ -6,6 +6,8 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.withClip
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
@@ -125,7 +127,7 @@ internal object ClassicSlides {
         val h = bytes.i32(atom.start + 4)
         require(w > 0 && h.toFloat() / w in 0.25f..3f)
         val width = minOf(pixels, (2200L * w / h).toInt()).coerceAtLeast(1)
-        val bitmap = Bitmap.createBitmap(width, (width.toLong() * h / w).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+        val bitmap = createBitmap(width, (width.toLong() * h / w).toInt().coerceAtLeast(1))
         val canvas = Canvas(bitmap).apply { drawColor(Color.WHITE); scale(width.toFloat() / w, width.toFloat() / w) }
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         val store by lazy { bytes.descendants(doc, 0xF007) }
@@ -188,11 +190,10 @@ internal object ClassicSlides {
             }
             val lines = StaticLayout.Builder.obtain(content, 0, content.length, pen, box.width().toInt().coerceIn(1, 32000))
                 .setAlignment(Layout.Alignment.ALIGN_NORMAL).setIncludePad(false).setMaxLines(200).build()
-            canvas.save()
-            canvas.clipRect(box)
-            canvas.translate(box.left, box.top)
-            lines.draw(canvas)
-            canvas.restore()
+            canvas.withClip(box) {
+                translate(box.left, box.top)
+                lines.draw(this)
+            }
             painted = true
         }
         if (!painted) { bitmap.recycle(); return null }

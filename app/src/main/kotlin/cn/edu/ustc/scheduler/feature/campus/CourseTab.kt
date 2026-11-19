@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.view.View
 import android.widget.FrameLayout
+import androidx.core.content.edit
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
@@ -102,9 +103,9 @@ class CourseTab(private val activity: ComponentActivity) {
                 ShellTopBar(preview?.name ?: course?.name?.ifBlank { course.courseId } ?: "课程",
                     onBack = if (course == null) null else ({ model.back(); Unit }), underStatusBar = false, actions = {
                         if (course != null && item == null && preview == null) {
-                            IconToggleButton(checked = sidebar, onCheckedChange = {
-                                sidebar = it
-                                settings.edit().putBoolean("sidebar", it).apply()
+                            IconToggleButton(checked = sidebar, onCheckedChange = { enabled ->
+                                sidebar = enabled
+                                settings.edit { putBoolean("sidebar", enabled) }
                             }) {
                                 Icon(painterResource(R.drawable.ic_course_sidebar), if (sidebar) "收起分类边栏" else "展开分类边栏", tint = colors.onShell)
                             }

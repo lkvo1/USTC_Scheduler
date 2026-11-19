@@ -127,10 +127,10 @@ internal fun SettingsSwitch(glyph: Glyph, title: String, checked: Boolean, subti
 }
 
 @Composable
-private fun SettingsLine(glyph: Glyph, title: String, subtitle: String?, action: Modifier,
+private fun SettingsLine(glyph: Glyph, title: String, subtitle: String?, modifier: Modifier,
                          destructive: Boolean = false, trailing: @Composable () -> Unit) {
     val colors = UstcTheme.colors
-    Row(Modifier.fillMaxWidth().then(action).heightIn(min = 48.dp).padding(start = 22.dp, end = UstcDimens.pageGutter, top = 6.dp, bottom = 6.dp),
+    Row(Modifier.fillMaxWidth().then(modifier).heightIn(min = 48.dp).padding(start = 22.dp, end = UstcDimens.pageGutter, top = 6.dp, bottom = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
         GlyphImage(glyph, large = false)
         Column(Modifier.weight(1f)) {

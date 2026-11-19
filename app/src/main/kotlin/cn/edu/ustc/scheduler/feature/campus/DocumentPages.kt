@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.pdf.PdfRenderer
+import androidx.core.graphics.createBitmap
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import androidx.annotation.RequiresApi
@@ -21,8 +22,8 @@ internal object DocumentPages {
         BbGlyph.PDF -> pdf(local.file).use { renderer ->
             renderer.openPage(index.coerceIn(0, renderer.pageCount - 1)).use { page ->
                 val scale = minOf(width.toFloat() / page.width, 2500f / page.height)
-                val bitmap = Bitmap.createBitmap((page.width * scale).toInt().coerceAtLeast(1),
-                    (page.height * scale).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+                val bitmap = createBitmap((page.width * scale).toInt().coerceAtLeast(1),
+                    (page.height * scale).toInt().coerceAtLeast(1))
                 bitmap.eraseColor(Color.WHITE)
                 page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
                 val text = if (Build.VERSION.SDK_INT >= 35) {

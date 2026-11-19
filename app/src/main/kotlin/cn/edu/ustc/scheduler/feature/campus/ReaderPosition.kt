@@ -1,6 +1,7 @@
 package cn.edu.ustc.scheduler.feature.campus
 
 import android.content.Context
+import androidx.core.content.edit
 import java.security.MessageDigest
 
 /** The remote attachment identifies a reading position across temporary downloads. */
@@ -18,12 +19,13 @@ internal class ReaderPosition(context: Context, source: String) {
     }
 
     fun save(mark: Mark) {
-        if (version == CampusRepository.accountVersion) prefs.edit().putString(key,
-            "${mark.page},${mark.percent},${if (mark.text) 1 else 0},${mark.first},${mark.offset}").apply()
+        if (version == CampusRepository.accountVersion) prefs.edit {
+            putString(key, "${mark.page},${mark.percent},${if (mark.text) 1 else 0},${mark.first},${mark.offset}")
+        }
     }
 
     companion object {
         private const val STORE = "bb_reader_positions"
-        fun clear(context: Context) { context.getSharedPreferences(STORE, Context.MODE_PRIVATE).edit().clear().apply() }
+        fun clear(context: Context) { context.getSharedPreferences(STORE, Context.MODE_PRIVATE).edit { clear() } }
     }
 }

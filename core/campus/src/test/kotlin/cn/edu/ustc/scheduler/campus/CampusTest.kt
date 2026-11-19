@@ -304,6 +304,10 @@ class CampusSyncTest {
         // One exam from the timetable, two dated ones from the exam page.
         assertEquals(3, snapshot.events.count { it.kind == EventKind.EXAM })
         assertEquals(2, snapshot.events.count { it.kind == EventKind.SECOND_CLASS })
+        val notice = snapshot.events.single { it.kind == EventKind.ANNOUNCEMENT }
+        assertEquals("课程安排", notice.title)
+        assertEquals("本周照常上课", notice.bbNotice?.notice?.text)
+        assertEquals(LocalDate.of(2026, 10, 8).atTime(14, 0), notice.start)
         assertTrue(snapshot.sources.all { it.ok })
         // Only one print-data request when week lists are present, and one EAMS login for both pages.
         assertEquals(1, server.requests.count { it.contains("print-data") })

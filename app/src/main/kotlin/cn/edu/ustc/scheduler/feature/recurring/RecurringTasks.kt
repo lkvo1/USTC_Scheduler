@@ -71,8 +71,11 @@ object RecurringTasks {
         val existing = rules(context)
         val same = existing.firstOrNull { it.id == rule.id || (patternKey(it) == key && overlaps(it, rule)) }
         if (same == null) {
-            check(prefs.edit().putString("rules", RecurringRule.toJson(existing + rule))
-                .putStringSet("stopped", stopped - key).commit())
+            // Keep the commit result before materializing occurrences.
+            @Suppress("UseKtx")
+            val written = prefs.edit().putString("rules", RecurringRule.toJson(existing + rule))
+                .putStringSet("stopped", stopped - key).commit()
+            check(written)
         }
         val effective = same ?: rule
         syncRule(store, effective, now())
@@ -87,8 +90,10 @@ object RecurringTasks {
         val stopped = prefs.getStringSet("stopped", emptySet()).orEmpty() + patternKey(rule)
         val now = System.currentTimeMillis()
         store.removeExternal(KEY_PREFIX + ruleId + ":") { _, completed, dueAt -> !completed && dueAt > now }
-        check(prefs.edit().putString("rules", RecurringRule.toJson(rules.filter { it.id != ruleId }))
-            .putStringSet("stopped", stopped).commit())
+        @Suppress("UseKtx")
+        val written = prefs.edit().putString("rules", RecurringRule.toJson(rules.filter { it.id != ruleId }))
+            .putStringSet("stopped", stopped).commit()
+        check(written)
         Unit
     }
 

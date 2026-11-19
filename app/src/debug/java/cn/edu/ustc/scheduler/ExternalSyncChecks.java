@@ -111,7 +111,7 @@ public final class ExternalSyncChecks {
         LocalDateTime start = LocalDateTime.ofInstant(Instant.ofEpochMilli(now), zone).plusDays(2).withNano(0);
         String key = "young:" + marker;
         CampusEvent event = new CampusEvent(key, EventKind.SECOND_CLASS, marker, start,
-                start.plusHours(2), "模拟教室", "学时", false);
+                start.plusHours(2), "模拟教室", "学时", false, null);
         Task legacy = new Task();
         legacy.title = "去参加：" + marker;
         legacy.source = "去向规划";
@@ -125,7 +125,7 @@ public final class ExternalSyncChecks {
         check(first.eventDurationMillis == 7_200_000 && first.eventLocation.equals("模拟教室"), "活动时长、地点写入任务");
         check(helper.covered(first, start, Collections.singletonList(event)), "首页和月历使用同一活动");
         CampusEvent moved = new CampusEvent(key, EventKind.SECOND_CLASS, marker, start.plusHours(1),
-                start.plusHours(4), "更改的教室", "学时", false);
+                start.plusHours(4), "更改的教室", "学时", false, null);
         helper.sync(store, Collections.singletonList(moved), Collections.singleton(key), now);
         Task changed = store.getExternal(key);
         check(changed.id.equals(first.id) && changed.dueAt == first.dueAt + 3_600_000

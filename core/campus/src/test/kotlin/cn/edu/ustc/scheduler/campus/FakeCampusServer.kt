@@ -275,6 +275,11 @@ class FakeCampusServer(
             )
             parts == listOf("v1", "users", "me", "courses") -> results(membership("_200_1"), membership("_310_1"), membership("_320_1"), membership("_330_1", available = false))
             parts.size == 3 && parts[0] == "v1" && parts[1] == "courses" -> courses[parts[2]]
+            parts.size == 4 && parts[0] == "v1" && parts[1] == "courses" && parts[3] == "announcements" && parts[2] in courses ->
+                if (parts[2] == "_310_1") results(
+                    JSONObject().put("id", "_notice_1").put("title", "课程安排")
+                        .put("body", "<p>本周照常上课</p>").put("created", "2026-10-08T06:00:00Z"),
+                ) else results()
             parts.size == 5 && parts[0] == "v2" && parts[3] == "gradebook" && parts[4] == "columns" ->
                 if (bbColumnsFail && parts[2] == "_320_1") return send(x, 500, "{}") else columns[parts[2]]
             parts.size == 5 && parts[0] == "v1" && parts[3] == "contents" -> contents[parts[4]]

@@ -18,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -129,7 +130,7 @@ private fun frequency(hours: Int) = when (hours) { 1 -> "每小时"; 24 -> "每�
 private fun Editor(old: Watch?, close: () -> Unit, remove: () -> Unit, save: (String, String, Int, Boolean) -> Unit) {
     var name by rememberSaveable(old?.id) { mutableStateOf(old?.name.orEmpty()) }
     var url by rememberSaveable(old?.id) { mutableStateOf(old?.url.orEmpty()) }
-    var hours by rememberSaveable(old?.id) { mutableStateOf(old?.hours ?: 24) }
+    var hours by rememberSaveable(old?.id) { mutableIntStateOf(old?.hours ?: 24) }
     var enabled by rememberSaveable(old?.id) { mutableStateOf(old?.enabled ?: true) }
     var error by remember { mutableStateOf<String?>(null) }
     AlertDialog(onDismissRequest = close, title = { Text(if (old == null) "添加监听主页" else "主页设置") },

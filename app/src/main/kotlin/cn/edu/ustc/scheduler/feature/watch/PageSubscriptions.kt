@@ -1,6 +1,7 @@
 package cn.edu.ustc.scheduler.feature.watch
 
 import android.content.Context
+import androidx.core.content.edit
 import cn.edu.ustc.scheduler.campus.CoursePage
 import cn.edu.ustc.scheduler.campus.PageValidators
 import org.json.JSONObject
@@ -43,6 +44,8 @@ internal object PageSubscriptions {
             .put("job_failed", enabled && old?.jobFailed == true)
             .put("at", if (changedUrl) 0L else old?.checkedAt ?: 0L)
             .put("status", if (changedUrl) "等待首次读取" else old?.status.orEmpty())
+        // Retain the write result so save can report a storage failure.
+        @Suppress("UseKtx")
         val edit = prefs.edit().putString(key(id), data.toString())
         if (old == null) edit.putInt("last_id", id)
         if (changedUrl) edit.remove("hashes/$id").remove("validators/$id")
@@ -52,7 +55,9 @@ internal object PageSubscriptions {
 
     @Synchronized
     fun delete(context: Context, id: Int) {
-        check(prefs(context).edit().remove(key(id)).remove("hashes/$id").remove("validators/$id").commit())
+        @Suppress("UseKtx")
+        val written = prefs(context).edit().remove(key(id)).remove("hashes/$id").remove("validators/$id").commit()
+        check(written)
     }
 
     @Synchronized
@@ -73,6 +78,7 @@ internal object PageSubscriptions {
     fun finish(context: Context, watch: Watch, status: String, baseline: WatchBaseline? = null) = whileCurrent(context, watch) {
         val prefs = prefs(context)
         val data = JSONObject(prefs.getString(key(watch.id), null)!!).put("at", System.currentTimeMillis()).put("status", status)
+        @Suppress("UseKtx")
         val edit = prefs.edit().putString(key(watch.id), data.toString())
         baseline?.let {
             edit.putStringSet("hashes/${watch.id}", it.hashes)
@@ -88,6 +94,6 @@ internal object PageSubscriptions {
         val data = prefs.getString(key(watch.id), null)?.let { JSONObject(it) } ?: return
         val failed = !success
         if (data.getLong("rev") != watch.revision || data.optBoolean("job_failed") == failed) return
-        prefs.edit().putString(key(watch.id), data.put("job_failed", failed).toString()).apply()
+        prefs.edit { putString(key(watch.id), data.put("job_failed", failed).toString()) }
     }
 }
