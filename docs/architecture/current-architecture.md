@@ -93,7 +93,7 @@ flowchart LR
 | `MessageListener` | `:app` | Java | NotificationListenerService，只收“监听的应用”里选中的应用（默认 QQ、微信，debug 另收 fixture），遵守群白名单，交给 `TriageService` 判断 |
 | `feature.listen.ListenApps`、`ListenAppsActivity` | `:app` | Kotlin + Compose | 监听哪些应用；应用名作为来源标签 |
 | `campus.CasClient`、`EamsClient`、`ExamParser`、`YoungClient`、`CampusSync` | `:core:campus` | Kotlin | 用 TGC 换票据登录教务和第二课堂；课表、教学周、考试安排、第二课堂活动；`CampusSync` 依次跑各数据源，单个失败保留上次结果 |
-| `campus.BbClient` | `:core:campus` | Kotlin | BB 登录（校外网关、统一身份认证）、按学期读 REST 接口的作业、提交状态，退路是日程表 |
+| `campus.BbClient` | `:core:campus` | Kotlin | BB 登录（校外网关、统一身份认证）、按学期读作业、提交状态与可访问选课。课程页从 `BbLibrary` 读取当前学生的各项成绩，兼容 Original 学生成绩页。提醒同步的退路是日程表 |
 | `feature.campus.CampusRepository`、`CasLoginActivity`、`CredentialVault`、`ExamTasks`、`BbCleanup` | `:app` | Kotlin（登录页是 View） | 校园同步的单线程入口（`StateFlow<CampusState>`，JSON 快照缓存）、WebView 登录、Keystore 加密保存 TGC 和学号密码、考试和 BB 作业变成任务、BB 上没有了的作业移除 |
 | `campus.CasLogin` | `:core:campus` | Kotlin | 用学号密码登录统一身份认证（AES 加密密码后提交），给“过期后自动重新登录”用，见 [校园账号与数据源](../modules/ustc-sources.md) |
 | `triage.TriageEngine`、`KeywordJudge`、`LlmJudge`、`JevJudge`、`JsonHttp` | `:core:triage` | Kotlin | 通知任务识别：关键词规则、AI 接口（OpenAI 兼容 / Anthropic / Gemini）、Jev（OpenRouter 或 TypeSafe 兼容网关） |
@@ -171,7 +171,8 @@ int priority;   // 1 高，2 中，3 低
 | --- | --- |
 | `campus_prefs` | 校园同步的开关（`bb_enabled`、`tam_enabled`）和自动重新登录的状态（`auto_login_blocked`、`auto_login_error`） |
 | `campus_vault` | `CredentialVault`：Keystore 加密的 `SOURCEID_TGC`，开启自动重新登录时还有学号密码 |
-| `triage`、`triage_secrets` | 任务识别方式和识别记录；Keystore 加密的 API 密钥和邮箱专用密码（`SecretStore`） |
+| `recognition_retry.db` | AI 等待重试和待用户确认的数据。每条内容 AES-GCM 加密，系统后台任务按原接收时刻重试，成功后去重入库或等待手动确认 |
+| `triage`、`triage_secrets` | 任务与图片识别的共享接口配置和识别记录。Keystore 加密的 API 密钥和邮箱专用密码（`SecretStore`） |
 | `listen_apps` | 监听哪些应用 |
 | `recurring` | 重复任务的规则（0.12.0），见 [重复任务](../modules/recurring-tasks.md) |
 | `background_sync` | 后台任务上次运行的时间、各项结果和排任务失败的原因（0.13.0），只有状态词，不含账号数据 |

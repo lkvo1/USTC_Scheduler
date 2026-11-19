@@ -23,7 +23,11 @@ class JsonHttp(
     private val maxAttempts: Int = 3,
     private val sleep: (Long) -> Unit = { Thread.sleep(it) },
 ) {
-    fun post(url: String, headers: Map<String, String>, body: JSONObject, route: String): JSONObject {
+    fun post(url: String, headers: Map<String, String>, body: JSONObject, route: String): JSONObject = request(url, headers, body, route)
+
+    fun get(url: String, headers: Map<String, String>, route: String): JSONObject = request(url, headers, null, route)
+
+    private fun request(url: String, headers: Map<String, String>, body: JSONObject?, route: String): JSONObject {
         val target = checkUrl(url, route)
         var attempt = 0
         var last: TriageApiException? = null
@@ -32,16 +36,16 @@ class JsonHttp(
             var connection: HttpURLConnection? = null
             try {
                 connection = (target.openConnection() as HttpURLConnection).apply {
-                    requestMethod = "POST"
+                    requestMethod = if (body == null) "GET" else "POST"
                     instanceFollowRedirects = false
                     connectTimeout = connectTimeoutMs
                     readTimeout = readTimeoutMs
-                    doOutput = true
+                    doOutput = body != null
                     setRequestProperty("Content-Type", "application/json; charset=utf-8")
                     setRequestProperty("Accept", "application/json")
                     headers.forEach { (k, v) -> setRequestProperty(k, v) }
                 }
-                connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+                if (body != null) connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
                 val code = connection.responseCode
                 if (code == 429 || code == 529 || code == 503) {
                     last = TriageApiException(route, code, "服务繁忙")

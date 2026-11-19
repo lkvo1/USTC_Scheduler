@@ -11,7 +11,6 @@ import android.service.notification.StatusBarNotification;
 import cn.edu.ustc.scheduler.feature.groups.GroupAllowlistStore;
 import cn.edu.ustc.scheduler.feature.listen.ListenApps;
 import cn.edu.ustc.scheduler.feature.listen.ListenerConnection;
-import cn.edu.ustc.scheduler.feature.recurring.NotificationSchedules;
 import cn.edu.ustc.scheduler.feature.triage.NotificationOcr;
 import cn.edu.ustc.scheduler.feature.triage.OcrSettings;
 
@@ -73,20 +72,19 @@ public final class MessageListener extends NotificationListenerService {
         BooleanSupplier allowed = () -> getSharedPreferences("settings", 0).getBoolean("auto_import", true)
                 && ListenApps.isListened(this, pkg) && GroupAllowlistStore.shouldImport(this, pkg, conversation);
         BooleanSupplier allowImages = () -> OcrSettings.enabled(this) && allowed.getAsBoolean();
-        boolean hasPictures = ocr.submit(sbn, allowImages, (text, at) ->
-                work.execute(() -> importTexts(Collections.singletonList(new DeliveredText(text, at)), source, allowImages, false)));
+        boolean hasPictures = ocr.submit(sbn, source, conversation, allowImages);
         if (!texts.isEmpty() || hasPictures)
-            work.execute(() -> importTexts(texts, source, allowed, true));
+            work.execute(() -> importTexts(texts, source, pkg, conversation, allowed, true));
     }
 
-    private void importTexts(List<DeliveredText> texts, String source, BooleanSupplier allowed, boolean countNotification) {
+    private void importTexts(List<DeliveredText> texts, String source, String pkg, String group, BooleanSupplier allowed, boolean countNotification) {
         if (!allowed.getAsBoolean()) return;
         int imported = 0;
         try (TaskStore store = new TaskStore(this)) {
             for (DeliveredText text : texts) {
                 try {
                     if (!allowed.getAsBoolean()) break;
-                    imported += NotificationSchedules.receive(this, store, text.text, source, text.when, allowed).getAdded();
+                    imported += cn.edu.ustc.scheduler.feature.triage.AiRetries.notice(this, store, text.text, source, text.when, pkg, group, allowed).getAdded();
                 } catch (RuntimeException ignored) { }
             }
         } catch (RuntimeException ignored) { }

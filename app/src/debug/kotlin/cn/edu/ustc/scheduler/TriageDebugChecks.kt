@@ -99,6 +99,30 @@ object TriageDebugChecks {
             "label=${ListenApps.label(context, FIXTURE)} count=${ListenApps.packages(context).size}\n"
     }
 
+    /** Only the named synthetic notification can be inspected or retried by this check. */
+    @JvmStatic fun retryFixture(context: Context, store: TaskStore, args: Bundle): String {
+        val marker = requireNotNull(args.getString("marker"))
+        require(Regex("TRG[0-9A-F]{8}").matches(marker))
+        val db = cn.edu.ustc.scheduler.feature.triage.RetryStore.get(context)
+        val key = db.ids(false).single { id -> db.read(id)?.let { d ->
+            d.optString("pkg") == FIXTURE && d.optString("kind") == "notice" && marker in d.optString("text")
+        } == true }
+        db.readableDatabase.rawQuery("SELECT input,attempts,due FROM jobs WHERE id=?", arrayOf(key)).use {
+            check(it.moveToFirst() && !String(it.getBlob(0), Charsets.ISO_8859_1).contains(marker))
+            check(it.getInt(1) > 0 && it.getLong(2) > System.currentTimeMillis())
+        }
+        when (args.getString("action")) {
+            "recover" -> {
+                val model = TriageService.load(context).llm
+                require(java.net.URI(model.baseUrl).host == "127.0.0.1" && model.model == "fake-model" && model.apiKey == "fake-key")
+                cn.edu.ustc.scheduler.feature.triage.AiRetries.retryOne(context, store, key) { false }
+                check(!db.exists(key))
+            }
+            "discard" -> db.remove(key)
+        }
+        return "PASS: retry_fixture\n"
+    }
+
     private const val FIXTURE = "cn.edu.ustc.scheduler.fixture"
 
     /**

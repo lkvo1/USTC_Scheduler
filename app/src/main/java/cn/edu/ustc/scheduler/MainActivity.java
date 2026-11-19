@@ -130,6 +130,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         ReminderScheduler.scheduleMaintenance(this);
         WellbeingAlarms.schedule(this);
         BackgroundSync.schedule(this);
+        worker.execute(()->cn.edu.ustc.scheduler.feature.triage.RecognitionRetryJob.schedule(this));
         worker.execute(()->PageJobs.restore(getApplicationContext()));
         ListenerConnection.ensure(this);
         shell=new FrameLayout(this);
@@ -336,7 +337,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
 
     private ExtractOutcome analyzeText(String text, String source) {
         try {
-            TriageResult result = TriageService.judgePasted(getApplicationContext(), text, source);
+            long receivedAt=System.currentTimeMillis();
+            boolean retryAi=TriageService.INSTANCE.load(this).getMode()==TriageMode.LLM;
+            TriageResult result = TriageService.judgePasted(getApplicationContext(), text, source, receivedAt);
+            if(retryAi && result.getError()!=null){
+                cn.edu.ustc.scheduler.feature.triage.AiRetries.draft(this,text,source,receivedAt);
+                return ExtractOutcome.none("原文已保存，稍后自动重试。完成后在「任务与图片识别」确认添加。");
+            }
             if (result.getTasks().isEmpty()) return ExtractOutcome.none(noTaskMessage(result));
             List<Boolean> existing = new ArrayList<>();
             for (Task task : result.getTasks()) existing.add(store.findDuplicate(task) != null);

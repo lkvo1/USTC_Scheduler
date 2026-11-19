@@ -49,6 +49,22 @@ class BbLibrary internal constructor(private val http: CampusHttp, base: String)
         }.distinctBy { it.id }.sortedByDescending { it.posted }
     }
 
+    /** Only the signed-in student's grade rows are requested, including manual and calculated columns. */
+    fun grades(course: BbCourse, check: () -> Unit = {}): List<BbGrade> {
+        val path = "/learn/api/public/v2/courses/${segment(course.id)}/gradebook"
+        return try {
+            val mine = pages("$path/users/me", check)
+            BbGrades.fromApi(pages("$path/columns", check), mine)
+        } catch (e: BbApiStatus) {
+            if (e.status !in setOf(400, 403, 404, 405, 501)) throw e
+            check()
+            classic.grades(course)
+        }
+    }
+
+    internal fun terms(check: () -> Unit): Map<String, BbTerm> =
+        pages("/learn/api/public/v1/terms", check).mapNotNull { t -> t.optStringOrNull("id")?.let { it to BbTerm.read(t) } }.toMap()
+
     internal fun columns(course: BbCourse, check: () -> Unit = {}): List<BbClient.Column> {
         val path = "/learn/api/public/v2/courses/${segment(course.id)}/gradebook/columns"
         return BbClient.parseColumns(JSONObject().put("results", org.json.JSONArray(pages(path, check))))

@@ -29,6 +29,7 @@
         </activity>
         <activity android:name=".feature.groups.GroupAllowlistActivity" android:exported="false" android:label="选择要收集的群"/>
         <activity android:name=".feature.watch.PageWatchActivity" android:exported="false" android:label="课程与活动主页" android:windowSoftInputMode="adjustResize"/>
+        <service android:name=".feature.triage.RecognitionRetryJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false" />
         <service android:name=".feature.watch.PageWatchJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false"/>
         <activity android:name=".feature.campus.CasLoginActivity" android:exported="false" android:label="统一身份认证" android:windowSoftInputMode="adjustResize"/>
         <provider android:name=".feature.campus.BbFileProvider" android:authorities="${applicationId}.bb.files"
@@ -41,8 +42,8 @@
         <activity android:name=".feature.campus.DayScheduleActivity" android:exported="false" android:label="当天安排"/>
         <activity android:name=".feature.listen.ListenAppsActivity" android:exported="false" android:label="监听的应用" android:windowSoftInputMode="adjustResize"/>
         <activity android:name=".feature.recurring.RecurringListActivity" android:exported="false" android:label="重复任务"/>
-        <activity android:name=".feature.triage.OcrSettingsActivity" android:exported="false" android:label="通知图片识别" android:windowSoftInputMode="adjustResize"/>
-        <activity android:name=".feature.triage.TriageSettingsActivity" android:exported="false" android:label="任务识别方式" android:windowSoftInputMode="adjustResize"/>
+        <activity android:name=".feature.triage.TokenPlanActivity" android:exported="false" android:label="科大词元计划" android:windowSoftInputMode="adjustResize"/>
+        <activity android:name=".feature.triage.TriageSettingsActivity" android:exported="false" android:label="任务与图片识别" android:windowSoftInputMode="adjustResize"/>
         <activity android:name=".feature.wellbeing.WellbeingActivity" android:exported="false" android:label="心情与休息" android:windowSoftInputMode="adjustResize"/>
         <service android:name=".MessageListener" android:label="蜗壳日程 · 群通知提取" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE" android:exported="true">
             <intent-filter><action android:name="android.service.notification.NotificationListenerService"/></intent-filter>

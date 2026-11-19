@@ -79,7 +79,7 @@ class ListenAppsActivity : ComponentActivity() {
         SubpageScaffold(title = "监听的应用", onBack = ::finish) {
             item(key = "intro") {
                 GroupedSection(
-                    footer = "蜗壳只读取这里打开的应用发出的系统通知，按“任务识别方式”判断是否为任务。" +
+                    footer = "蜗壳只读取这里打开的应用发出的系统通知，按“任务与图片识别”中的设置判断是否为任务。" +
                         "新加的应用如果开着“只收集勾选的群”，还要到“选择要收集的群”里勾选它的会话。",
                     rows = listOf({
                         Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {

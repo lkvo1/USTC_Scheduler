@@ -30,6 +30,46 @@ class BbLibraryTest {
         } finally { server.stop(0) }
     }
 
+    @Test fun coursePeriodsRespectPublishedDatesAndAmbiguousClassCodes() {
+        val today = java.time.LocalDate.of(2026, 11, 20)
+        fun code(value: String) = course.copy(courseId = "MATH.01." + value)
+        assertEquals(CoursePeriod.CURRENT, code("2026FA").period(today))
+        assertEquals(CoursePeriod.HISTORY, code("2025FA").period(today))
+        assertEquals(CoursePeriod.UPCOMING, code("2027SP").period(today))
+        assertEquals(CoursePeriod.UNKNOWN, course.period(today))
+        assertEquals(CoursePeriod.CURRENT, code("2026FA").period(java.time.LocalDate.of(2027, 1, 2)))
+        val term = BbTerm.read(JSONObject("""{"name":"短学期","availability":{"duration":{"start":"2026-11-19T16:00:00Z","end":"2026-11-22T15:59:59Z"}}}"""))
+        val dated = code("2025FA").copy(term = term)
+        assertEquals(CoursePeriod.CURRENT, dated.period(today))
+        assertEquals(CoursePeriod.HISTORY, dated.period(today.plusDays(3)))
+    }
+
+    @Test fun myGradesIncludesManualColumnsZeroAndOnlyReleasedScores() {
+        val path = "/learn/api/public/v2/courses/_1_1/gradebook"
+        withServer({ x -> when (x.requestURI.path) {
+            "$path/users/me" -> x.reply("""{"results":[{"columnId":"exam","score":0},{"columnId":"total","displayGrade":{"text":"A"}},{"columnId":"quiz","score":60,"posted":false}]}""")
+            "$path/columns" -> x.reply("""{"results":[{"id":"exam","name":"期中","score":{"possible":100}},{"id":"total","name":"总评"},{"id":"quiz","name":"测验"},{"id":"hidden","name":"隐藏项目","availability":{"available":"No"}}]}""")
+            else -> x.reply("{}", 400)
+        } }) { library ->
+            val grades = library.grades(course)
+            assertEquals(listOf("期中", "总评", "测验"), grades.map { it.title })
+            assertEquals(listOf("0", "A", null), grades.map { it.value })
+            assertEquals("100", grades.first().possible)
+            assertNotNull(grades.last().status)
+        }
+    }
+
+    @Test fun studentOriginalGradesPageSupportsScoresAndPossiblePoints() {
+        withServer({ x ->
+            if (x.requestURI.path.startsWith("/learn/")) x.reply("{}", 403)
+            else x.reply("""<div id="grades_wrapper"><div class="sortable_item_row"><div class="cell gradable"><a>平时表现</a></div>
+                <div class="cell grade"><span class="grade">18</span><span class="pointsPossible">/ 20</span></div></div></div>""")
+        }) { library ->
+            val grade = library.grades(course).single()
+            assertEquals(listOf("平时表现", "18", "20"), listOf(grade.title, grade.value, grade.possible))
+        }
+    }
+
     @Test fun noticesFollowPagingDecodeHtmlAndOmitDrafts() {
         withServer({ x ->
             if (x.requestURI.rawQuery.contains("offset")) {

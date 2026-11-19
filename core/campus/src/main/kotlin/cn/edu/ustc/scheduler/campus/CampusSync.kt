@@ -222,7 +222,11 @@ object SnapshotCodec {
             snapshot.sources.forEach { s -> put(JSONObject().put("id", s.id).put("ok", s.ok).put("message", s.message).put("count", s.count)) }
         })
         .put("bbCourses", JSONArray().apply {
-            snapshot.bbCourses.forEach { put(JSONObject().put("id", it.id).put("code", it.courseId).put("name", it.name)) }
+            snapshot.bbCourses.forEach { course ->
+                put(JSONObject().put("id", course.id).put("code", course.courseId).put("name", course.name).apply {
+                    course.term?.let { put("term", JSONObject().put("name", it.name).put("start", it.start?.toString()).put("end", it.end?.toString())) }
+                })
+            }
         })
         .put("bb", JSONArray().apply {
             snapshot.bb.forEach { a ->
@@ -274,7 +278,11 @@ object SnapshotCodec {
                 }
             },
             bbCourses = root.optJSONArray("bbCourses")?.let { array ->
-                (0 until array.length()).map { array.getJSONObject(it) }.map { BbCourse(it.getString("id"), it.optString("code"), it.optString("name")) }
+                (0 until array.length()).map { array.getJSONObject(it) }.map { row ->
+                    val term = row.optJSONObject("term")?.let { t -> BbTerm(t.optString("name"),
+                        t.optStringOrNull("start")?.let(LocalDate::parse), t.optStringOrNull("end")?.let(LocalDate::parse)) }
+                    BbCourse(row.getString("id"), row.optString("code"), row.optString("name"), term)
+                }
             }.orEmpty(),
             tam = root.optJSONObject("tam")?.let(TamCacheCodec::decode),
             tamSyncedAt = root.optLong("tamSyncedAt"),

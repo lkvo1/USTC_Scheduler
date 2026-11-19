@@ -6,7 +6,7 @@ the Jev decisions API (both /alpha/decisions and /v1/systemone). The device reac
 `adb reverse`; the debug build allows cleartext only to 127.0.0.1. Synthetic fixture
 notifications go through the real NotificationListener, so each case exercises:
 listener -> TriageService -> judge -> TaskStore. Only tasks carrying this run's markers are
-read or deleted. At the end the triage settings are reset to keyword mode with no keys.
+read or deleted. At the end the original triage configuration is restored.
 """
 from __future__ import annotations
 
@@ -175,9 +175,10 @@ def main() -> int:
          [("task", "明天18:00前提交自动测试报告"), ("chat", "明天见啦")], "jev"),
         ("Jev · 博查（/v1/systemone）", {"reset": "true", "mode": "JEV", "jev_provider": "BOCHA", "jev_base": base, "jev_key": "fake-key"},
          [("task", "明天18:00前提交自动测试报告")], "jev"),
-        ("AI 密钥错误 → 退回关键词", {"reset": "true", "mode": "LLM", "llm_protocol": "OPENAI", "llm_base": base + "/v1", "llm_model": "fake-model", "llm_key": "bad-key"},
-         [("task", "明天18:00前提交自动测试报告")], "openai"),
+        ("AI 密钥错误 → 加密留存，恢复后只导入一次", {"reset": "true", "mode": "LLM", "llm_protocol": "OPENAI", "llm_base": base + "/v1", "llm_model": "fake-model", "llm_key": "bad-key"},
+         [("retry", "明天18:00前提交自动测试报告")], "openai"),
     ]
+    waiting_marker = None
     added_group = False
     backed_up = False
     try:
@@ -194,10 +195,12 @@ def main() -> int:
             before = len(FakeAi.seen)
             markers = []
             for kind, text in posts:
-                marker = ("TRG" if kind == "task" else "CHT") + uuid.uuid4().hex[:8].upper()
+                marker = ("TRG" if kind in ("task", "retry") else "CHT") + uuid.uuid4().hex[:8].upper()
                 notification_id += 1
                 device.post(f"{text} {marker}", notification_id)
                 markers.append((kind, marker))
+                if kind == "retry":
+                    waiting_marker = marker
                 time.sleep(1.5)
             for kind, marker in markers:
                 deadline = time.time() + (15 if kind == "task" else 8)
@@ -227,11 +230,27 @@ def main() -> int:
                 ok = len(calls) == 0
                 say(f"{'PASS' if ok else 'FAIL'}: 关键词模式没有访问网络（{len(calls)} 次）")
                 failures += 0 if ok else 1
+            if waiting_marker:
+                device.instrument("retry_fixture", {"marker": waiting_marker})
+                say("PASS: 首次失败后原文加密留存，已安排下次重试")
+                device.instrument("triage_config", {"llm_key": "fake-key"})
+                device.instrument("retry_fixture", {"marker": waiting_marker, "action": "recover"})
+                rows = device.tasks(waiting_marker)
+                created += [row[0] for row in rows]
+                ok = len(rows) == 1 and waiting_marker in rows[0][1]
+                say(f"{'PASS' if ok else 'FAIL'}: 进程重启后恢复识别，生成 {len(rows)} 项任务并移除队列记录")
+                failures += 0 if ok else 1
+                waiting_marker = None
             log = device.instrument("triage_log", {})
             for line in log.splitlines():
                 if line.startswith("LOG ") or "stream=LOG" in line:
                     say("    " + line.split("LOG ", 1)[-1][:160])
     finally:
+        if waiting_marker:
+            try:
+                device.instrument("retry_fixture", {"marker": waiting_marker, "action": "discard"})
+            except RuntimeError:
+                pass
         if created:
             try:
                 device.instrument("cleanup", {"task_ids": ",".join(created)})

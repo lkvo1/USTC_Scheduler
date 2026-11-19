@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-internal enum class BbSection(val label: String) { NOTICES("公告"), HOMEWORK("作业"), MATERIALS("课程资源") }
+internal enum class BbSection(val label: String) { NOTICES("公告"), HOMEWORK("作业"), MATERIALS("课程资源"), GRADES("成绩") }
 
 internal sealed interface BbItem {
     data class Notice(val value: BbAnnouncement) : BbItem
@@ -23,6 +23,7 @@ internal sealed interface BbItem {
 internal data class BbLibraryState(
     val courses: List<BbCourse> = emptyList(), val course: BbCourse? = null,
     val section: BbSection = BbSection.NOTICES, val loaded: Set<BbSection> = emptySet(),
+    val grades: List<BbGrade> = emptyList(),
     val announcements: List<BbAnnouncement> = emptyList(), val assignments: List<BbAssignment> = emptyList(),
     val verified: Set<String> = emptySet(), val files: List<BbResource> = emptyList(), val selected: Set<String> = emptySet(),
     val item: BbItem? = null, val preview: BbResource? = null, val localFile: BbLocalFile? = null,
@@ -126,6 +127,10 @@ class BbLibraryModel(private val app: Application) : AndroidViewModel(app) {
                         verified = emptySet(), busy = "正在核对提交状态",
                         message = if (list.incomplete) "部分作业未能读取。" else null) }
                     verify(items, account, check)
+                }
+                BbSection.GRADES -> {
+                    val grades = read(account, check) { it.library.grades(course, check) }
+                    mutable.update { it.copy(grades = grades, loaded = it.loaded + section) }
                 }
                 BbSection.MATERIALS -> {
                     val result = read(account, check) { it.library.resources(course, check) }

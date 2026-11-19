@@ -26,7 +26,6 @@ import cn.edu.ustc.scheduler.Task
 import cn.edu.ustc.scheduler.feature.recurring.RecurrenceParser
 import cn.edu.ustc.scheduler.feature.triage.OcrImages
 import cn.edu.ustc.scheduler.feature.triage.OcrSettings
-import cn.edu.ustc.scheduler.feature.triage.OcrSettingsActivity
 import cn.edu.ustc.scheduler.triage.VisionOcr
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -86,14 +85,19 @@ internal fun AnalysisForm(
                     val model = OcrSettings.load(context).model
                     check(model.ready)
                     val jpeg = requireNotNull(OcrImages.readJpeg(context.contentResolver, uri))
-                    VisionOcr().transcribe(model, jpeg)
+                    try { VisionOcr().transcribe(model, jpeg) } catch (e: InterruptedException) { throw e }
+                    catch (_: Exception) {
+                        cn.edu.ustc.scheduler.feature.triage.AiRetries.draftPicture(context, jpeg, text, System.currentTimeMillis())
+                        null
+                    }
                 }
-                if (transcription.isBlank()) problem = "这张图片没有识别到文字"
+                if (transcription == null) problem = "图片已保存，稍后自动重试。完成后在「任务与图片识别」确认添加。"
+                else if (transcription.isBlank()) problem = "这张图片没有识别到文字"
                 else onTextChange(listOf(text.trimEnd(), transcription).filter(String::isNotBlank).joinToString("\n"))
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                problem = "图片识别失败，请检查图片和 OCR 模型设置后重试"
+                problem = "图片识别失败，请检查图片和视觉模型设置后重试"
             } finally {
                 readingImage = false
             }
@@ -126,10 +130,10 @@ internal fun AnalysisForm(
                 modifier = Modifier.fillMaxWidth().padding(top = 12.dp).testTag("extract_text"),
             )
             Text(analysisNote(mode), style = type.bodySmall, color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
-            PillButton(if (readingImage) "正在识别图片…" else "选取图片并发送给 OCR", primary = false,
+            PillButton(if (readingImage) "正在识别图片…" else "选取图片识别文字", primary = false,
                 enabled = !judging && !readingImage, onClick = {
                     if (OcrSettings.load(context).model.ready) picker.launch("image/*")
-                    else settings.launch(Intent(context, OcrSettingsActivity::class.java))
+                    else settings.launch(Intent(context, TriageSettingsActivity::class.java))
                 })
             if (RecurrenceParser.looksRecurring(text)) {
                 SurfaceCard(Modifier.padding(top = 12.dp), tone = CardTone.Notice) {

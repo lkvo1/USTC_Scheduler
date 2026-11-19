@@ -24,7 +24,9 @@
 
 ## BB 课程浏览
 
-主导航「课程」读取登录账号可访问的 BB 选课。选课后可以读公告、按提交状态筛作业，查看已公开的成绩、批语和附件，也可以在课程资源中选择多份文件下载。课程列表涵盖可访问的选课，提醒同步仍按学期和截止时间取数。课程页的文件预览在设备上完成。[课程栏目开发记录](../log/2026.11.19.md)
+主导航「课程」读取登录账号可访问的 BB 选课。选课后可以读公告、按提交状态筛作业，查看已公开的成绩、批语和附件，也可以在课程资源中选择多份文件下载。课程列表涵盖当前账号可访问的选课。0.17.0 优先用 BB 学期起止日期分组，缺失时参考课堂号的年份和春、夏、秋标记。历史学期默认收起，搜索按课程名、课堂号及学期匹配。将来开课和无法确定学期的课程各自列出。提醒同步仍按学期和截止时间取数。课程页的文件预览在设备上完成。[课程栏目开发记录](../log/2026.11.19.md)
+
+每门课的「成绩」从成绩列与当前学生的成绩记录读取，包含教师已登记的作业、考试、手工成绩和总评。服务提供满分时一并展示。零分按零分显示，待公布和免评有独立状态。学校运行的 BB Original 无法直接提供接口时，改读该学生自己的「我的成绩」页。[Blackboard 学生成绩说明](https://help.anthology.com/blackboard/student/en/original-course-view/grades.html)
 
 ## 设计
 
@@ -73,7 +75,7 @@ sealed interface SyncResult {
 | 教学周 | `GET jw.ustc.edu.cn/home/get-current-teach-week` → `weekIndex` | 0.3.0 已接入 |
 | 课表 | `GET /for-std/course-table` 取学生 ID 和学期，再 `GET /for-std/course-table/semester/{学期ID}/print-data/{学生ID}?weekIndex=` | 0.3.0 已接入 |
 | 考试 | `GET /for-std/exam-arrange`（跳到 `/for-std/exam-arrange/info/{学生ID}`），解析页面里 `#exams` 表的 8 列：课堂号、考试类型、课程名、时间、考场、教学楼、校区、说明。页面结构参考 Life@USTC 和 DailyNic 的代码 | 2026-10-13 接入，0.7.4 发布，真实账号未验证 |
-| BB 作业和公告 | REST 接口（学期、选课、成绩列、作业正文），退路是日程表 `selectedCalendarEvents`；提交页标题判断是否已交，见 [BB 调研](../third%20party%20techniques/bb-assignments.md) | 0.5.0 作业已接入，2026-10-13 改为只读当前学期、补上没设截止时间的作业。0.15.0 已接入课程公告，开发中的课程栏目支持按课阅读 |
+| BB 作业和公告 | REST 接口（学期、选课、成绩列、作业正文），退路是日程表 `selectedCalendarEvents`；提交页标题判断是否已交，见 [BB 调研](../third%20party%20techniques/bb-assignments.md) | 0.5.0 作业已接入，2026-10-13 改为只读当前学期、补上没设截止时间的作业。0.15.0 已接入课程公告，0.16.0 支持按课阅读，0.17.0 增加个人成绩册 |
 | 第二课堂 | `young.ustc.edu.cn` | 0.3.0 已接入（已参与的活动） |
 
 ### 同步时机

@@ -78,6 +78,8 @@ public class DeviceChecks extends Instrumentation {
                     .append(" interactive=").append(power.isInteractive()).append('\n');
             }else if("snapshot".equals(phase)){
                 for(Task t:store.all())out.append(t.id).append(" | ").append(t.title).append(" | ").append(t.dueAt).append(" | cal=").append(t.calendarEventId).append(" | done=").append(t.completed).append('\n');
+            }else if("retry_fixture".equals(phase)){
+                out.append(TriageDebugChecks.retryFixture(c,store,args));
             }else if("triage_config".equals(phase)){
                 out.append(TriageDebugChecks.configure(c,args));
             }else if("allowlist_allow".equals(phase)){

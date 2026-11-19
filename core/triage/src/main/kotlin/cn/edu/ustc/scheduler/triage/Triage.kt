@@ -155,9 +155,13 @@ class LlmJudge(private val http: JsonHttp, private val zone: ZoneId = ZoneId.sys
             .getOrElse { throw TriageApiException(ROUTE, 200, "模型返回的 JSON 无法解析") }
         val isTask = when (val value = answer.opt("is_task")) {
             is Boolean -> value
-            is String -> value.equals("true", true) || value == "是"
-            else -> false
-        }
+            is String -> when (value.trim().lowercase(Locale.ROOT)) {
+                "true", "是" -> true
+                "false", "否" -> false
+                else -> null
+            }
+            else -> null
+        } ?: throw TriageApiException(ROUTE, 200, "模型没有返回有效的任务判断")
         val items = answer.optJSONArray("tasks") ?: JSONArray()
         val tasks = if (!isTask) emptyList() else (0 until items.length()).mapNotNull { items.optJSONObject(it) }.mapNotNull { item ->
             val title = item.optString("title").trim().take(60)
@@ -178,12 +182,9 @@ class LlmJudge(private val http: JsonHttp, private val zone: ZoneId = ZoneId.sys
                 }
             }
         }.take(20)
-        val explanation = when {
-            !isTask -> "AI 判断不是任务"
-            tasks.isEmpty() -> "AI 判断是任务，但没有给出标题"
-            else -> "AI 识别出 ${tasks.size} 项任务"
-        }
-        return TriageResult(tasks, TriageMode.LLM, isTask && tasks.isNotEmpty(), explanation)
+        if (isTask && tasks.isEmpty()) throw TriageApiException(ROUTE, 200, "模型判断是任务，但没有返回可用标题")
+        val explanation = if (isTask) "AI 识别出 ${tasks.size} 项任务" else "AI 判断不是任务"
+        return TriageResult(tasks, TriageMode.LLM, isTask, explanation)
     }
 
     private fun due(value: Any?): Pair<Long, String?> {
@@ -359,7 +360,7 @@ class TriageEngine(http: JsonHttp = JsonHttp(), zone: ZoneId = ZoneId.systemDefa
         if (config.prefilter && !RuleParser.looksRelevant(text)) {
             return TriageResult(
                 emptyList(), config.mode, false,
-                "没有日期和任务关键词，没有发送给${config.mode.label}（可在任务识别方式里改成所有通知都发送）",
+                "没有日期和任务关键词，没有发送给${config.mode.label}（可在「任务与图片识别」里改成所有通知都发送）",
                 skippedByPrefilter = true,
             )
         }

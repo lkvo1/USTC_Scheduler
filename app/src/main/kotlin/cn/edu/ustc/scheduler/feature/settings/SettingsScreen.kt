@@ -27,7 +27,6 @@ import cn.edu.ustc.scheduler.feature.campus.TeachingAssistantActivity
 import cn.edu.ustc.scheduler.feature.listen.ListenAppsActivity
 import cn.edu.ustc.scheduler.feature.mail.MailAccountActivity
 import cn.edu.ustc.scheduler.feature.mail.MailRepository
-import cn.edu.ustc.scheduler.feature.triage.OcrSettingsActivity
 import cn.edu.ustc.scheduler.feature.triage.TriageService
 import cn.edu.ustc.scheduler.feature.triage.TriageSettingsActivity
 import cn.edu.ustc.scheduler.feature.watch.PageSubscriptions
@@ -168,8 +167,7 @@ fun SettingsScreen(
                 SettingsSwitch(Glyph.Bell, "自动提取通知中的任务", autoImport) { autoImport = it; actions.setToggle("auto_import", it) }
                 SettingsLink(Glyph.Bell, "监听的应用", state.listenApps) { open(ListenAppsActivity::class.java) }
                 SettingsLink(Glyph.Messages, "收集的群", state.groups) { open(GroupAllowlistActivity::class.java) }
-                SettingsLink(Glyph.Scan, "通知图片识别", subtitle = "OCR 服务商和视觉模型") { open(OcrSettingsActivity::class.java) }
-                SettingsLink(Glyph.Tools, "任务识别方式", state.triage) { open(TriageSettingsActivity::class.java) }
+                SettingsLink(Glyph.Scan, "任务与图片识别", state.triage) { open(TriageSettingsActivity::class.java) }
                 SettingsLink(Glyph.Web, "课程与活动主页", if (state.watches == 0) "添加监听" else "${state.watches} 个") { open(PageWatchActivity::class.java) }
             }
             SettingsGroup(position, Glyph.Calendar, "日程与提醒", "任务默认在截止前 15 分钟提醒。") {

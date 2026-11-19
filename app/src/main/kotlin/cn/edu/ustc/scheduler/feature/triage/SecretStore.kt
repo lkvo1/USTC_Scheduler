@@ -32,16 +32,18 @@ class SecretStore(context: Context) {
         }
     }
 
+    @Suppress("ApplySharedPref", "UseKtx")
     fun put(name: String, value: String) {
         val trimmed = value.trim()
         if (trimmed.isEmpty()) {
-            prefs.edit(commit = true) { remove(name) }
+            check(prefs.edit().remove(name).commit()) { "无法保存密钥变更" }
             return
         }
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, key())
         val sealed = cipher.doFinal(trimmed.toByteArray(Charsets.UTF_8))
-        prefs.edit(commit = true) { putString(name, Base64.encodeToString(cipher.iv, Base64.NO_WRAP) + ":" + Base64.encodeToString(sealed, Base64.NO_WRAP)) }
+        val encrypted = Base64.encodeToString(cipher.iv, Base64.NO_WRAP) + ":" + Base64.encodeToString(sealed, Base64.NO_WRAP)
+        check(prefs.edit().putString(name, encrypted).commit()) { "无法保存密钥变更" }
     }
 
     companion object {
@@ -58,6 +60,20 @@ class SecretStore(context: Context) {
                     .build(),
             )
             return generator.generateKey()
+        }
+
+        internal fun seal(id: String, data: ByteArray): ByteArray {
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.ENCRYPT_MODE, key())
+            cipher.updateAAD(id.toByteArray(Charsets.UTF_8))
+            return cipher.iv + cipher.doFinal(data)
+        }
+
+        internal fun unseal(id: String, bytes: ByteArray): ByteArray {
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes, 0, 12))
+            cipher.updateAAD(id.toByteArray(Charsets.UTF_8))
+            return cipher.doFinal(bytes, 12, bytes.size - 12)
         }
 
         const val LLM_KEY = "llm_key"

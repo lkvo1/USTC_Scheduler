@@ -79,9 +79,8 @@ class PageWatchActivity : ComponentActivity() {
             item {
                 GroupedSection(rows = listOf(
                     { ActionRow("添加监听主页", onClick = { editing = 0 }) },
-                    { NavigationRow("网页识别模型", value = model, onClick = {
-                        startActivity(Intent(this@PageWatchActivity, TriageSettingsActivity::class.java)
-                            .putExtra(TriageSettingsActivity.MODEL_ONLY, true))
+                    { NavigationRow("共享识别模型", value = model, onClick = {
+                        startActivity(Intent(this@PageWatchActivity, TriageSettingsActivity::class.java))
                     }) },
                 ), footer = "首次读取记录当前页面。之后将新增或修改的文字及相邻上下文发送给所选模型，识别出的日程自动加入。后台检查时间由 Android 安排。")
             }

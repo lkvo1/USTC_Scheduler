@@ -27,8 +27,6 @@ import androidx.compose.ui.unit.dp
 import cn.edu.ustc.scheduler.RuleParser
 import cn.edu.ustc.scheduler.triage.JevProvider
 import cn.edu.ustc.scheduler.triage.KeywordJudge
-import cn.edu.ustc.scheduler.triage.LlmJudge
-import cn.edu.ustc.scheduler.triage.LlmProtocol
 import cn.edu.ustc.scheduler.triage.TriageConfig
 import cn.edu.ustc.scheduler.triage.TriageMode
 import cn.edu.ustc.scheduler.triage.TriageResult
@@ -47,7 +45,9 @@ import cn.edu.ustc.scheduler.feature.shell.enableShellEdgeToEdge
 
 /** Settings page: how notifications are judged to be tasks. */
 class TriageSettingsActivity : ComponentActivity() {
-    companion object { const val MODEL_ONLY = "page_watch_model" }
+    private var imageEnabled by mutableStateOf(false)
+    private var vision by mutableStateOf<cn.edu.ustc.scheduler.triage.LlmConfig?>(null)
+    private var saveError by mutableStateOf<String?>(null)
     private val worker = Executors.newSingleThreadExecutor()
     private var config by mutableStateOf(TriageConfig())
     // Raw text of the list fields, so the user's own line breaks survive editing.
@@ -63,17 +63,13 @@ class TriageSettingsActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableShellEdgeToEdge()
         config = TriageService.load(this)
+        imageEnabled = OcrSettings.enabled(this)
+        vision = OcrSettings.override(this, config.llm)
         triggers = config.keyword.triggers.joinToString("，")
         excludes = config.keyword.excludes.joinToString("，")
         regexes = config.keyword.dateRegexes.joinToString("\n")
         log = TriageService.log(this)
         setContent { UstcTheme { Screen() } }
-    }
-
-    override fun onPause() {
-        super.onPause()
-        if (intent.getBooleanExtra(MODEL_ONLY, false)) TriageService.saveTextModel(this, config.llm)
-        else TriageService.save(this, current())
     }
 
     override fun onDestroy() {
@@ -89,6 +85,22 @@ class TriageSettingsActivity : ComponentActivity() {
             dateRegexes = TriageService.regexLines(regexes),
         ),
     )
+
+    private fun save() {
+        val cfg = current()
+        val image = vision ?: cfg.llm
+        if (listOfNotNull(cfg.llm, vision).any { it.baseUrl.isNotBlank() && !validModelAddress(it.baseUrl) } ||
+            (cfg.mode == TriageMode.LLM && !cfg.llm.ready) || ((imageEnabled || vision != null) && !image.ready)) {
+            saveError = "请填好所用接口的 HTTPS 地址、密钥和模型名称。"
+            return
+        }
+        saveError = null
+        try {
+            TriageService.save(this, cfg)
+            OcrSettings.save(this, imageEnabled, vision)
+            Feedback.show("识别设置已保存")
+        } catch (_: Exception) { saveError = "设置保存失败，请重试。" }
+    }
 
     private fun runPreview() {
         if (previewing) return
@@ -106,11 +118,7 @@ class TriageSettingsActivity : ComponentActivity() {
 
     @Composable
     private fun Screen() {
-        if (intent.getBooleanExtra(MODEL_ONLY, false)) {
-            SubpageScaffold(title = "网页识别模型", onBack = ::finish) { llmItems(this, forPages = true) }
-            return
-        }
-        SubpageScaffold(title = "任务识别方式", onBack = ::finish) {
+        SubpageScaffold(title = "任务与图片识别", onBack = ::finish) {
             item(key = "mode") {
                 GroupedSection(
                     header = "用什么判断通知里有没有任务",
@@ -122,9 +130,18 @@ class TriageSettingsActivity : ComponentActivity() {
             }
             when (config.mode) {
                 TriageMode.KEYWORD -> keywordItems(this)
-                TriageMode.LLM -> llmItems(this)
+                TriageMode.LLM -> Unit
                 TriageMode.JEV -> jevItems(this)
             }
+            item(key = "picture") {
+                GroupedSection(header = "图片识别", footer = "通知和订阅网页共用同一模型。图片可共用支持视觉输入的模型，也可单独选择。", rows = listOf(
+                    { ToggleRow("自动识别通知图片", imageEnabled, { imageEnabled = it }) },
+                    { ToggleRow("图片单独选择模型", vision != null, { vision = if (it) config.llm.copy() else null }) }
+                ))
+            }
+            item(key = "shared-api") { ModelEditor("共享 AI 接口", config.llm) { config = config.copy(llm = it) } }
+            if (vision != null) item(key = "vision-api") { vision?.let { current -> ModelEditor("图片专用 AI 接口", current) { vision = it } } }
+            item(key = "save") { GroupedSection(footer = saveError, rows = listOf({ ActionRow("保存设置", onClick = ::save) })) }
             if (config.mode != TriageMode.KEYWORD) {
                 item(key = "cloud-common") {
                     GroupedSection(
@@ -139,7 +156,9 @@ class TriageSettingsActivity : ComponentActivity() {
                                 )
                             },
                             {
-                                ToggleRow(
+                                if (config.mode == TriageMode.LLM) Text("AI 请求失败时，在本机保存原文并自动重试。", Modifier.padding(16.dp),
+                                    color = UstcTheme.colors.onSurfaceVariant, style = UstcTheme.typography.bodySmall)
+                                else ToggleRow(
                                     "失败时改用关键词规则", config.fallbackToKeywords, { config = config.copy(fallbackToKeywords = it) },
                                     subtitle = "没网、密钥错误或服务出错时仍能识别",
                                 )
@@ -148,6 +167,7 @@ class TriageSettingsActivity : ComponentActivity() {
                     )
                 }
             }
+            item(key = "retry") { RetrySection() }
             item(key = "try") { TrySection() }
             item(key = "log") {
                 TriageHistory(log) {
@@ -155,14 +175,7 @@ class TriageSettingsActivity : ComponentActivity() {
                     log = emptyList()
                 }
             }
-            item(key = "save") {
-                GroupedSection(rows = listOf({
-                    ActionRow("保存设置", onClick = {
-                        TriageService.save(this@TriageSettingsActivity, current())
-                        Feedback.show("已保存，之后的通知按新设置识别")
-                    })
-                }))
-            }
+
         }
     }
 
@@ -202,33 +215,6 @@ class TriageSettingsActivity : ComponentActivity() {
                 },
             ),
         )
-    }
-
-    private fun llmItems(scope: androidx.compose.foundation.lazy.LazyListScope, forPages: Boolean = false) {
-        scope.item(key = "llm-protocol") {
-            GroupedSection(
-                header = "接口协议",
-                rows = LlmProtocol.entries.map { protocol ->
-                    { ChoiceRow(protocol.label, protocol.defaultBase, config.llm.protocol == protocol) { config = config.copy(llm = config.llm.copy(protocol = protocol)) } }
-                },
-            )
-        }
-        scope.item(key = "llm-fields") {
-            val llm = config.llm
-            GroupedSection(
-                header = "接口配置",
-                footer = if (forPages) "与通知的 AI 接口共用模型配置。词元计划需要校园网或学校 iWAN。返回时自动保存。"
-                    else "固定提示词：“${LlmJudge.FIXED_PROMPT}”，另附当前时间、教学周起始日和 JSON 输出格式。模型回答“是任务”时，按它提取的标题和时间添加。密钥加密保存在本机。",
-                rows = buildList<@Composable () -> Unit> {
-                    if (llm.baseUrl.isBlank() && llm.apiKey.isBlank()) add { ActionRow("填入科大词元计划地址", onClick = {
-                        config = config.copy(llm = llm.copy(protocol = LlmProtocol.OPENAI, baseUrl = OcrProvider.USTC.base))
-                    }) }
-                    add { Field("Base URL", llm.baseUrl, { config = config.copy(llm = llm.copy(baseUrl = it)) }, placeholder = llm.protocol.defaultBase, keyboard = KeyboardType.Uri) }
-                    add { Field("模型", llm.model, { config = config.copy(llm = llm.copy(model = it)) }, placeholder = llm.protocol.modelHint) }
-                    add { Field("API Key", llm.apiKey, { config = config.copy(llm = llm.copy(apiKey = it)) }, secret = true) }
-                },
-            )
-        }
     }
 
     private fun jevItems(scope: androidx.compose.foundation.lazy.LazyListScope) {

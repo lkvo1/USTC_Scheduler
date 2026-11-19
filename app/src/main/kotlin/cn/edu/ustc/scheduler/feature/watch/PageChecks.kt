@@ -58,6 +58,7 @@ internal object PageChecks {
             }
             val source = "课程主页 · " + watch.name
             var analyzed = 0
+            var deferred = 0
             TaskStore(context).use { store ->
                 val changes = copy.lines.mapIndexedNotNull { i, line ->
                     val hash = hashes[i]
@@ -69,21 +70,28 @@ internal object PageChecks {
                 }.distinctBy { it.digest }
                 if (changes.isNotEmpty()) {
                     val settings = TriageService.load(context)
-                    if (!settings.llm.ready) throw IllegalStateException("请先配置网页识别模型，下次继续处理新增内容")
                     val term = RecurringTasks.term(context)
                     for (batch in changes.chunked(6)) {
                         active()
                         val at = System.currentTimeMillis()
-                        val found = analyze(settings.llm, source, batch, at, term)
-                        for (line in batch) {
+                        val found = try {
+                            check(settings.llm.ready)
+                            analyze(settings.llm, source, batch, at, term)
+                        } catch (e: InterruptedException) { throw e } catch (_: Exception) {
                             active()
                             PageSubscriptions.whileCurrent(context, watch) {
-                                if (!store.importedDelivery(line.digest)) {
-                                    val items = found[line.index]
-                                    items?.repeats?.forEach { if (RecurringTasks.save(context, store, it, true).added) added++ }
-                                    added += store.finishDelivery(line.digest, items?.tasks.orEmpty(), line.text, source)
+                                for (line in batch) {
+                                    val data = JSONObject().put("watch", id).put("revision", watch.revision).put("at", at).put("source", source)
+                                        .put("text", line.text).put("before", line.before).put("after", line.after).put("digest", line.digest)
+                                    cn.edu.ustc.scheduler.feature.triage.AiRetries.webpage(context, line.digest, data)
                                 }
                             }
+                            deferred += batch.size
+                            continue
+                        }
+                        for (line in batch) {
+                            active()
+                            added += saveLine(context, store, watch, line, found[line.index], source)
                         }
                         analyzed += batch.size
                     }
@@ -91,6 +99,7 @@ internal object PageChecks {
             }
             active()
             val message = when {
+                deferred > 0 -> "已新增 $added 项，$deferred 条网页变更已保存待重试"
                 added > 0 -> "已新增 $added 项日程"
                 analyzed > 0 -> "已分析新增内容，没有待添加的日程"
                 else -> "没有新增内容"
@@ -113,6 +122,27 @@ internal object PageChecks {
         } finally {
             running.remove(round)
         }
+    }
+
+    private fun saveLine(context: Context, store: TaskStore, watch: Watch, line: Change, found: Found?, source: String): Int =
+        PageSubscriptions.whileCurrent(context, watch) {
+            if (store.importedDelivery(line.digest)) return@whileCurrent 0
+            val repeats = found?.repeats.orEmpty().count { RecurringTasks.save(context, store, it, true).added }
+            repeats + store.finishDelivery(line.digest, found?.tasks.orEmpty(), line.text, source)
+        }
+
+    fun retry(context: Context, store: TaskStore, data: JSONObject, active: () -> Unit): Int {
+        val watch = PageSubscriptions.get(context, data.getInt("watch")) ?: return 0
+        if (!watch.enabled || watch.revision != data.getLong("revision")) return 0
+        val line = Change(0, data.getString("text"), data.getString("digest"), data.getString("before"), data.getString("after"))
+        if (store.importedDelivery(line.digest)) return 0
+        active()
+        val model = TriageService.load(context).llm
+        check(model.ready)
+        val source = data.getString("source")
+        val result = analyze(model, source, listOf(line), data.getLong("at"), RecurringTasks.term(context))
+        active()
+        return saveLine(context, store, watch, line, result[0], source)
     }
 
     private fun analyze(config: LlmConfig, source: String, changes: List<Change>, at: Long, term: Term?): Map<Int, Found> {

@@ -415,7 +415,9 @@ Material outlined text fields (`OutlinedTextField`) with no fill, an 8dp radius 
 
 ### Courses and documents
 
-The course header carries the course name and the sidebar toggle. The sidebar lists 公告, 作业 and 课程资源 with a tonal selection. It expands horizontally and collapses into the section menu above the grid. Narrow screens stack each sidebar icon over its label. Wide screens place them side by side.
+The course header carries the course name and the sidebar toggle. The course index groups enrolments by term. Current courses are visible on entry. History expands on demand and during a matching search. Rows show the course name, term and class code. The sidebar lists 公告, 作业, 课程资源 and 成绩 with a tonal selection. It expands horizontally and collapses into the section menu above the grid. Narrow screens stack each sidebar icon over its label. Wide screens place them side by side.
+
+Grade rows pair the published value with its assessment title and possible points. Use the secondary text color for pending or exempt results.
 
 Course files use flat icons in brand green and tonal mint. Distinguish PDF by its curved mark, Word by its typeset page and PowerPoint by its projection screen. The reader places file actions above the document and page and zoom controls below it.
 

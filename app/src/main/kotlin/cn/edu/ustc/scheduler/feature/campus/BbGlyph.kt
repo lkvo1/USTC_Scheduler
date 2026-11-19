@@ -17,7 +17,7 @@ import cn.edu.ustc.scheduler.campus.BbResource
 import cn.edu.ustc.scheduler.ui.theme.UstcTheme
 
 internal enum class BbGlyph(val format: String? = null) {
-    NOTICE, HOMEWORK, SUBMITTED, FOLDER, PDF("PDF"), WORD("DOCX"), SLIDES("演示文稿"), IMAGE, TEXT, ARCHIVE, FILE;
+    NOTICE, HOMEWORK, SUBMITTED, GRADES, FOLDER, PDF("PDF"), WORD("DOCX"), SLIDES("演示文稿"), IMAGE, TEXT, ARCHIVE, FILE;
 
     companion object {
         fun file(file: BbResource): BbGlyph = when (val mime = BbFiles.mime(file)) {
@@ -80,6 +80,7 @@ internal fun FileGlyph(kind: BbGlyph, side: Dp = 42.dp) {
                             }, ink, style = stroke)
                             line(28, 22, 33, 22); line(28, 27, 33, 27); line(14, 34, 32, 34)
                         }
+                        BbGlyph.GRADES -> { line(14, 35, 33, 35); line(17, 31, 17, 26); line(23, 31, 23, 22); line(29, 31, 29, 18) }
                         BbGlyph.HOMEWORK -> { line(15, 23, 18, 23); line(22, 23, 31, 23); line(15, 30, 18, 30); line(22, 30, 31, 30) }
                         BbGlyph.SUBMITTED -> { line(15, 28, 21, 34); line(21, 34, 33, 21) }
                         BbGlyph.IMAGE -> { drawCircle(ink, 2.5f, Offset(16f, 21f)); line(13, 35, 21, 26); line(21, 26, 26, 30); line(26, 30, 32, 23) }

@@ -34,7 +34,7 @@ object NotificationSchedules {
     @JvmStatic
     @JvmOverloads
     fun receive(context: Context, store: TaskStore, text: String, source: String, at: Long, allowed: BooleanSupplier,
-                sourceNotes: (String) -> String = { it }): Delivery {
+                requireAiSuccess: Boolean = false, sourceNotes: (String) -> String = { it }): Delivery {
         val key = TaskStore.deliveryKey(source, text, at)
         if (!allowed.asBoolean) return Delivery(0, "已停止导入")
         if (store.importedDelivery(key)) return Delivery(0, "这条消息已处理")
@@ -53,7 +53,7 @@ object NotificationSchedules {
             val isRepeat = RecurrenceParser.looksRecurring(part)
             val parsedRule = if (isRepeat) rule(part, at, source, term) ?: continue else null
             val decision = TriageService.judge(context, part, source, at, isRepeat)
-            if (decision.error != null && !decision.fallback) throw IllegalStateException("识别模型暂时不可用")
+            if (decision.error != null && (requireAiSuccess || !decision.fallback)) throw IllegalStateException("识别模型暂时不可用")
             explanations += if (parsedRule != null && decision.isTask) parsedRule.summary() else decision.explanation
             if (!decision.isTask) continue
             if (parsedRule != null) rules += parsedRule.copy(notes = sourceNotes(parsedRule.notes))

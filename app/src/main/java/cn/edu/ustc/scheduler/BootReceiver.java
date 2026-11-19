@@ -40,6 +40,7 @@ public final class BootReceiver extends BroadcastReceiver {
                 WellbeingAlarms.schedule(app);
                 // Keeps a matching pending job (persisted across reboots); adds it after an update from a version without it.
                 BackgroundSync.schedule(app);
+                cn.edu.ustc.scheduler.feature.triage.RecognitionRetryJob.schedule(app);
                 PageJobs.restore(app);
             } catch (RuntimeException ignored) {
                 // Keep the receiver finishable even if local storage is temporarily unavailable.

@@ -160,23 +160,45 @@ class CourseTab(private val activity: ComponentActivity) {
 private fun CourseIndex(courses: List<BbCourse>, open: (BbCourse) -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     val colors = UstcTheme.colors
-    val matches = remember(courses, query) { courses.filter { it.name.contains(query.trim(), true) || it.courseId.contains(query.trim(), true) } }
+    val today = java.time.LocalDate.now(CAMPUS_ZONE)
+    val matches = remember(courses, query, today) {
+        courses.filter { listOf(it.name, it.courseId, it.term?.name.orEmpty()).any { name -> name.contains(query.trim(), true) } }
+            .sortedWith(compareByDescending<BbCourse> { it.term?.start }.thenByDescending { it.courseId.substringAfterLast('.') }.thenBy { it.name })
+            .groupBy { it.period(today) }
+    }
+    var showHistory by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxHeight().fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        if (courses.isNotEmpty()) OutlinedTextField(query, { query = it }, singleLine = true, label = { Text("搜索课程或课堂号") },
+        if (courses.isNotEmpty()) OutlinedTextField(query, { query = it }, singleLine = true, label = { Text("搜索课程、课堂号或学期") },
             modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp))
         if (matches.isEmpty() && query.isNotBlank()) Caption("没有匹配的课程。")
         LazyColumn(Modifier.widthIn(max = 720.dp).fillMaxWidth()) {
-            items(matches, key = { it.id }) { course ->
-                Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { open(course) }.heightIn(min = 64.dp)
-                    .padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    FileGlyph(BbGlyph.FOLDER, 36.dp)
-                    Column {
-                        Text(course.name.ifBlank { course.courseId }, color = colors.onSurface, style = UstcTheme.typography.titleSmall)
-                        if (course.courseId.isNotBlank()) Text(course.courseId, color = colors.onSurfaceVariant, style = UstcTheme.typography.numerals)
+            for (period in CoursePeriod.entries) {
+                val entries = matches[period].orEmpty()
+                if (entries.isEmpty()) continue
+                val expandable = period == CoursePeriod.HISTORY && query.isBlank()
+                item(key = "group/" + period.name) {
+                    Row(Modifier.fillMaxWidth().then(if (expandable) Modifier.clickable(role = Role.Button) { showHistory = !showHistory } else Modifier)
+                        .heightIn(min = 52.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(period.label + "（" + entries.size + "）", Modifier.weight(1f).semantics { heading() },
+                            color = colors.primary, style = UstcTheme.typography.titleSmall)
+                        if (expandable) Icon(UstcIcons.ChevronRight, if (showHistory) "收起历史课程" else "展开历史课程",
+                            Modifier.size(20.dp).rotate(if (showHistory) 90f else 0f))
                     }
                 }
-                HorizontalDivider(color = colors.hairline)
+                if (expandable && !showHistory) continue
+                items(entries, key = { it.id }) { course ->
+                    Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { open(course) }.heightIn(min = 64.dp)
+                        .padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        FileGlyph(BbGlyph.FOLDER, 36.dp)
+                        Column {
+                            Text(course.name.ifBlank { course.courseId }, color = colors.onSurface, style = UstcTheme.typography.titleSmall)
+                            val subtitle = listOfNotNull(course.term?.name, course.courseId).filter(String::isNotBlank).joinToString(" · ")
+                            if (subtitle.isNotBlank()) Text(subtitle, color = colors.onSurfaceVariant, style = UstcTheme.typography.numerals)
+                        }
+                    }
+                    HorizontalDivider(color = colors.hairline)
+                }
             }
         }
     }
@@ -195,6 +217,7 @@ private fun BbSection.glyph() = when (this) {
     BbSection.NOTICES -> BbGlyph.NOTICE
     BbSection.HOMEWORK -> BbGlyph.HOMEWORK
     BbSection.MATERIALS -> BbGlyph.FOLDER
+    BbSection.GRADES -> BbGlyph.GRADES
 }
 
 @Composable
@@ -256,16 +279,32 @@ private fun CourseFinder(state: BbLibraryState, model: BbLibraryModel, sidebar: 
                         BbSection.NOTICES -> state.announcements.isEmpty()
                         BbSection.HOMEWORK -> filtered.isEmpty()
                         BbSection.MATERIALS -> state.files.isEmpty()
+                        BbSection.GRADES -> state.grades.isEmpty()
                     }
                     if (empty && state.busy == null && !state.problem && state.section in state.loaded) {
                         Caption(when (state.section) {
                             BbSection.NOTICES -> "这门课还没有公告。"
                             BbSection.HOMEWORK -> if (filter == 0) "这门课还没有可见作业。" else "没有符合此状态的作业。"
                             BbSection.MATERIALS -> "这门课还没有可下载的文件。"
+                            BbSection.GRADES -> "BB 暂无可见的成绩项目。"
                         })
                     }
-                    LazyVerticalGrid(GridCells.Adaptive(if (wide) 128.dp else 98.dp), contentPadding = PaddingValues(6.dp)) {
+                    if (state.section == BbSection.GRADES) LazyColumn {
+                        items(state.grades, key = { it.id }) { grade ->
+                            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text(grade.title, Modifier.weight(1f), color = colors.onSurface, style = UstcTheme.typography.bodyLarge)
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text(grade.value ?: grade.status ?: "暂无已公布成绩", color = if (grade.value == null) colors.onSurfaceVariant else colors.primary,
+                                        style = UstcTheme.typography.titleSmall)
+                                    grade.possible?.let { Text("满分 $it", style = UstcTheme.typography.bodySmall, color = colors.onSurfaceVariant) }
+                                }
+                            }
+                            HorizontalDivider(color = colors.hairline)
+                        }
+                    } else LazyVerticalGrid(GridCells.Adaptive(if (wide) 128.dp else 98.dp), contentPadding = PaddingValues(6.dp)) {
                         when (state.section) {
+                            BbSection.GRADES -> Unit
                             BbSection.NOTICES -> gridItems(state.announcements, key = { it.id }) { n ->
                                 FinderTile(n.title, n.dateText(), BbGlyph.NOTICE) { model.notice(n) }
                             }

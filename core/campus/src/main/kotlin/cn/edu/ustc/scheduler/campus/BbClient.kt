@@ -41,7 +41,7 @@ data class BbAssignment(
 )
 
 /** A course of a current term. [id] is Learn's key (`_36136_1`), [courseId] the 课堂号 with term (`011040.01.2026FA`). */
-data class BbCourse(val id: String, val courseId: String, val name: String)
+data class BbCourse(val id: String, val courseId: String, val name: String, val term: BbTerm? = null)
 data class BbCourses(val courses: List<BbCourse>, val incomplete: Boolean)
 
 /**
@@ -70,7 +70,8 @@ class BbClient(
     /** Previously enrolled courses can still contain downloadable materials. */
     fun enrolledCourses(checkActive: () -> Unit = {}): BbCourses {
         val read = RestRead()
-        val courses = currentCourses(null, read, checkActive) ?: throw CampusException("无法读取 BB 课程列表，请重新登录后重试")
+        val periods = try { library.terms(checkActive) } catch (_: java.io.IOException) { emptyMap() }
+        val courses = currentCourses(null, read, checkActive, periods) ?: throw CampusException("无法读取 BB 课程列表，请重新登录后重试")
         if (!read.complete && courses.isEmpty()) throw CampusException("未能读取课程详情，请重试")
         return BbCourses(courses, !read.complete)
     }
@@ -154,7 +155,7 @@ class BbClient(
      * course the student ever took. With null [terms], manual browsing lists every accessible course.
      * A course that cannot be read makes [read] incomplete.
      */
-    private fun currentCourses(terms: Set<String>?, read: RestRead, checkActive: () -> Unit = {}): List<BbCourse>? {
+    private fun currentCourses(terms: Set<String>?, read: RestRead, checkActive: () -> Unit = {}, periods: Map<String, BbTerm> = emptyMap()): List<BbCourse>? {
         val ids = ArrayList<String>()
         val memberships = "/learn/api/public/v1/users/me/courses"
         val origin = URI(base)
@@ -186,7 +187,7 @@ class BbClient(
             if (c != null && (terms == null || c.optStringOrNull("termId") in terms)) {
                 misses = 0
                 if (c.optJSONObject("availability")?.optString("available") != "No") {
-                    courses += BbCourse(id, c.optStringOrNull("courseId").orEmpty(), c.optStringOrNull("name").orEmpty())
+                    courses += BbCourse(id, c.optStringOrNull("courseId").orEmpty(), c.optStringOrNull("name").orEmpty(), c.optStringOrNull("termId")?.let(periods::get))
                 }
             } else if (terms != null && ++misses >= MAX_OLD_COURSES) {
                 break

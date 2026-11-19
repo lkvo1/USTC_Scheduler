@@ -44,7 +44,10 @@ object TriageService {
                 baseUrl = p.getString("llm_base", "").orEmpty(),
                 model = p.getString("llm_model", "").orEmpty(),
                 apiKey = secrets.get(SecretStore.LLM_KEY),
-            ),
+            ).let { primary ->
+                if (primary.baseUrl.isBlank() && primary.apiKey.isBlank() && primary.model.isBlank() && !p.contains("shared_model_saved"))
+                    OcrSettings.legacyModel(context) ?: primary else primary
+            },
             jev = JevConfig(
                 provider = enumOr(p.getString("jev_provider", null), JevProvider.OPENROUTER),
                 baseUrl = p.getString("jev_base", "").orEmpty(),
@@ -77,6 +80,7 @@ object TriageService {
         SecretStore(context).put(SecretStore.JEV_KEY, config.jev.apiKey)
     }
 
+    @Suppress("ApplySharedPref", "UseKtx")
     @Synchronized fun saveTextModel(context: Context, model: LlmConfig) {
         val prefs = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
         val secrets = SecretStore(context)
@@ -84,11 +88,9 @@ object TriageService {
         // If the process stops between the two writes, a different endpoint must not inherit the old secret.
         if (base != prefs.getString("llm_base", "") || model.protocol.name != prefs.getString("llm_protocol", LlmProtocol.OPENAI.name))
             secrets.put(SecretStore.LLM_KEY, "")
-        prefs.edit(commit = true) {
-            putString("llm_protocol", model.protocol.name)
-            putString("llm_base", base)
-            putString("llm_model", model.model.trim())
-        }
+        check(prefs.edit().putBoolean("shared_model_saved", true)
+            .putString("llm_protocol", model.protocol.name).putString("llm_base", base)
+            .putString("llm_model", model.model.trim()).commit()) { "无法保存接口设置" }
         secrets.put(SecretStore.LLM_KEY, model.apiKey)
     }
 
@@ -109,8 +111,9 @@ object TriageService {
      * [TriageConfig.forPastedText] adjusts them, and recorded like a notification. Blocking.
      */
     @JvmStatic
-    fun judgePasted(context: Context, text: String, source: String): TriageResult {
-        val result = engine.judge(load(context).forPastedText(), text, source, System.currentTimeMillis())
+    @JvmOverloads
+    fun judgePasted(context: Context, text: String, source: String, at: Long = System.currentTimeMillis()): TriageResult {
+        val result = engine.judge(load(context).forPastedText(), text, source, at)
         record(context, source, result)
         return result
     }

@@ -162,7 +162,7 @@ object MailRepository {
                 clientVersion = BuildConfig.VERSION_NAME,
             )
             val fetch = client.fetch(account, cursor, System.currentTimeMillis())
-            val imported = import(app, started, fetch.messages)
+            val imported = import(app, started, account.address, fetch.messages)
             synchronized(lock) {
                 if (started != generation) return
                 prefs(app).edit(commit = true) {
@@ -185,7 +185,7 @@ object MailRepository {
     }
 
     /** Judges and imports each unseen message; returns how many tasks were added. */
-    private fun import(app: Context, started: Long, messages: List<MailMessage>): Int {
+    private fun import(app: Context, started: Long, address: String, messages: List<MailMessage>): Int {
         var added = 0
         TaskStore(app).use { store ->
             for (message in messages) {
@@ -193,9 +193,8 @@ object MailRepository {
                 if (message.key in keys(prefs(app))) continue
                 val text = MailText.forTriage(message)
                 val source = MailImport.source(message)
-                val result = NotificationSchedules.receive(app, store, text, source, message.sentAt, { started == generation }) {
-                    MailImport.note(it, message)
-                }
+                val result = cn.edu.ustc.scheduler.feature.triage.AiRetries.mail(app, store, text, source, message.sentAt,
+                    address, MailImport.note("", message), { started == generation })
                 added += result.added
                 // Recorded per message, so an interrupted sync does not send the same mail to an AI judge again.
                 synchronized(lock) {

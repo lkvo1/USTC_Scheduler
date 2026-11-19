@@ -14,7 +14,7 @@
 - 支持单条、长正文（`EXTRA_BIG_TEXT`）、Inbox 多行（`EXTRA_TEXT_LINES`）、MessagingStyle 多条消息（Android 11+）。每条消息带自己的时间，“明天”按那条消息的时间算。
 - 来源取会话标题（`EXTRA_CONVERSATION_TITLE`，没有就用 `EXTRA_TITLE`），去掉“[3条新消息]”这类前后缀，拼成 `QQ · 课程群名`。
 - 过滤“N 条新消息”、`[图片]`、`[语音]` 等没有正文的通知；忽略常驻通知。
-- 后台单线程把正文交给 `TriageService.judge`（按“任务识别方式”判断），再调 `TaskStore.importParsedNotification` 入库，记录计数，有新任务时发一条“已导入”通知。
+- 后台单线程把正文交给 `TriageService.judge`（按“任务与图片识别”中的设置判断），再调 `TaskStore.importParsedNotification` 入库，记录计数，有新任务时发一条“已导入”通知。
 - 不扫描服务连上之前的通知，不写正文到日志。
 
 真实 QQ 9.3.60 上验证过一条群通知到任务的完整链路。微信没有验证。
@@ -68,7 +68,7 @@ class GroupAllowlistStore(context: Context) {
 
 `MessageListener` 在拼好标题后先调 `recordSeen`，再调 `shouldImport`，返回 false 就不导入。
 
-通过白名单的每段正文交给 `TriageService.judge`，按设置里的“任务识别方式”（关键词规则、AI 接口或 Jev）判断是不是任务、提取标题和截止时间，再由 `TaskStore.importParsedNotification` 入库。去重、删除后抑制、写日历和提醒和以前一样。详见 [智能分诊](smart-triage.md)。
+通过白名单的每段正文交给 `TriageService.judge`，按“任务与图片识别”中的模式（关键词规则、AI 接口或 Jev）判断是不是任务、提取标题和截止时间，再由 `TaskStore.importParsedNotification` 入库。去重、删除后抑制、写日历和提醒和以前一样。AI 接口处理失败时在本机加密保存，联网后按原接收时间重试。详见 [智能分诊](smart-triage.md)。
 
 ### 已知问题
 

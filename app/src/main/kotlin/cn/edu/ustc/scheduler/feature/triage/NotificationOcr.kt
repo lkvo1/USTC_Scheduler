@@ -11,28 +11,20 @@ import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
 import android.service.notification.StatusBarNotification
-import android.util.LruCache
 import androidx.core.graphics.drawable.toBitmap
 import androidx.core.app.NotificationCompat
 import cn.edu.ustc.scheduler.triage.TriageApiException
-import cn.edu.ustc.scheduler.triage.VisionOcr
-import java.security.MessageDigest
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
-import java.util.function.BiConsumer
 import java.util.function.BooleanSupplier
 
 /** Only actual notification pictures are candidates; large icons often contain an avatar. */
 class NotificationOcr(private val context: Context) {
     private data class Picture(val at: Long, val jpeg: () -> ByteArray?)
     private val worker = ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS, ArrayBlockingQueue(6))
-    private val reader = VisionOcr()
-    // Android often reposts the whole conversation. Keep fingerprints, never the pictures.
-    private val processed = LruCache<String, Boolean>(192)
-
-    fun submit(sbn: StatusBarNotification, allowed: BooleanSupplier, onText: BiConsumer<String, Long>): Boolean {
+    fun submit(sbn: StatusBarNotification, source: String, group: String, allowed: BooleanSupplier): Boolean {
         if (!OcrSettings.enabled(context)) return false
         val pictures = runCatching { pictures(sbn) }.getOrDefault(emptyList())
         if (pictures.isEmpty()) return false
@@ -41,18 +33,12 @@ class NotificationOcr(private val context: Context) {
                 for (picture in pictures) {
                     if (Thread.currentThread().isInterrupted || !allowed.asBoolean || !OcrSettings.enabled(context)) break
                     try {
-                        val config = OcrSettings.load(context)
-                        if (!config.enabled || !config.model.ready) break
                         val jpeg = picture.jpeg() ?: throw IllegalArgumentException("unreadable image")
-                        val digest = android.util.Base64.encodeToString(MessageDigest.getInstance("SHA-256").digest(jpeg), android.util.Base64.NO_WRAP)
-                        val key = "${sbn.key}/${picture.at}/${config.model.baseUrl}/${config.model.model}/$digest"
-                        if (processed.get(key) == true) continue
-                        if (!allowed.asBoolean || OcrSettings.load(context) != config) break
-                        val text = reader.transcribe(config.model, jpeg)
-                        if (!allowed.asBoolean || OcrSettings.load(context) != config) break
-                        if (text.isNotEmpty()) onText.accept(text, picture.at)
-                        processed.put(key, true)
-                        OcrSettings.report(context, if (text.isEmpty()) "上次图片中未读到文字" else "上次图片转录成功")
+                        cn.edu.ustc.scheduler.TaskStore(context).use { store ->
+                            val result = AiRetries.picture(context, store, jpeg, source, picture.at, sbn.packageName, group, allowed)
+                            OcrSettings.report(context, result.explanation)
+                            if (result.added > 0) cn.edu.ustc.scheduler.ReminderReceiver.notifyImported(context, source, result.added)
+                        }
                     } catch (e: InterruptedException) {
                         Thread.currentThread().interrupt()
                         break

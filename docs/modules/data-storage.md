@@ -12,6 +12,7 @@
 - 其他设置文件：`campus_prefs`、`triage`、`listen_apps`、`mail`、`recurring`、`background_sync`、`update`、`wellbeing`，字段见 [当前架构](../architecture/current-architecture.md#数据)。
 - 凭据和密钥：统一身份认证 TGC 和学号密码（`CredentialVault`）、API 密钥和邮箱专用密码（`SecretStore`）都用 Android Keystore 的 AES-GCM 密钥加密。
 - 校园数据（课表、考试、第二课堂、BB）以 JSON 快照缓存（`SnapshotCodec`）；心情记录在单独的 `wellbeing.db`。
+- `recognition_retry.db` 保存 AI 待重试和手动待确认条目。原文、压缩图片、网页上下文和恢复结果用 Android Keystore 的 AES-GCM 密钥加密。任务指纹、状态和下次重试时间用于调度。成功导入或手动清除后删除对应内容。
 - 应用禁用备份和数据迁移。
 
 ## 设计

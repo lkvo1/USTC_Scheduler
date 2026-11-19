@@ -13,6 +13,11 @@ internal data class BbReview(
 
 /** Read the student-facing Original pages on Learn versions that predate the public APIs. */
 internal class BbClassic(private val http: CampusHttp, private val origin: URI) {
+    fun grades(course: BbCourse): List<BbGrade> {
+        val target = origin.resolve("/webapps/bb-mygrades-BBLEARN/myGrades?course_id=" + CampusHttp.encode(course.id) + "&stream_name=mygrades")
+        return BbGrades.fromPage(page(target))
+    }
+
     fun announcements(course: BbCourse, checkActive: () -> Unit): List<BbAnnouncement> {
         val path = "/webapps/blackboard/execute/announcement"
         val courseId = CampusHttp.encode(course.id)
