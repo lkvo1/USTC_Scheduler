@@ -1,0 +1,26 @@
+services:
+  publisher:
+    image: ustc-scheduler-publisher:local
+    container_name: ustc-scheduler-publisher
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=96m
+    mem_limit: 512m
+    pids_limit: 128
+    cpus: 1.0
+    extra_hosts:
+      - release-assets.githubusercontent.com=185.199.110.133
+    volumes:
+      - ./secrets:/run/ustc-publisher:ro
+      - ./state:/var/lib/ustc-publisher:rw
+      - ../ustc-scheduler-update/site:/site:rw
+    logging:
+      options:
+        max-size: 10m
+        max-file: '3'

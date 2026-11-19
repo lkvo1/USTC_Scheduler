@@ -58,7 +58,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb shell am start -n cn.edu.ustc.scheduler/.MainActivity
 ```
 
-0.7.0 起正式版用 release 签名，通过应用内更新发布：密钥放在仓库外，`local.properties` 里的 `releaseSigning=` 指向它，没有时 `assembleRelease` 产出未签名的包。发布一个新版本是 `bash scripts/publish-update.sh`，步骤见 [应用内更新](docs/modules/app-update.md)。0.6.1 及以前都是 debug 签名，升到 0.7.0 要先卸载一次。各版本 APK 的校验值见 [开发日志](docs/log/README.md)。
+0.7.0 起正式版通过应用内更新发布。授权发布者用 `assembleRelease` 构建未签名的 APK，再提交给服务器签名和发布。0.6.1 及以前都是 debug 签名，升到 0.7.0 要先卸载一次。见 [应用内更新](docs/modules/app-update.md)和[各版本 APK 的校验值](docs/log/README.md)。
 
 ## 第一次使用
 

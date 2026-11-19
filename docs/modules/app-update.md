@@ -113,13 +113,15 @@ sequenceDiagram
 
 ### 密钥
 
-| 文件（都在仓库外 `D:\DevTools\keys\`） | 用途 |
-| --- | --- |
-| `ustc-scheduler-release.jks` | APK 的 release 签名（RSA 3072，PKCS12，别名 `ustc-scheduler`，有效期 10000 天） |
-| `ustc-scheduler-update.pem` | 清单签名私钥（EC P-256，PKCS#8 PEM） |
-| `ustc-scheduler-release.properties` | 上面两个文件的路径和 keystore 密码 |
+正式签名文件放在 `frp-end.com` 的 `~/ustc-scheduler-publisher/secrets/`，目录权限为 `0700`，签名文件权限为 `0600`。发布容器只读挂载该目录，提供下载的 Nginx 容器只读挂载 `site/` 和自己的 TLS 配置。
 
-`local.properties` 里的 `releaseSigning=` 指向那个 properties 文件；没有它时 release 包和以前一样不签名，也发布不了。公钥写在 `gradle.properties` 的 `updatePublicKey`。
+| 签名机文件 | 用途 |
+| --- | --- |
+| `apk.jks` | APK 的 release 签名（RSA 3072，PKCS12，别名 `ustc-scheduler`，有效期 10000 天） |
+| `manifest.pem` | 清单签名私钥（EC P-256，PKCS#8 PEM） |
+| `release.properties` | 签名容器中两个文件的路径和 keystore 密码 |
+
+开发机直接运行 `assembleRelease` 生成未签名 APK，再提交给服务器签名。公钥写在 `gradle.properties` 的 `updatePublicKey`。
 
 这个目录要另外备份。丢了 release keystore，已安装的用户就再也收不到更新，只能卸载重装；丢了清单私钥，可以用 `keygen` 生成新的，但要先用旧私钥发布一个带新公钥的版本。
 
@@ -137,24 +139,17 @@ sequenceDiagram
 
 ## 发布一个新版本
 
-完整流程（同步远端、和用户确认版本号与是否强制、测试、提交、发布、打 tag、记日志）写成了项目 skill：`.claude/skills/publish-release/SKILL.md`，在 Claude Code 里用 `/publish-release`。下面是最核心的几步。
+发布顺序是同步远端、更新版本号和更新说明、测试、提交、发布、打标签和记日志。实际签名和站点发布由服务器处理。
 
 1. 改 `app/build.gradle.kts` 的 `versionCode`（必须变大）和 `versionName`。
 2. 在 `release/releases.json` 最前面加一条：版本号、日期、`notes`，要强制就写 `"security": true` 或 `"major": true`。
-3. 在 Git Bash 里运行：
+3. 在 `main` 上构建未签名安装包并提交服务器。下节给出命令。
 
-```bash
-bash scripts/publish-update.sh --dry-run   # 只构建和签名，产物在 build/update-site/
-bash scripts/publish-update.sh             # 上传并从公网地址核对
-```
-
-脚本会拒绝 debug 签名的包、`releases.json` 里没写说明的版本、私钥和 `updatePublicKey` 不匹配的情况，以及不比服务器上新的版本号。上传顺序是先 APK、后 `update.json`。最后用 `update-publisher check` 从公网地址像 App 一样拉一遍；公网访问不到时只提示、不算失败。
-
-SSH 目标默认是 `bingzi@frp-end.com`、端口 12121、目录 `ustc-scheduler-update/site`，可以用环境变量 `UPDATE_SSH_HOST`、`UPDATE_SSH_PORT`、`UPDATE_REMOTE_DIR` 改。
+`scripts/publish-update.sh` 保留本机签名和 SSH 部署能力。该方式依赖本机的 `releaseSigning=` 和正式签名文件。
 
 ### 在没有签名密钥的电脑发版
 
-`@wingtings` 可通过 GitHub 草稿 Release 发起应用内发布。先把本次版本号、更新说明和代码合入 `main`，并在该提交运行发版测试。在本机生成未签名安装包后提交给签名机。
+`@wingtings` 和 `@TimPetrillo` 可通过 GitHub 草稿 Release 发起应用内发布。先把本次版本号、更新说明和代码合入 `main`，并在该提交运行发版测试。在本机生成未签名安装包后提交给签名机。
 
 ```powershell
 .\gradlew.bat :app:assembleRelease
@@ -163,9 +158,11 @@ python scripts/submit-release.py app/build/outputs/apk/release/app-release-unsig
 
 脚本使用本机登录的 `gh` 创建草稿并附上 APK 与完整提交 SHA。发布机核对草稿作者和附件上传者的 GitHub 用户 ID，检查提交属于 `main`、版本号高于线上版本、包名和版本与提交一致，再签名和上传。提交页面的 `ota-release` 状态显示结果。网络故障会自动重试，验证失败可修正后重新提交。应用内发布完成后，将正式的 `v<版本名>` 标签打在已发布的提交上。
 
-发布任务由签名机上的 Windows 任务计划运行。签名机需保持开机并登录运行发布任务的 Windows 账号。密钥和部署凭据由签名机持有，授权人负责提交的 APK 内容。停止任务或修改签名机配置中的 `operator_id` 可以撤回触发权限。
+发布任务由 `frp-end.com` 上的 `ustc-scheduler-publisher` 容器每两分钟运行，容器会随 Docker 自动恢复。授权人负责提交的 APK 内容。停止容器或修改签名机配置中的授权用户 ID 可以撤回触发权限。
 
 ## 服务器
+
+签名服务的构建文件和 Compose 配置位于 `scripts/update-server/`。在服务器的 `~/ustc-scheduler-publisher/` 中执行 `docker compose ps` 查看运行状态，执行 `docker compose logs --tail=100 publisher` 查看最近日志。GitHub CLI 的服务登录配置在该目录的 `secrets/gh/`。若 GitHub 附件网络路由变化，重新用 GitHub 附件域名和 TLS 校验探测可用地址，再更新 Compose 配置里的 `extra_hosts`。
 
 frp-end 上的 Docker 容器 `ustc-scheduler-update`：`nginx:1.28-alpine`（从 `m.daocloud.io` 镜像拉取），根文件系统和网站目录都只读，内存上限 64 MB，`--restart unless-stopped`。文件在 `~/ustc-scheduler-update/`：`site/` 是网站根目录，`nginx.conf` 是配置，`tls/` 是自己的证书和私钥（私钥 0600，只在这台机器上）。两个端口都只监听本机：
 

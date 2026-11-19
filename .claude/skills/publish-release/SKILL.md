@@ -5,14 +5,14 @@ description: 发布蜗壳日程的新版本（应用内更新）：定版本号�
 
 # 发布新版本
 
-整套机制见 `docs/modules/app-update.md`。发布的核心是 `bash scripts/publish-update.sh`，它构建 release 包、核对签名、给 `update.json` 签名、上传，最后像手机一样从公网拉一遍。本 skill 负责它前后的步骤和确认点。
+整套机制见 `docs/modules/app-update.md`。授权发布者提交未签名 APK，frp-end 上的发布服务签名、发布并从公网核对。
 
-所有命令在 Git Bash 里、仓库根目录下运行。JDK 在 `D:/DevTools/jdk-17`，不在 PATH 上，脚本默认会用它。
+所有命令在仓库根目录下运行。Windows 可使用 Git Bash，也可在 PowerShell 中用 `.\gradlew.bat`。本机 JDK 在 `D:/DevTools/jdk-17`。
 
 ## 前提
 
-- `local.properties` 有 `releaseSigning=`，指向 `D:/DevTools/keys/ustc-scheduler-release.properties`。那个目录里是 release keystore、清单签名私钥和密码：**不要打印、复制或提交其中任何内容**，只检查文件存在。
-- SSH 能连上服务器：`ssh -o BatchMode=yes -p 12121 bingzi@frp-end.com true`。
+- 本机已用授权发布者账号登录 `gh`，`local.properties` 已配置 SDK 路径。
+- frp-end 上的 `ustc-scheduler-publisher` 容器正在运行。正式密钥保存在服务器的私有目录。
 
 ## 步骤
 
@@ -91,21 +91,20 @@ git checkout main && git merge --ff-only release/0.7.1 && git push origin main
 ### 8. 发布
 
 ```bash
-bash scripts/publish-update.sh --dry-run   # 只构建和签名，产物在 build/update-site/
-bash scripts/publish-update.sh
+./gradlew :app:assembleRelease
+python scripts/submit-release.py app/build/outputs/apk/release/app-release-unsigned.apk
 ```
 
-不带 `--dry-run` 的这一步会让所有用户收到更新，是对外发布：用户在这次对话里没有明确说“发布”时，先问。
+提交发布请求会触发应用内更新。等该提交的 GitHub `ota-release` 状态显示成功，再验证公网清单和 APK。
 
 成功的输出最后是：
 
 ```
-== 已发布 0.7.1，从公网地址核对
 https://frp-end.com:11391/update.json：签名有效，0.7.1（versionCode 14）
 https://frp-end.com:11391/apk/ustc-scheduler-0.7.1-14.apk：……字节，SHA-256 一致
 ```
 
-记下脚本打印的 SHA-256 和字节数。
+记下签名清单中的 SHA-256 和字节数。
 
 ### 9. 打 tag
 
@@ -127,7 +126,7 @@ git push origin v0.7.1
 | --- | --- |
 | `服务器上已经是 versionCode N，不能发布 …` | 回到第 5 步，把 `versionCode` 提到 N 以上 |
 | `releases.json 里没有 versionCode N 的更新说明`、`版本名是 …，安装包是 …` | `releases.json` 和 `build.gradle.kts` 对不上，改到一致 |
-| `release 包是 debug 签名`、`没有 releaseSigning=` | `local.properties` 的 `releaseSigning=` 缺失或指错 |
+| `APK 包名、版本或构建类型与源码不符` | 用已推送到 `main` 的对应提交构建未签名 release APK，重新提交 |
 | `签名私钥和 gradle.properties 里的 updatePublicKey 不匹配` | `manifestKey` 指错了文件。**不要**为此重新生成密钥：换公钥后已安装的手机会拒绝新清单 |
 | 最后的公网核对失败（证书校验失败、无法连接） | 文件已上传，但手机暂时收不到。查 SakuraFrp 隧道（TCP 直通 → `127.0.0.1:18443`，不开自动 HTTPS）和容器：`ssh -p 12121 bingzi@frp-end.com 'docker ps --filter name=ustc-scheduler-update'`；需要重建就按 `docs/modules/app-update.md` 跑 `scripts/update-server/setup.sh` |
 
@@ -138,6 +137,6 @@ git push origin v0.7.1
 
 ## 不要做
 
-- 不要打印、复制或提交 `D:\DevTools\keys\` 里的任何内容，也不要重新生成那里的密钥。
+- 不要把签名密钥或 GitHub 发布凭据写进仓库、容器镜像或发布日志。
 - 不要删服务器上的 `~/ustc-scheduler-update/tls/`：App 固定信任这张证书。
 - 不要用 debug 包发布，也不要跳过第 4 步的确认。

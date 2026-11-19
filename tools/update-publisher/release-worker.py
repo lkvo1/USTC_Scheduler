@@ -9,6 +9,8 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import tempfile
+import time
 from zipfile import BadZipFile, ZIP_STORED, ZipFile
 
 
@@ -72,15 +74,23 @@ def save_result(path, result):
 
 
 class Publisher:
-    def __init__(self, folder):
+    def __init__(self, folder, config_file=None):
         self.folder = folder
-        self.config = json.loads((folder / "config.json").read_text(encoding="utf-8-sig"))
-        self.work = folder / "requests"
-        self.work.mkdir(exist_ok=True)
+        self.config = json.loads((config_file or folder / "config.json").read_text(encoding="utf-8-sig"))
+        self.state = Path(self.config.get("state_directory", folder))
+        self.work = self.state / "requests"
+        self.work.mkdir(parents=True, exist_ok=True)
         self.repo = "repos/" + self.config["repository"]
+        self.local_site = Path(self.config["site_directory"]) if "site_directory" in self.config else None
 
     def github(self, endpoint, *args):
-        return run("GitHub API", self.config["gh"], "api", endpoint, *args)
+        env = None
+        if "github_token_file" in self.config:
+            env = os.environ.copy()
+            env["GH_TOKEN"] = Path(self.config["github_token_file"]).read_text(encoding="utf-8").strip()
+            if not env["GH_TOKEN"]:
+                raise RuntimeError("GitHub 发布凭据为空")
+        return run("GitHub API", self.config["gh"], "api", endpoint, *args, env=env)
 
     def github_json(self, endpoint, *args):
         return json.loads(self.github(endpoint, *args))
@@ -90,19 +100,20 @@ class Publisher:
                     "-f", f"state={state}", "-f", f"context={STATUS}", "-f", f"description={description}")
 
     def requests(self):
-        allowed = self.config["operator_id"]
-        pages = self.github_json(f"{self.repo}/releases?per_page=100", "--paginate", "--slurp")
-        for page in reversed(pages):
-            for release in reversed(page):
-                tag = release["tag_name"]
-                commit = tag.removeprefix("release-request-")
-                if (not release["draft"] or release["author"]["id"] != allowed
-                        or not tag.startswith("release-request-") or not COMMIT.fullmatch(commit)):
-                    continue
-                for asset in release["assets"]:
-                    if (asset["name"] == ASSET and asset["state"] == "uploaded"
-                            and asset["uploader"]["id"] == allowed):
-                        yield commit, asset
+        allowed = {self.config["operator_id"], *self.config.get("additional_operator_ids", [])}
+        records = self.github(f"{self.repo}/releases?per_page=100", "--paginate", "--jq", ".[]").splitlines()
+        for record in reversed(records):
+            release = json.loads(record)
+            author = release["author"]["id"]
+            tag = release["tag_name"]
+            commit = tag.removeprefix("release-request-")
+            if (not release["draft"] or author not in allowed
+                    or not tag.startswith("release-request-") or not COMMIT.fullmatch(commit)):
+                continue
+            for asset in release["assets"]:
+                if (asset["name"] == ASSET and asset["state"] == "uploaded"
+                        and asset["uploader"]["id"] == author):
+                    yield commit, asset
 
     def ssh(self, operation, command):
         return run(operation, self.config["ssh"], *self.ssh_options(), "-p", "12121",
@@ -159,7 +170,8 @@ class Publisher:
     def sign(self, apk, signed, version, code):
         tools = Path(self.config["aapt"]).parent
         aligned = signed.with_name("aligned.apk")
-        run("对齐 APK", str(tools / "zipalign.exe"), "-f", "-P", "16", "4", str(apk), str(aligned))
+        zipalign = "zipalign.exe" if os.name == "nt" else "zipalign"
+        run("对齐 APK", str(tools / zipalign), "-f", "-P", "16", "4", str(apk), str(aligned))
         signing = properties(Path(self.config["signing_properties"]))
         env = os.environ.copy()
         env["USTC_APK_STORE_PASS"] = signing["storePassword"]
@@ -179,7 +191,8 @@ class Publisher:
         asset_id = int(asset["id"])
         site = folder / "site"
         manifest = site / "update.json"
-        old = self.ssh("读取发布清单", f"cat {SITE}/update.json")
+        old = ((self.local_site / "update.json").read_bytes() if self.local_site is not None
+               else self.ssh("读取发布清单", f"cat {SITE}/update.json"))
         current = json.loads(json.loads(old)["manifest"])["versionCode"]
         if manifest.exists() and old == manifest.read_bytes():
             self.check_online(code)
@@ -204,12 +217,22 @@ class Publisher:
             self.publisher("签名更新清单", "package", "--apk", str(signed), "--version-name", version,
                            "--version-code", str(code), "--releases", str(release_notes),
                            "--key", key, "--out", str(site))
+        apk = site / "apk" / apk_name
+        if self.local_site is not None:
+            self.publish_local(apk, manifest, old)
+        else:
+            self.publish_remote(asset_id, apk, manifest, old)
+        self.check_online(code)
+        return version
+
+    def publish_remote(self, asset_id, apk, manifest, old):
+        apk_name = apk.name
         remote = f"{STAGING}/{asset_id}"
         self.ssh("准备文件暂存", f"mkdir -p {remote}")
-        self.upload(site / "apk" / apk_name, f"{remote}/{apk_name}")
+        self.upload(apk, f"{remote}/{apk_name}")
         self.upload(manifest, f"{remote}/update.json")
         previous_digest = hashlib.sha256(old).hexdigest()
-        apk_digest = hashlib.sha256((site / "apk" / apk_name).read_bytes()).hexdigest()
+        apk_digest = hashlib.sha256(apk.read_bytes()).hexdigest()
         self.ssh("切换线上版本", f"flock {STAGING}/publish.lock sh -c '"
                  f' test "$(sha256sum {SITE}/update.json | cut -c 1-64)" = {previous_digest} &&'
                  f' test "$(sha256sum {remote}/{apk_name} | cut -c 1-64)" = {apk_digest} &&'
@@ -217,8 +240,36 @@ class Publisher:
                  f'test "$(sha256sum {SITE}/apk/{apk_name} | cut -c 1-64)" = {apk_digest}) &&'
                  f" mv {remote}/{apk_name} {SITE}/apk/{apk_name} &&"
                  f" mv {remote}/update.json {SITE}/update.json'")
-        self.check_online(code)
-        return version
+
+    def publish_local(self, apk, manifest, old):
+        import fcntl
+
+        def install(source, target):
+            # Stage on the same filesystem so the web server sees each complete file.
+            with tempfile.NamedTemporaryFile(dir=target.parent, prefix=".ota-", delete=False) as stage:
+                temporary = Path(stage.name)
+                try:
+                    with source.open("rb") as data:
+                        shutil.copyfileobj(data, stage)
+                    stage.flush()
+                    os.fsync(stage.fileno())
+                    temporary.chmod(0o644)
+                    temporary.replace(target)
+                finally:
+                    temporary.unlink(missing_ok=True)
+
+        site = self.local_site
+        with (site / ".publish.lock").open("ab") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            active = site / "update.json"
+            if active.read_bytes() != old:
+                raise RuntimeError("线上清单已经变化，重新检查版本")
+            target = site / "apk" / apk.name
+            if target.exists() and target.read_bytes() != apk.read_bytes():
+                raise Rejected("同版本安装包已存在，但摘要不一致")
+            if not target.exists():
+                install(apk, target)
+            install(manifest, active)
 
     def report(self, commit, receipt, result):
         try:
@@ -256,21 +307,31 @@ class Publisher:
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--check", action="store_true", help="只读检查 GitHub 请求、SSH 和公网下载")
+    parser.add_argument("--config", type=Path, help="发布机配置文件")
+    parser.add_argument("--interval", type=int, help="常驻轮询间隔（秒）")
     args = parser.parse_args()
     folder = Path(__file__).resolve().parent
-    logging.basicConfig(filename=folder / "worker.log", encoding="utf-8",
+    publisher = Publisher(folder, args.config)
+    logging.basicConfig(filename=None if args.interval else publisher.state / "worker.log", encoding="utf-8",
                         level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    publisher = Publisher(folder)
-    try:
-        if args.check:
-            print(f"GitHub requests: {len(list(publisher.requests()))}")
-            publisher.ssh("检查 SSH 发布通道", f"test -w {SITE} && command -v flock")
-            print(publisher.check_online())
-        else:
+    while True:
+        try:
+            if args.check:
+                print(f"GitHub requests: {len(list(publisher.requests()))}")
+                if publisher.local_site is not None:
+                    require(os.access(publisher.local_site, os.W_OK | os.X_OK), "发布目录不可写")
+                else:
+                    publisher.ssh("检查 SSH 发布通道", f"test -w {SITE} && command -v flock")
+                print(publisher.check_online())
+                return
             publisher.poll()
-    except (OSError, RuntimeError, ValueError) as error:
-        logging.error("发布任务未完成 %s", error)
-        raise SystemExit(1) from error
+        except (OSError, RuntimeError, ValueError, Rejected) as error:
+            logging.error("发布任务未完成 %s", error)
+            if not args.interval:
+                raise SystemExit(1) from error
+        if not args.interval:
+            return
+        time.sleep(max(args.interval, 30))
 
 
 if __name__ == "__main__":
