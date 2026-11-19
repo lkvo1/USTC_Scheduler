@@ -34,6 +34,10 @@ data class BbAssignment(
     val due: LocalDateTime?,
     val submitted: Boolean?,
     val dueSource: BbDueSource = BbDueSource.BB,
+    val courseKey: String = "",
+    val courseCode: String = "",
+    val contentId: String = "",
+    val instructions: String = "",
 )
 
 /** A course of a current term. [id] is Learn's key (`_36136_1`), [courseId] the 课堂号 with term (`011040.01.2026FA`). */
@@ -45,7 +49,7 @@ data class BbCourses(val courses: List<BbCourse>, val incomplete: Boolean)
  * term's courses, in the window or not, when every course was read; it is null after any failed
  * read or the calendar fallback, so nothing may be cleaned up on its basis.
  */
-data class BbSync(val items: List<BbAssignment>, val known: Set<String>?)
+data class BbSync(val items: List<BbAssignment>, val known: Set<String>?, val roster: BbCourses? = null)
 
 /**
  * www.bb.ustc.edu.cn (Blackboard Learn 3300, Original experience), following
@@ -118,11 +122,13 @@ class BbClient(
         return BbSync(
             read.items.map { item -> if (checkStatus(item)) item.copy(submitted = submitted(item)) else item },
             if (read.complete) read.known else null,
+            read.roster,
         )
     }
 
     /** What one REST pass found; [complete] turns false on any read that could have hidden a current assignment. */
     private class RestRead {
+        var roster: BbCourses? = null
         val items = ArrayList<BbAssignment>()
         val known = HashSet<String>()
         var complete = true
@@ -135,6 +141,7 @@ class BbClient(
         // Between terms nothing is current; report it as incomplete so no task is cleaned up on that basis.
         if (terms.isEmpty()) return read.apply { complete = false }
         val courses = currentCourses(terms, read) ?: return null
+        read.roster = BbCourses(courses, !read.complete)
         for (course in courses) {
             runCatching { courseAssignments(course, now, firstMonday, read) }.onFailure { read.complete = false }
         }
@@ -195,7 +202,7 @@ class BbClient(
      * last year's assignments, dates shifted into this year, until the teacher releases them.
      */
     private fun courseAssignments(course: BbCourse, now: LocalDateTime, firstMonday: LocalDate?, read: RestRead) {
-        val columns = json("/learn/api/public/v2/courses/${course.id}/gradebook/columns?limit=200")?.let(::parseColumns)
+        val columns = try { library.columns(course) } catch (_: CampusException) { null }
         if (columns == null) {
             read.complete = false
             return
@@ -204,8 +211,9 @@ class BbClient(
         val until = now.plusDays(FUTURE_DAYS)
         fun inWindow(due: LocalDateTime) = !due.isBefore(from) && !due.isAfter(until)
         for (column in columns) {
-            fun assignment(due: LocalDateTime?, source: BbDueSource) =
-                BbAssignment(column.id, GRADABLE_ITEM, column.name, course.name, due, null, source)
+            fun assignment(due: LocalDateTime?, source: BbDueSource, content: JSONObject?) =
+                BbAssignment(column.id, GRADABLE_ITEM, column.name, course.name, due, null, source,
+                    course.id, course.courseId, column.contentId, HtmlText.plain(content?.optString("body").orEmpty()))
             val set = column.due?.let { LocalDateTime.ofInstant(it, CAMPUS_ZONE) }
             if (set != null && !inWindow(set)) {
                 read.known += column.id
@@ -216,7 +224,7 @@ class BbClient(
             if (set != null) {
                 // A dated item stays when its content cannot be read; it was listed to the student.
                 read.known += column.id
-                read.items += assignment(set, BbDueSource.BB)
+                read.items += assignment(set, BbDueSource.BB, content)
                 continue
             }
             if (content == null) {
@@ -229,8 +237,8 @@ class BbClient(
                 ?: continue
             val written = deadlineFromText(column.name, content.optString("body"), posted, firstMonday)
             when {
-                written != null -> if (inWindow(written)) read.items += assignment(written, BbDueSource.TEXT)
-                posted.isAfter(now.minusDays(UNDATED_DAYS)) -> read.items += assignment(null, BbDueSource.NONE)
+                written != null -> if (inWindow(written)) read.items += assignment(written, BbDueSource.TEXT, content)
+                posted.isAfter(now.minusDays(UNDATED_DAYS)) -> read.items += assignment(null, BbDueSource.NONE, content)
             }
         }
     }
@@ -276,7 +284,7 @@ class BbClient(
 
     companion object {
         const val DEFAULT_BASE = "https://www.bb.ustc.edu.cn"
-        private const val GRADABLE_ITEM = "blackboard.platform.gradebook2.GradableItem"
+        const val GRADABLE_ITEM = "blackboard.platform.gradebook2.GradableItem"
 
         /** Window around now for dated assignments, and how long an undated one stays interesting. */
         const val PAST_DAYS = 7L
@@ -389,6 +397,7 @@ class BbClient(
                     course = item.optStringOrNull("calendarName") ?: "",
                     due = due,
                     submitted = null,
+                    courseCode = item.optStringOrNull("calendarId").orEmpty(),
                 )
             }.distinctBy { it.id }
         }
@@ -402,13 +411,11 @@ class BbClient(
 
         /** "上载作业…" means not submitted; "复查提交历史记录…" means submitted (same rule as USTC Helper). */
         fun parseStatus(html: String): Boolean? {
-            val heading = Regex("""id="pageTitleText"[^>]*>([\s\S]{0,300}?)</h1>""").find(html)?.groupValues?.get(1)
-                ?.replace(Regex("<[^>]+>"), "")?.trim()
-            val title = Regex("<title[^>]*>([^<]*)</title>", RegexOption.IGNORE_CASE).find(html)?.groupValues?.get(1)?.trim()
-            val text = heading?.takeIf { it.isNotBlank() } ?: title ?: return null
+            val document = org.jsoup.Jsoup.parse(html)
+            val text = document.selectFirst("#pageTitleText")?.text()?.takeIf { it.isNotBlank() } ?: document.title()
             return when {
-                text.startsWith("复查提交") -> true
-                text.startsWith("上载作业") -> false
+                text.startsWith("复查提交") || text.startsWith("Review Submission", true) -> true
+                text.startsWith("上载作业") || text.startsWith("上传作业") || text.startsWith("Upload Assignment", true) -> false
                 else -> null
             }
         }

@@ -94,7 +94,7 @@ fun CampusAccountScreen(
                 rows = buildList {
                     add { ValueRow("状态", accountStatus(state)) }
                     add { ActionRow(if (state.loggedIn) "重新登录" else "登录", onClick = onLogin) }
-                    if (state.loggedIn) add { ActionRow("BB 公告与课程资料", onClick = onBbLibrary) }
+                    if (state.loggedIn) add { ActionRow("BB 课程", onClick = onBbLibrary) }
                     add { ActionRow("助教管理", onClick = onTeachingAssistant) }
                     if (state.loggedIn) add { ActionRow("退出登录并清除校园数据", onClick = { confirmLogout = true }, destructive = true) }
                 },
@@ -208,6 +208,7 @@ private fun sourceName(id: String): String = when (id) {
     CampusSnapshot.SOURCE_TEACH_WEEK -> "教学周"
     CampusSnapshot.SOURCE_SECOND_CLASS -> "第二课堂"
     CampusSnapshot.SOURCE_BB -> "BB 作业"
+    CampusSnapshot.SOURCE_BB_NOTICES -> "BB 公告"
     CampusSnapshot.SOURCE_TAM -> "助教管理"
     else -> id
 }

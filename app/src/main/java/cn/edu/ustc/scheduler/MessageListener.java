@@ -11,10 +11,9 @@ import android.service.notification.StatusBarNotification;
 import cn.edu.ustc.scheduler.feature.groups.GroupAllowlistStore;
 import cn.edu.ustc.scheduler.feature.listen.ListenApps;
 import cn.edu.ustc.scheduler.feature.listen.ListenerConnection;
-import cn.edu.ustc.scheduler.feature.triage.TriageService;
+import cn.edu.ustc.scheduler.feature.recurring.NotificationSchedules;
 import cn.edu.ustc.scheduler.feature.triage.NotificationOcr;
 import cn.edu.ustc.scheduler.feature.triage.OcrSettings;
-import cn.edu.ustc.scheduler.triage.TriageResult;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -87,9 +86,7 @@ public final class MessageListener extends NotificationListenerService {
             for (DeliveredText text : texts) {
                 try {
                     if (!allowed.getAsBoolean()) break;
-                    TriageResult result = TriageService.judge(this, text.text, source, text.when);
-                    if (allowed.getAsBoolean())
-                        imported += store.importParsedNotification(result.getTasks(), text.text, source).size();
+                    imported += NotificationSchedules.receive(this, store, text.text, source, text.when, allowed).getAdded();
                 } catch (RuntimeException ignored) { }
             }
         } catch (RuntimeException ignored) { }

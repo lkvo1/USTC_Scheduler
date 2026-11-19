@@ -27,7 +27,7 @@ object TriageService {
     private const val LOG_SIZE = 30
     private val engine = TriageEngine()
 
-    fun load(context: Context): TriageConfig {
+    @Synchronized fun load(context: Context): TriageConfig {
         val p = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
         val secrets = SecretStore(context)
         val defaults = KeywordConfig()
@@ -59,16 +59,13 @@ object TriageService {
     }
 
     /** Written synchronously: the listener may run in a fresh process right after this. */
-    fun save(context: Context, config: TriageConfig) {
+    @Synchronized fun save(context: Context, config: TriageConfig) {
         context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit(commit = true) {
             putString("mode", config.mode.name)
             putString("triggers", config.keyword.triggers.joinToString("\n"))
             putString("excludes", config.keyword.excludes.joinToString("\n"))
             putString("date_regexes", config.keyword.dateRegexes.joinToString("\n"))
             putBoolean("require_date", config.keyword.requireDate)
-            putString("llm_protocol", config.llm.protocol.name)
-            putString("llm_base", config.llm.baseUrl.trim())
-            putString("llm_model", config.llm.model.trim())
             putString("jev_provider", config.jev.provider.name)
             putString("jev_base", config.jev.baseUrl.trim())
             putString("jev_model", config.jev.model.trim())
@@ -76,15 +73,33 @@ object TriageService {
             putBoolean("prefilter", config.prefilter)
             putBoolean("fallback", config.fallbackToKeywords)
         }
+        saveTextModel(context, config.llm)
+        SecretStore(context).put(SecretStore.JEV_KEY, config.jev.apiKey)
+    }
+
+    @Synchronized fun saveTextModel(context: Context, model: LlmConfig) {
+        val prefs = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
         val secrets = SecretStore(context)
-        secrets.put(SecretStore.LLM_KEY, config.llm.apiKey)
-        secrets.put(SecretStore.JEV_KEY, config.jev.apiKey)
+        val base = model.baseUrl.trim()
+        // If the process stops between the two writes, a different endpoint must not inherit the old secret.
+        if (base != prefs.getString("llm_base", "") || model.protocol.name != prefs.getString("llm_protocol", LlmProtocol.OPENAI.name))
+            secrets.put(SecretStore.LLM_KEY, "")
+        prefs.edit(commit = true) {
+            putString("llm_protocol", model.protocol.name)
+            putString("llm_base", base)
+            putString("llm_model", model.model.trim())
+        }
+        secrets.put(SecretStore.LLM_KEY, model.apiKey)
     }
 
     /** Judges one notification with the saved settings and records the outcome. Runs on a worker thread. */
     @JvmStatic
-    fun judge(context: Context, text: String, source: String, receivedAt: Long): TriageResult {
-        val result = engine.judge(load(context), text, source, receivedAt)
+    @JvmOverloads
+    fun judge(context: Context, text: String, source: String, receivedAt: Long, hasRepeatDate: Boolean = false): TriageResult {
+        val saved = load(context)
+        // A parsed weekday pattern already supplies the date required by the keyword filter.
+        val config = if (hasRepeatDate) saved.copy(keyword = saved.keyword.copy(requireDate = false)) else saved
+        val result = engine.judge(config, text, source, receivedAt)
         record(context, source, result)
         return result
     }

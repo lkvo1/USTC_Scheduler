@@ -12,6 +12,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -139,7 +141,8 @@ class ChromePalette(
 /** Entry point for MainActivity's 今天 tab: the whole page, scrolling on its own. */
 object HomeEmbed {
     @JvmStatic
-    fun create(activity: ComponentActivity, tasks: List<Task>, actions: HomeActions, system: SystemActions): View = ComposeView(activity).apply {
+    @JvmOverloads
+    fun create(activity: ComponentActivity, tasks: List<Task>, actions: HomeActions, system: SystemActions, scroll: ScrollState = ScrollState(0)): View = ComposeView(activity).apply {
         CampusRepository.load(activity)
         CampusRepository.refresh(activity, force = false)
         MailRepository.refresh(activity, force = false)
@@ -176,8 +179,14 @@ object HomeEmbed {
                     now = now,
                     week = week,
                     actions = actions,
+                    scroll = scroll,
                     onOpenDay = { date -> activity.startActivity(DayScheduleActivity.intent(activity, date)) },
                     onLogin = { activity.startActivity(Intent(activity, CasLoginActivity::class.java)) },
+                    onOpenCampus = { entry ->
+                        val event = campus.snapshot?.events?.find { it.id == entry.key }
+                        if (event == null || !cn.edu.ustc.scheduler.feature.campus.BbNavigation.openEvent(activity, event))
+                            activity.startActivity(DayScheduleActivity.intent(activity, entry.start.toLocalDate()))
+                    },
                     missingSetup = missing,
                     onFixSetup = { step -> system.fix(step) },
                     checkIn = checkIn,
@@ -224,27 +233,29 @@ fun HomeScreen(
     onOpenDay: (LocalDate) -> Unit,
     onLogin: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenCampus: (TimelineEntry) -> Unit = { onOpenDay(it.start.toLocalDate()) },
     missingSetup: List<SetupStep> = emptyList(),
     onFixSetup: (SetupStep) -> Unit = {},
     checkIn: CheckInPrompt? = null,
     onCheckIn: () -> Unit = {},
     week: WeekLoad? = null,
+    scroll: ScrollState = rememberScrollState(),
 ) {
     Box(modifier.fillMaxSize()) {
         // Bottom room so the add button never hides the last row.
-        TabPage(title = "今天", bottomPadding = 96.dp, maxWidth = PAGE_MAX, header = { TodayHeader(state, now) }) {
+        TabPage(title = "今天", bottomPadding = 96.dp, maxWidth = PAGE_MAX, scrollState = scroll, header = { TodayHeader(state, now) }) {
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 if (maxWidth >= TWO_COLUMNS) {
                     Row(horizontalArrangement = Arrangement.spacedBy(40.dp)) {
                         Column(Modifier.weight(1.15f), verticalArrangement = Arrangement.spacedBy(20.dp)) {
                             if (missingSetup.isNotEmpty()) SetupCard(missingSetup, onFixSetup)
-                            TimelineSection(state, now, actions, onOpenDay, onLogin)
+                            TimelineSection(state, now, actions, onOpenDay, onLogin, onOpenCampus)
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(20.dp)) {
                             if (state.confirms.isNotEmpty()) ConfirmCard(state, actions)
                             if (week != null) WeekLoadCard(week)
                             TodoSection(state, actions)
-                            TomorrowSection(state, onOpenDay)
+                            TomorrowSection(state, onOpenDay) { if (it.taskId != null) actions.openTask(it.taskId) else onOpenCampus(it) }
                             if (checkIn != null) CheckInCard(checkIn, onCheckIn)
                         }
                     }
@@ -252,11 +263,11 @@ fun HomeScreen(
                     // The first viewport is the header, then the timeline; what waits on the user follows it.
                     Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
                         if (missingSetup.isNotEmpty()) SetupCard(missingSetup, onFixSetup)
-                        TimelineSection(state, now, actions, onOpenDay, onLogin)
+                        TimelineSection(state, now, actions, onOpenDay, onLogin, onOpenCampus)
                         if (state.confirms.isNotEmpty()) ConfirmCard(state, actions)
                         if (week != null) WeekLoadCard(week)
                         TodoSection(state, actions)
-                        TomorrowSection(state, onOpenDay)
+                        TomorrowSection(state, onOpenDay) { if (it.taskId != null) actions.openTask(it.taskId) else onOpenCampus(it) }
                         if (checkIn != null) CheckInCard(checkIn, onCheckIn)
                     }
                 }
@@ -375,15 +386,16 @@ private fun TimelineSection(
     actions: HomeActions,
     onOpenDay: (LocalDate) -> Unit,
     onLogin: () -> Unit,
+    onOpenCampus: (TimelineEntry) -> Unit,
 ) {
     val colors = UstcTheme.colors
     SurfaceCard {
         CardHeader("时间线", action = "查看全天", onAction = { onOpenDay(state.today) })
         state.spans.forEach { span ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("跨天", style = UstcTheme.typography.labelMedium, color = colors.onSurfaceVariant, softWrap = false, modifier = Modifier.widthIn(min = TIME_COLUMN).padding(end = 8.dp))
+            Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { onOpenCampus(span) }.heightIn(min = 48.dp).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (span.kind == EntryKind.ANNOUNCEMENT) "公告" else "跨天", style = UstcTheme.typography.labelMedium, color = colors.onSurfaceVariant, softWrap = false, modifier = Modifier.widthIn(min = TIME_COLUMN).padding(end = 8.dp))
                 Text(
-                    span.title + " · 至 " + span.end.format(MONTH_DAY), style = UstcTheme.typography.bodyMedium, color = colors.onSurface,
+                    if (span.kind == EntryKind.ANNOUNCEMENT) span.title else span.title + " · 至 " + span.end.format(MONTH_DAY), style = UstcTheme.typography.bodyMedium, color = colors.onSurface,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                 )
             }
@@ -395,7 +407,7 @@ private fun TimelineSection(
             )
             if (!state.loggedIn) LinkText("登录统一身份认证", onClick = onLogin)
         } else {
-            GrowthTimeline(state, now) { entry -> if (entry.taskId != null) actions.openTask(entry.taskId) else onOpenDay(state.today) }
+            GrowthTimeline(state, now) { entry -> if (entry.taskId != null) actions.openTask(entry.taskId) else onOpenCampus(entry) }
         }
     }
 }
@@ -591,6 +603,7 @@ private fun Node(entry: TimelineEntry, faded: Boolean) {
             EntryKind.COURSE -> Box(Modifier.size(12.dp).clip(CircleShape).background(ink))
             EntryKind.EXAM -> Box(Modifier.size(12.dp).clip(CircleShape).background(if (faded) colors.outline else colors.urgent))
             EntryKind.ACTIVITY -> Box(Modifier.size(12.dp).border(2.dp, ink, CircleShape))
+            EntryKind.ANNOUNCEMENT -> Box(Modifier.size(12.dp).border(2.dp, ink, RoundedCornerShape(3.dp)))
             EntryKind.DEADLINE -> Box(
                 Modifier.size(12.dp).padding(1.dp).rotate(45f).clip(RoundedCornerShape(2.dp))
                     .background(if (faded) colors.outline else urgencyColor(colors, entry.urgency)),
@@ -650,7 +663,7 @@ private fun TodoSection(state: HomeState, actions: HomeActions) {
 }
 
 @Composable
-private fun TomorrowSection(state: HomeState, onOpenDay: (LocalDate) -> Unit) {
+private fun TomorrowSection(state: HomeState, onOpenDay: (LocalDate) -> Unit, onOpen: (TimelineEntry) -> Unit) {
     val colors = UstcTheme.colors
     val tomorrow = state.today.plusDays(1)
     SurfaceCard {
@@ -659,7 +672,7 @@ private fun TomorrowSection(state: HomeState, onOpenDay: (LocalDate) -> Unit) {
         if (state.tomorrowExpanded && state.tomorrow.isNotEmpty()) {
             Column(Modifier.padding(top = 6.dp)) {
                 state.tomorrow.forEach { entry ->
-                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { onOpen(entry) }.heightIn(min = 48.dp).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(entry.start.format(TIME), style = UstcTheme.typography.numerals, color = colors.onSurfaceVariant, softWrap = false, modifier = Modifier.widthIn(min = TIME_COLUMN).padding(end = 8.dp))
                         Text(
                             if (entry.kind == EntryKind.DEADLINE) entry.title + " 截止" else entry.title,

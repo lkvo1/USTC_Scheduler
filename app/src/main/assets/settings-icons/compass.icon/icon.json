@@ -1,0 +1,29 @@
+{
+  "groups": [
+    {
+      "name": "compass",
+      "layers": [
+        {
+          "image-name": "glyph.png",
+          "name": "compass",
+          "glass": false,
+          "position": {
+            "scale": 8,
+            "translation-in-points": [
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0
+      },
+      "specular": false
+    }
+  ],
+  "supported-platforms": {
+    "squares": "shared"
+  }
+}

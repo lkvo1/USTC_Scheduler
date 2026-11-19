@@ -5,6 +5,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import cn.edu.ustc.scheduler.feature.background.BackgroundSync;
+import cn.edu.ustc.scheduler.feature.watch.PageJobs;
 import cn.edu.ustc.scheduler.feature.recurring.RecurringTasks;
 import cn.edu.ustc.scheduler.feature.settings.LegacySettings;
 import cn.edu.ustc.scheduler.feature.wellbeing.WellbeingAlarms;
@@ -39,6 +40,7 @@ public final class BootReceiver extends BroadcastReceiver {
                 WellbeingAlarms.schedule(app);
                 // Keeps a matching pending job (persisted across reboots); adds it after an update from a version without it.
                 BackgroundSync.schedule(app);
+                PageJobs.restore(app);
             } catch (RuntimeException ignored) {
                 // Keep the receiver finishable even if local storage is temporarily unavailable.
             } finally {

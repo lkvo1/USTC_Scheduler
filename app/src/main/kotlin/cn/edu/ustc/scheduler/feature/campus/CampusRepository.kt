@@ -101,6 +101,7 @@ object CampusRepository {
             prefs(app).edit(commit = true) { remove("auto_login_blocked"); remove("auto_login_error") }
             // The WebView can log in as a different account; never reuse its predecessor's cache.
             cacheFile(app).delete()
+            BbFiles.clear(app)
             mutableState.value = CampusState(loggedIn = true, autoLogin = vault.hasAccount())
         }
         refresh(app, force = true)
@@ -117,6 +118,7 @@ object CampusRepository {
             }
             prefs(app).edit(commit = true) { remove("auto_login_blocked"); remove("auto_login_error") }
             cacheFile(app).delete()
+            BbFiles.clear(app)
             CookieManager.getInstance().removeAllCookies(null)
             mutableState.value = CampusState()
         }
@@ -526,7 +528,8 @@ object CampusRepository {
      */
     fun taskEvents(tasks: List<Task>, campus: List<CampusEvent> = emptyList()): List<CampusEvent> = tasks.filter { it.dueAt > 0 }.mapNotNull { task ->
         val due = LocalDateTime.ofInstant(Instant.ofEpochMilli(task.dueAt), CAMPUS_ZONE)
-        if (ExamTasks.covered(task, due, campus) || SecondClassTasks.covered(task, due, campus)) return@mapNotNull null
+        if (ExamTasks.covered(task, due, campus) || SecondClassTasks.covered(task, due, campus)
+            || CampusTaskMatch.event(task.title, due, campus) != null) return@mapNotNull null
         CampusEvent(
             id = "task:" + task.id,
             kind = EventKind.DEADLINE,

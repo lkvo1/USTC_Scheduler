@@ -26,7 +26,7 @@ data class RecurringRule(
     /** First day that may have an occurrence. */
     val start: LocalDate,
     /** Last day that may have an occurrence, inclusive. */
-    val end: LocalDate,
+    val end: LocalDate?,
     val everyWeeks: Int = 1,
     val anchor: LocalDate = monday(start),
     /** How the two-week cycle is called: "每两周", or "单周" / "双周" for teaching weeks. */
@@ -35,10 +35,11 @@ data class RecurringRule(
     /** The sentence it was written from, kept as each occurrence's original text. */
     val text: String = "",
     val createdAt: Long = 0,
+    val origin: String = "",
 ) {
     /** Whether [date] has an occurrence, ignoring the time of day. */
     fun occursOn(date: LocalDate): Boolean {
-        if (date.isBefore(start) || date.isAfter(end) || date.dayOfWeek !in days) return false
+        if (date.isBefore(start) || (end != null && date.isAfter(end)) || date.dayOfWeek !in days) return false
         if (everyWeeks <= 1) return true
         return Math.floorMod(ChronoUnit.WEEKS.between(monday(anchor), monday(date)), everyWeeks.toLong()) == 0L
     }
@@ -47,7 +48,7 @@ data class RecurringRule(
     fun occurrences(from: LocalDateTime, until: LocalDateTime): List<LocalDateTime> {
         val result = ArrayList<LocalDateTime>()
         var day = maxOf(from.toLocalDate(), start)
-        while (!day.isAfter(end) && day.atTime(time).isBefore(until)) {
+        while ((end == null || !day.isAfter(end)) && day.atTime(time).isBefore(until)) {
             val at = day.atTime(time)
             if (occursOn(day) && !at.isBefore(from)) result += at
             day = day.plusDays(1)
@@ -58,7 +59,8 @@ data class RecurringRule(
     /** The first occurrence at or after [from], or null once the rule has run out. */
     fun next(from: LocalDateTime): LocalDateTime? {
         var day = maxOf(from.toLocalDate(), start)
-        while (!day.isAfter(end)) {
+        val limit = minOf(end ?: LocalDate.MAX, day.plusWeeks(everyWeeks.coerceAtLeast(1).toLong()))
+        while (!day.isAfter(limit)) {
             val at = day.atTime(time)
             if (occursOn(day) && !at.isBefore(from)) return at
             day = day.plusDays(1)
@@ -67,7 +69,17 @@ data class RecurringRule(
     }
 
     /** How many occurrences remain from [from]. */
-    fun remaining(from: LocalDateTime): Int = occurrences(from, end.plusDays(1).atStartOfDay()).size
+    fun remaining(from: LocalDateTime): Int? {
+        val last = end ?: return null
+        val first = maxOf(start, from.toLocalDate())
+        val period = everyWeeks.coerceAtLeast(1) * 7L
+        return days.sumOf { weekday ->
+            var day = first.with(TemporalAdjusters.nextOrSame(weekday))
+            if (day.atTime(time).isBefore(from)) day = day.plusWeeks(1)
+            if (everyWeeks > 1 && !occursOn(day)) day = day.plusWeeks(1)
+            if (day.isAfter(last)) 0 else (ChronoUnit.DAYS.between(day, last) / period + 1).toInt()
+        }
+    }
 
     /** "每周一、三 09:45", "每两周周五 18:00", "单周周三 14:00", "每天 07:00". */
     fun pattern(): String {
@@ -81,7 +93,7 @@ data class RecurringRule(
     }
 
     /** "每周一 09:45 · 到 1月11日". */
-    fun summary(): String = pattern() + " · 到 " + end.format(DATE)
+    fun summary(): String = pattern() + (end?.let { " · 到 " + it.format(DATE) } ?: " · 长期重复")
 
     companion object {
         val DAY_ORDER = listOf(
@@ -103,9 +115,9 @@ data class RecurringRule(
                     JSONObject()
                         .put("id", r.id).put("title", r.title)
                         .put("days", JSONArray(DAY_ORDER.filter { it in r.days }.map { it.value }))
-                        .put("time", r.time.toString()).put("start", r.start.toString()).put("end", r.end.toString())
+                        .put("time", r.time.toString()).put("start", r.start.toString()).put("end", r.end?.toString() ?: JSONObject.NULL)
                         .put("every", r.everyWeeks).put("anchor", r.anchor.toString()).put("cycle", r.cycleName)
-                        .put("notes", r.notes).put("text", r.text).put("created", r.createdAt),
+                        .put("notes", r.notes).put("text", r.text).put("created", r.createdAt).put("origin", r.origin),
                 )
             }
         }.toString()
@@ -124,13 +136,14 @@ data class RecurringRule(
                         days = (0 until dayArray.length()).map { DayOfWeek.of(dayArray.getInt(it)) }.toSet(),
                         time = LocalTime.parse(o.getString("time")),
                         start = start,
-                        end = LocalDate.parse(o.getString("end")),
-                        everyWeeks = o.optInt("every", 1),
+                        end = if (o.isNull("end")) null else LocalDate.parse(o.getString("end")),
+                        everyWeeks = o.optInt("every", 1).coerceIn(1, 2),
                         anchor = o.optString("anchor").takeIf { it.isNotEmpty() }?.let(LocalDate::parse) ?: monday(start),
                         cycleName = o.optString("cycle").ifEmpty { "每两周" },
                         notes = o.optString("notes"),
                         text = o.optString("text"),
                         createdAt = o.optLong("created"),
+                        origin = o.optString("origin"),
                     )
                 }.getOrNull()?.takeIf { it.days.isNotEmpty() && it.title.isNotBlank() }
             }

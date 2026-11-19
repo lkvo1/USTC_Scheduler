@@ -22,6 +22,8 @@ USTC Scheduler 按功能分成下面这些模块。每篇文档写这个模块�
 
 ## 模块之间怎么连
 
+词元计划在校外的接入方式、WebVPN 的适用范围和 Android 上使用 iWAN 的依据，见[校外调用词元计划 API](webvpn.md)。
+
 ```mermaid
 flowchart LR
     NL["通知监听"] --> TR["智能分诊"]

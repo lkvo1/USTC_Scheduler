@@ -94,7 +94,7 @@ class CampusHttp(
         }
 
     /** Stream the authenticated attachment. Redirects to a CDN never receive the campus session. */
-    internal fun download(startUrl: String, output: OutputStream, htmlFile: Boolean, checkActive: () -> Unit) {
+    internal fun download(startUrl: String, output: OutputStream, htmlFile: Boolean, checkActive: () -> Unit): String? {
         val origin = URI(startUrl)
         var target = origin
         repeat(MAX_REDIRECTS + 1) {
@@ -129,7 +129,7 @@ class CampusHttp(
                     }
                 }
                 if (expected >= 0 && expected != total) throw CampusException("附件下载不完整")
-                return
+                return conn.contentType?.substringBefore(';')?.trim()
             } finally {
                 conn.disconnect()
             }

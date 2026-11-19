@@ -7,7 +7,16 @@ import java.net.URI
 import java.time.Instant
 import java.time.LocalDateTime
 
-data class BbAnnouncement(val id: String, val title: String, val text: String, val posted: LocalDateTime?, val dateLabel: String? = null)
+data class BbAnnouncement(
+    val id: String, val title: String, val text: String, val posted: LocalDateTime?, val dateLabel: String? = null,
+    val attachments: List<BbResource> = emptyList(), val dateOnly: Boolean = false,
+)
+data class BbHomeworkInfo(
+    val assignment: BbAssignment, val attachments: List<BbResource> = emptyList(),
+    val grade: String? = null, val feedback: String? = null, val partial: Boolean = false,
+    val submittedFiles: List<BbResource> = emptyList(), val feedbackFiles: List<BbResource> = emptyList(),
+)
+data class BbHomeworkList(val items: List<BbAssignment>, val incomplete: Boolean)
 data class BbResource(
     val path: String,
     val name: String,
@@ -30,12 +39,97 @@ class BbLibrary internal constructor(private val http: CampusHttp, base: String)
                 if (e.status !in setOf(400, 403, 404, 405, 501)) throw e
                 return classic.announcements(course, checkActive)
             }
-        return notices.filterNot { it.optBoolean("draft") }.map { notice ->
+        return notices.filterNot { it.optBoolean("draft") || it.optJSONObject("availability")?.optString("available") == "No" }.map { notice ->
             val posted = (notice.optStringOrNull("created") ?: notice.optStringOrNull("modified"))
                 ?.let { runCatching { LocalDateTime.ofInstant(Instant.parse(it), CAMPUS_ZONE) }.getOrNull() }
-            BbAnnouncement(notice.getString("id"), notice.optStringOrNull("title") ?: "课程公告",
-                HtmlText.plain(notice.optString("body")), posted)
+            val title = notice.optStringOrNull("title") ?: "课程公告"
+            val body = notice.optString("body")
+            BbAnnouncement(notice.getString("id"), title, HtmlText.plain(body), posted,
+                attachments = classic.links(Jsoup.parseBodyFragment(body), title))
         }.distinctBy { it.id }.sortedByDescending { it.posted }
+    }
+
+    internal fun columns(course: BbCourse, check: () -> Unit = {}): List<BbClient.Column> {
+        val path = "/learn/api/public/v2/courses/${segment(course.id)}/gradebook/columns"
+        return BbClient.parseColumns(JSONObject().put("results", org.json.JSONArray(pages(path, check))))
+    }
+
+    private fun content(course: BbCourse, id: String): JSONObject {
+        val response = http.get(origin.resolve(coursePath(course) + "/contents/" + segment(id)).toString(),
+            mapOf("Accept" to "application/json"), followRedirects = false)
+        if (response.code != 200) throw BbApiStatus(response.code)
+        return runCatching { JSONObject(response.body) }.getOrNull() ?: throw CampusException("无法读取作业说明，请重新登录 BB")
+    }
+
+    /** Course browsing includes closed and undated assignments, outside the reminder sync window. */
+    fun assignments(course: BbCourse, firstMonday: java.time.LocalDate?, check: () -> Unit): BbHomeworkList {
+        var incomplete = false
+        val items = columns(course, check).mapNotNull { column ->
+            check()
+            val item = try { content(course, column.contentId) } catch (e: BbApiStatus) {
+                if (e.status != 404) incomplete = true
+                return@mapNotNull null
+            }
+            if (item.optJSONObject("availability")?.optString("available") == "No") return@mapNotNull null
+            val body = item.optString("body")
+            val set = column.due?.let { LocalDateTime.ofInstant(it, CAMPUS_ZONE) }
+            val posted = item.optStringOrNull("created")?.let(BbPostedDate::parse)?.first
+            val written = if (set == null && posted != null) BbClient.deadlineFromText(column.name, body, posted, firstMonday) else null
+            BbAssignment(column.id, BbClient.GRADABLE_ITEM, column.name, course.name, set ?: written, null,
+                when { set != null -> BbDueSource.BB; written != null -> BbDueSource.TEXT; else -> BbDueSource.NONE },
+                course.id, course.courseId, column.contentId, HtmlText.plain(body))
+        }
+        return BbHomeworkList(items.distinctBy { it.id }.sortedWith(
+            compareByDescending<BbAssignment> { it.due }.thenBy { it.title }), incomplete)
+    }
+
+    fun homework(course: BbCourse, item: BbAssignment, check: () -> Unit): BbHomeworkInfo {
+        check()
+        val review = classic.review(course, item)
+        check()
+        val id = item.contentId.ifBlank { review?.contentId.orEmpty() }.ifBlank {
+            columns(course, check).firstOrNull { it.id == item.id }?.contentId
+                ?: throw CampusException("这门课里找不到该作业，请刷新课程。")
+        }
+        val path = coursePath(course) + "/contents/" + segment(id)
+        val material = try { content(course, id) } catch (e: BbApiStatus) {
+            if (e.status in setOf(403, 404) && review?.submitted == null) throw CampusException("该作业已撤下或尚未开放。")
+            null
+        }
+        if (material?.optJSONObject("availability")?.optString("available") == "No") throw CampusException("该作业尚未开放。")
+        val html = material?.optString("body").orEmpty()
+        val files = LinkedHashMap<String, BbResource>()
+        classic.links(Jsoup.parseBodyFragment(html), item.title).associateByTo(files) { it.path }
+        review?.files.orEmpty().associateByTo(files) { it.path }
+        check()
+        val attachments = try { pages("$path/attachments", check) } catch (_: CampusException) { null }
+        attachments.orEmpty().mapNotNull { attachment(path, item.title, it) }.associateByTo(files) { it.path }
+        val parent = material?.optStringOrNull("parentId")
+        if (attachments.isNullOrEmpty() && parent != null) {
+            check()
+            try { classic.folderItems(course, parent)[id]?.let { classic.links(it, item.title).associateByTo(files) { f -> f.path } } }
+            catch (_: CampusException) { /* The assignment page is another student-facing source. */ }
+        }
+        var classicFilesRead = review?.hasInstructions == true
+        if (files.isEmpty() && attachments.isNullOrEmpty() && !classicFilesRead) {
+            try {
+                classic.assignmentFiles(course, id, item.title).associateByTo(files) { it.path }
+                classicFilesRead = true
+            } catch (_: CampusException) { /* The REST content can still be read. */ }
+        }
+        check()
+        val instructions = HtmlText.plain(html).ifBlank { review?.instructions.orEmpty() }.ifBlank { item.instructions }
+        val assignment = item.copy(contentId = id, courseKey = course.id, courseCode = course.courseId,
+            instructions = instructions, submitted = review?.submitted ?: item.submitted)
+        return BbHomeworkInfo(assignment, files.values.toList(), review?.grade, review?.feedback,
+            partial = review?.submitted == null || (attachments == null && !classicFilesRead),
+            submittedFiles = review?.submittedFiles.orEmpty(), feedbackFiles = review?.feedbackFiles.orEmpty())
+    }
+
+    private fun attachment(path: String, title: String, item: JSONObject): BbResource? {
+        val id = item.optStringOrNull("id") ?: return null
+        return BbResource("$path/attachments/${segment(id)}/download", item.optStringOrNull("fileName") ?: title,
+            title, item.optStringOrNull("mimeType") ?: "application/octet-stream")
     }
 
     fun resources(course: BbCourse, checkActive: () -> Unit = {}): BbResources {
@@ -83,7 +177,7 @@ class BbLibrary internal constructor(private val http: CampusHttp, base: String)
                         apiFailed = true
                         emptyList()
                     }
-                    if (attachments.isEmpty() && (assignment || apiFailed)) {
+                    if (attachments.isEmpty()) {
                         checkActive()
                         val item = try { classicItems.value[id] } catch (_: CampusException) { null }
                         if (item != null) classic.links(item, title).associateByTo(embedded) { it.path }
@@ -93,14 +187,8 @@ class BbLibrary internal constructor(private val http: CampusHttp, base: String)
                         } else if (item == null && apiFailed && embedded.isEmpty()) incomplete = true
                     }
                     for (item in attachments) {
-                        val attachmentId = item.optStringOrNull("id")
-                        if (attachmentId == null) {
-                            incomplete = true
-                            continue
-                        }
-                        val download = "$path/attachments/${segment(attachmentId)}/download"
-                        val name = item.optStringOrNull("fileName") ?: title
-                        files[download] = BbResource(download, name, title, item.optStringOrNull("mimeType") ?: "application/octet-stream")
+                        val file = attachment(path, title, item)
+                        if (file == null) incomplete = true else files[file.path] = file
                     }
                 }
                 files.putAll(embedded)
@@ -109,15 +197,15 @@ class BbLibrary internal constructor(private val http: CampusHttp, base: String)
         return BbResources(files.values.toList(), incomplete)
     }
 
-    fun download(file: BbResource, output: OutputStream, checkActive: () -> Unit = {}) {
+    fun download(file: BbResource, output: OutputStream, checkActive: () -> Unit = {}): String? {
         checkActive()
         if (file.text != null) {
             output.write(file.text.toByteArray(Charsets.UTF_8))
-            return
+            return file.mime
         }
         val uri = origin.resolve(file.path).normalize()
         if (!sameOrigin(uri)) throw CampusException("附件地址不属于当前 BB")
-        http.download(uri.toString(), output, file.mime.equals("text/html", ignoreCase = true), checkActive)
+        return http.download(uri.toString(), output, file.mime.equals("text/html", ignoreCase = true), checkActive)
     }
 
     private fun pages(path: String, checkActive: () -> Unit = {}): List<JSONObject> {

@@ -43,6 +43,7 @@ object Intensity {
             Duration.between(now, event.start).toDays() < 3 -> Urgency.URGENT
             else -> Urgency.WARNING
         }
+        EventKind.ANNOUNCEMENT -> Urgency.CALM
         EventKind.COURSE, EventKind.SECOND_CLASS -> if (event.end.isBefore(now)) Urgency.CALM else Urgency.NORMAL
     }
 

@@ -12,6 +12,7 @@ import cn.edu.ustc.scheduler.campus.Urgency
 import cn.edu.ustc.scheduler.campus.isSpan
 import cn.edu.ustc.scheduler.feature.campus.SecondClassTasks
 import cn.edu.ustc.scheduler.feature.campus.ExamTasks
+import cn.edu.ustc.scheduler.feature.campus.CampusTaskMatch
 import cn.edu.ustc.scheduler.feature.wellbeing.Overdue
 import java.time.Instant
 import java.time.LocalDate
@@ -20,7 +21,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-enum class EntryKind { COURSE, EXAM, ACTIVITY, DEADLINE }
+enum class EntryKind { COURSE, EXAM, ACTIVITY, DEADLINE, ANNOUNCEMENT }
 
 enum class EntryStatus { PAST, ONGOING, UPCOMING, OVERDUE, DONE }
 
@@ -127,7 +128,11 @@ object HomeModel {
         val spans = todayCampus.filter { it.isSpan() }.map { campusEntry(it, now) }
         val timed = todayCampus.filterNot { it.isSpan() }.map { campusEntry(it, now) }
         // An exam already on the timeline as an exam is not repeated as its task's deadline.
-        fun deadlineShown(task: Task): Boolean = !ExamTasks.covered(task, dueOf(task), campus) && !SecondClassTasks.covered(task, dueOf(task), campus)
+        fun deadlineShown(task: Task): Boolean {
+            val due = dueOf(task)
+            return !ExamTasks.covered(task, due, campus) && !SecondClassTasks.covered(task, due, campus)
+                && CampusTaskMatch.event(task.title, due, campus) == null
+        }
         val todayDeadlines = tasks.filter { it.dueAt > 0 && dueOf(it).toLocalDate() == today && deadlineShown(it) }.map { deadlineEntry(it, dueOf(it), now) }
         val timeline = (timed + todayDeadlines).sortedWith(compareBy<TimelineEntry>({ it.start }, { it.kind != EntryKind.DEADLINE }, { it.title }))
         val nowIndex = timeline.indexOfFirst { it.start.isAfter(now) }.let { if (it < 0) timeline.size else it }
@@ -220,15 +225,18 @@ object HomeModel {
             EventKind.EXAM -> EntryKind.EXAM
             EventKind.SECOND_CLASS -> EntryKind.ACTIVITY
             EventKind.DEADLINE -> EntryKind.DEADLINE
+            EventKind.ANNOUNCEMENT -> EntryKind.ANNOUNCEMENT
         }
         val status = when {
+            kind == EntryKind.ANNOUNCEMENT -> EntryStatus.PAST
             kind == EntryKind.DEADLINE && event.done -> EntryStatus.DONE
             kind == EntryKind.DEADLINE -> if (event.end.isAfter(now)) EntryStatus.UPCOMING else EntryStatus.OVERDUE
             !event.end.isAfter(now) -> EntryStatus.PAST
             !event.start.isAfter(now) -> EntryStatus.ONGOING
             else -> EntryStatus.UPCOMING
         }
-        val detail = if (kind == EntryKind.ACTIVITY) listOf("第二课堂", event.location).filter { it.isNotBlank() }.joinToString(" · ") else event.location
+        val label = when (kind) { EntryKind.ACTIVITY -> "第二课堂"; EntryKind.ANNOUNCEMENT -> "BB 公告"; else -> "" }
+        val detail = listOf(label, event.location).filter(String::isNotBlank).joinToString(" · ")
         return TimelineEntry(event.id, kind, event.title, detail, event.start, event.end, status, Intensity.of(event, now))
     }
 

@@ -7,7 +7,7 @@ import java.time.ZoneId
 /** Campus data is always interpreted in Beijing time, whatever the phone's time zone. */
 val CAMPUS_ZONE: ZoneId = ZoneId.of("Asia/Shanghai")
 
-enum class EventKind { COURSE, EXAM, SECOND_CLASS, DEADLINE }
+enum class EventKind { COURSE, EXAM, SECOND_CLASS, DEADLINE, ANNOUNCEMENT }
 
 /** One block on the calendar: a class meeting, a second-classroom activity or a task deadline. */
 data class CampusEvent(
@@ -19,6 +19,7 @@ data class CampusEvent(
     val location: String = "",
     val detail: String = "",
     val done: Boolean = false,
+    val bbNotice: BbNoticeEntry? = null,
 )
 
 data class SemesterOption(val id: Long, val name: String, val selected: Boolean)
@@ -78,6 +79,7 @@ data class CampusSnapshot(
     val bbKnown: Set<String>? = null,
     /** All participated IDs from a complete read, including activities with no usable start yet. */
     val youngKnown: Set<String>? = null,
+    val bbCourses: List<BbCourse> = emptyList(),
 ) {
     fun eventsOn(date: LocalDate): List<CampusEvent> = events.filter { DayLayout.occursOn(it, date) }
 
@@ -87,6 +89,7 @@ data class CampusSnapshot(
         const val SOURCE_TEACH_WEEK = "eams_week"
         const val SOURCE_SECOND_CLASS = "young"
         const val SOURCE_BB = "bb"
+        const val SOURCE_BB_NOTICES = "bb_notices"
         const val SOURCE_TAM = "tam"
     }
 }

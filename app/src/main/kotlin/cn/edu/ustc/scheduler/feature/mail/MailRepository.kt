@@ -7,7 +7,7 @@ import cn.edu.ustc.scheduler.BuildConfig
 import cn.edu.ustc.scheduler.ReminderReceiver
 import cn.edu.ustc.scheduler.TaskStore
 import cn.edu.ustc.scheduler.feature.triage.SecretStore
-import cn.edu.ustc.scheduler.feature.triage.TriageService
+import cn.edu.ustc.scheduler.feature.recurring.NotificationSchedules
 import cn.edu.ustc.scheduler.mail.MailAccount
 import cn.edu.ustc.scheduler.mail.MailAuthException
 import cn.edu.ustc.scheduler.mail.MailClient
@@ -38,9 +38,8 @@ data class MailState(
 )
 
 /**
- * Owns the USTC mailbox account and its sync. New inbox mail goes through [TriageService] (keyword
- * rules, AI or Jev, with the mail's date as "now") and [TaskStore.importParsedNotification], so
- * dedupe, "deleted stays deleted", calendar and reminders behave as for notifications.
+ * Owns the USTC mailbox account and its sync. [NotificationSchedules] applies the selected judge
+ * using the message timestamp and shares recurring rules, deduplication and calendar writes with the listener.
  *
  * Settings live in SharedPreferences("mail"); the password in [SecretStore]. Processed mail is
  * remembered by Message-ID, so changing the judge or a reinstall of the cursor never judges the
@@ -194,15 +193,15 @@ object MailRepository {
                 if (message.key in keys(prefs(app))) continue
                 val text = MailText.forTriage(message)
                 val source = MailImport.source(message)
-                val result = TriageService.judge(app, text, source, message.sentAt)
-                result.tasks.forEach { it.notes = MailImport.note(it.notes, message) }
-                val count = store.importParsedNotification(result.tasks, text, source).size
-                added += count
+                val result = NotificationSchedules.receive(app, store, text, source, message.sentAt, { started == generation }) {
+                    MailImport.note(it, message)
+                }
+                added += result.added
                 // Recorded per message, so an interrupted sync does not send the same mail to an AI judge again.
                 synchronized(lock) {
                     if (started != generation) return added
                     val prefs = prefs(app)
-                    val log = listOf(MailImport.entry(message, count, result.explanation)) + readLog(prefs)
+                    val log = listOf(MailImport.entry(message, result.added, result.explanation)) + readLog(prefs)
                     prefs.edit(commit = true) {
                         putString("keys", MailImport.remember(keys(prefs), listOf(message.key)).joinToString("\n"))
                         putString("log", encodeLog(log.take(LOG_SIZE)))

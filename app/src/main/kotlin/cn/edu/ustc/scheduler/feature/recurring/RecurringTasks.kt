@@ -1,11 +1,12 @@
 package cn.edu.ustc.scheduler.feature.recurring
 
 import android.content.Context
-import androidx.core.content.edit
 import cn.edu.ustc.scheduler.Task
 import cn.edu.ustc.scheduler.TaskStore
 import cn.edu.ustc.scheduler.campus.CAMPUS_ZONE
 import cn.edu.ustc.scheduler.feature.campus.CampusRepository
+import cn.edu.ustc.scheduler.feature.task.TaskMatch
+import java.time.temporal.ChronoUnit
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -19,7 +20,7 @@ import java.time.format.DateTimeFormatter
  *
  * Deleting one occurrence skips that week (its key is remembered like a deleted import); removing
  * the rule deletes its occurrences still to come and keeps those done or past. [sync] runs when the
- * app opens, before the morning and evening plans, after boot and after a rule is added.
+ * app opens, during overnight maintenance, after boot and after a rule is added.
  */
 object RecurringTasks {
     /** The source label of every occurrence; also how the delete dialog recognises one. */
@@ -29,10 +30,11 @@ object RecurringTasks {
     private const val FILE = "recurring"
     private val KEY_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm")
     private val lock = Any()
+    internal fun preferences(context: Context) = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
     @JvmStatic
     fun rules(context: Context): List<RecurringRule> =
-        RecurringRule.fromJson(context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString("rules", "[]"))
+        RecurringRule.fromJson(preferences(context).getString("rules", "[]"))
 
     /** The current semester from the timetable sync, for "这学期", "第16周" and 单周 / 双周. */
     @JvmStatic
@@ -42,41 +44,64 @@ object RecurringTasks {
         return if (semester.weekCount > 0) Term(first, semester.weekCount) else null
     }
 
-    /** Saves [rule] and creates its first occurrences; returns the next one, if any is left. */
-    @JvmStatic
-    fun add(context: Context, store: TaskStore, rule: RecurringRule): LocalDateTime? {
-        synchronized(lock) { write(context, rules(context).filter { it.id != rule.id } + rule) }
-        sync(context, store)
-        return rule.next(now())
+    data class Saved(val added: Boolean, val next: LocalDateTime?)
+
+    private val singleCount = Regex("一次(?=进度|报告|作业|组会|例会|总结|签到|汇报|记录|$)")
+
+    private fun patternKey(rule: RecurringRule): String {
+        val title = TaskMatch.key(rule.title).replace(singleCount, "")
+        val phase = Math.floorMod(ChronoUnit.WEEKS.between(RecurringRule.monday(java.time.LocalDate.ofEpochDay(0)),
+            RecurringRule.monday(rule.anchor)), rule.everyWeeks.toLong())
+        val days = rule.days.map { it.value }.sorted().joinToString(",")
+        return TaskStore.deliveryKey("repeat", "$title/$days/${rule.time}/${rule.everyWeeks}/$phase", 0L)
     }
 
-    /** Stops [ruleId]: deletes its occurrences not done and not yet due, keeps the rest. */
+    private fun overlaps(a: RecurringRule, b: RecurringRule): Boolean =
+        (a.end == null || !a.end.isBefore(b.start)) && (b.end == null || !b.end.isBefore(a.start))
+
     @JvmStatic
-    fun remove(context: Context, store: TaskStore, ruleId: String) {
-        synchronized(lock) { write(context, rules(context).filter { it.id != ruleId }) }
+    fun add(context: Context, store: TaskStore, rule: RecurringRule): LocalDateTime? = save(context, store, rule, false).next
+
+    @JvmStatic
+    fun save(context: Context, store: TaskStore, rule: RecurringRule, automatic: Boolean): Saved = synchronized(lock) {
+        val prefs = preferences(context)
+        val stopped = prefs.getStringSet("stopped", emptySet()).orEmpty()
+        val key = patternKey(rule)
+        if (automatic && key in stopped) return@synchronized Saved(false, null)
+        val existing = rules(context)
+        val same = existing.firstOrNull { it.id == rule.id || (patternKey(it) == key && overlaps(it, rule)) }
+        if (same == null) {
+            check(prefs.edit().putString("rules", RecurringRule.toJson(existing + rule))
+                .putStringSet("stopped", stopped - key).commit())
+        }
+        val effective = same ?: rule
+        syncRule(store, effective, now())
+        Saved(same == null, effective.next(now()))
+    }
+
+    @JvmStatic
+    fun remove(context: Context, store: TaskStore, ruleId: String) = synchronized(lock) {
+        val prefs = preferences(context)
+        val rules = rules(context)
+        val rule = rules.firstOrNull { it.id == ruleId } ?: return@synchronized
+        val stopped = prefs.getStringSet("stopped", emptySet()).orEmpty() + patternKey(rule)
         val now = System.currentTimeMillis()
         store.removeExternal(KEY_PREFIX + ruleId + ":") { _, completed, dueAt -> !completed && dueAt > now }
+        check(prefs.edit().putString("rules", RecurringRule.toJson(rules.filter { it.id != ruleId }))
+            .putStringSet("stopped", stopped).commit())
+        Unit
     }
 
-    /** Creates the occurrences now due to appear. Safe to call often: existing keys are left alone. */
     @JvmStatic
-    fun sync(context: Context, store: TaskStore) {
+    fun sync(context: Context, store: TaskStore) = synchronized(lock) {
         val now = now()
-        val tasks = ArrayList<Task>()
-        val keys = ArrayList<String>()
-        for (rule in rules(context)) {
-            val soon = rule.occurrences(now, now.plusDays(HORIZON_DAYS)).ifEmpty { listOfNotNull(rule.next(now)) }
-            for (at in soon) {
-                val key = key(rule, at)
-                // Already created (maybe edited by the user since), or the same task was recorded another way.
-                if (store.getExternal(key) != null) continue
-                val task = occurrence(rule, at)
-                if (store.findDuplicate(task) != null) continue
-                tasks += task
-                keys += key
-            }
-        }
-        if (tasks.isNotEmpty()) store.upsertExternal(tasks, keys, false, true)
+        rules(context).forEach { syncRule(store, it, now) }
+    }
+
+    private fun syncRule(store: TaskStore, rule: RecurringRule, now: LocalDateTime) {
+        val times = rule.occurrences(now, now.plusDays(HORIZON_DAYS)).ifEmpty { listOfNotNull(rule.next(now)) }
+        val missing = times.filter { store.getExternal(key(rule, it)) == null }
+        if (missing.isNotEmpty()) store.upsertExternal(missing.map { occurrence(rule, it) }, missing.map { key(rule, it) })
     }
 
     fun key(rule: RecurringRule, at: LocalDateTime): String = KEY_PREFIX + rule.id + ":" + at.format(KEY_TIME)
@@ -84,16 +109,9 @@ object RecurringTasks {
     private fun occurrence(rule: RecurringRule, at: LocalDateTime) = Task().apply {
         title = rule.title
         source = SOURCE
-        notes = rule.notes
+        notes = listOf(rule.notes, rule.origin).filter(String::isNotBlank).joinToString("\n")
         originalText = rule.text
         dueAt = at.atZone(CAMPUS_ZONE).toInstant().toEpochMilli()
-    }
-
-    private fun write(context: Context, rules: List<RecurringRule>) {
-        // commit(): the device checks add and remove rules in a process that may end right after.
-        context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit(commit = true) {
-            putString("rules", RecurringRule.toJson(rules))
-        }
     }
 
     private fun now(): LocalDateTime = LocalDateTime.ofInstant(Instant.now(), CAMPUS_ZONE)

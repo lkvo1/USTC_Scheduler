@@ -1,5 +1,6 @@
 package cn.edu.ustc.scheduler.feature.task
 
+import java.text.Normalizer
 import java.util.Locale
 
 /**
@@ -18,7 +19,7 @@ object TaskMatch {
 
     /** The title as compared: lower case, without whitespace, punctuation or symbols. */
     @JvmStatic
-    fun key(title: String?): String = title.orEmpty().lowercase(Locale.ROOT).replace(NOISE, "")
+    fun key(title: String?): String = Normalizer.normalize(title.orEmpty(), Normalizer.Form.NFKC).lowercase(Locale.ROOT).replace(NOISE, "")
 
     /** The deadline's minute, so a few seconds' difference does not make two tasks different. */
     @JvmStatic

@@ -18,6 +18,8 @@ import cn.edu.ustc.scheduler.feature.settings.LegacySettings;
 import cn.edu.ustc.scheduler.feature.settings.BatteryOptimization;
 import cn.edu.ustc.scheduler.feature.settings.SettingsActions;
 import cn.edu.ustc.scheduler.feature.settings.SettingsEmbed;
+import cn.edu.ustc.scheduler.feature.settings.SettingsPosition;
+import cn.edu.ustc.scheduler.feature.watch.PageJobs;
 import cn.edu.ustc.scheduler.feature.background.BackgroundSync;
 import cn.edu.ustc.scheduler.feature.listen.ListenerConnection;
 import cn.edu.ustc.scheduler.feature.recurring.RecurringRule;
@@ -61,8 +63,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     // tab: 0 今天, 1 日程, 2 设置. SchedulePosition owns the 日程 tab’s selection, month and scroll offsets.
     private int tab=0;
     private SchedulePosition schedulePosition;
+    private androidx.compose.foundation.ScrollState homeScroll;
     // The settings page is rebuilt on resume; coming back from a system dialog keeps its place.
-    private int settingsScroll=0;
+    private SettingsPosition settingsPosition;
     private boolean registered=false;
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     // Paste extraction may wait on an AI API; kept off the save thread.
@@ -77,6 +80,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         @Override public void record(){recordTask("", "文字识别");}
         @Override public void openTask(String id){
             Task t=store.get(id);if(t==null)return;
+            if(cn.edu.ustc.scheduler.feature.campus.BbNavigation.openTask(MainActivity.this,store,t))return;
             // A task past its deadline first asks what to do with it (docs/modules/wellbeing.md).
             if(Overdue.isOverdue(t.dueAt,t.completed,System.currentTimeMillis())&&WellbeingSettings.gentleOverdue(MainActivity.this))overdueDialog(t);else detail(t);
         }
@@ -115,12 +119,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         // Reopening after a user force-stop must recreate alarms from persisted tasks.
         worker.execute(()->store.rescheduleReminders());
         schedulePosition=new SchedulePosition(state);
+        homeScroll=new androidx.compose.foundation.ScrollState(state==null?0:state.getInt("home_scroll"));
+        settingsPosition=new SettingsPosition(state);
         if(state!=null)tab=state.getInt("tab");
         LegacySettings.clear(this);
         ReminderScheduler.clearLegacyPlans(this);
         ReminderScheduler.scheduleMaintenance(this);
         WellbeingAlarms.schedule(this);
         BackgroundSync.schedule(this);
+        worker.execute(()->PageJobs.restore(getApplicationContext()));
         ListenerConnection.ensure(this);
         shell=new FrameLayout(this);
         setContentView(shell);
@@ -186,7 +193,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         registerReceiver(changes,filter,getPackageName()+".INTERNAL",null);
     }
     @Override protected void onDestroy(){judging.shutdownNow();worker.execute(()->store.close());worker.shutdown();super.onDestroy();}
-    @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putInt("tab",tab);schedulePosition.save(b);dialogs.saveRecordState(b);}
+    @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putInt("tab",tab);b.putInt("home_scroll",homeScroll.getValue());schedulePosition.save(b);settingsPosition.save(b);dialogs.saveRecordState(b);}
 
     private void render(){
         ChromePalette chrome=HomeEmbed.palette(this);
@@ -200,10 +207,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         root.addView(frame,new FrameLayout.LayoutParams(-1,-1));
         applySystemBars(chrome,wide);
         View page;
-        if(tab==0)page=HomeEmbed.create(this,store.all(),homeActions,settingsActions);
+        if(tab==0)page=HomeEmbed.create(this,store.all(),homeActions,settingsActions,homeScroll);
         else if(tab==1)page=ScheduleEmbed.create(this,store.all(),homeActions,schedulePosition);
-        else page=SettingsEmbed.create(this,settingsActions,settingsScroll,y->settingsScroll=y);
-        View nav=ShellEmbed.navigation(this,tab,wide,index->{if(index!=tab)settingsScroll=0;tab=index;render();});
+        else page=SettingsEmbed.create(this,settingsActions,settingsPosition);
+        View nav=ShellEmbed.navigation(this,tab,wide,index->{tab=index;render();});
         if(wide){
             frame.addView(nav,new LinearLayout.LayoutParams(-2,-1));
             frame.addView(page,new LinearLayout.LayoutParams(0,-1,1));
@@ -280,11 +287,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         task.dueAt = edit.dueAt;
         task.priority = edit.priority;
         if (task.source == null || task.source.isEmpty()) task.source = "手动记录";
-        saveWork(() -> store.save(task), "日程已保存", "没能保存，请重试");
+        saveReporting(() -> store.saveFromRecorder(task).id.equals(task.id) ? "日程已保存" : "这项日程已经存在", "没能保存，请重试");
     }
 
     private void saveRule(RecurringRule rule){
-        saveReporting(()->{java.time.LocalDateTime next=RecurringTasks.add(this,store,rule);
+        saveReporting(()->{RecurringTasks.Saved saved=RecurringTasks.save(this,store,rule,false);
+            if(!saved.getAdded())return "这条重复规则已经存在";
+            java.time.LocalDateTime next=saved.getNext();
             return next==null?"已记录，但结束日期前没有要做的了":"已记录重复任务，下一次是 "+next.format(java.time.format.DateTimeFormatter.ofPattern("M月d日 EEE HH:mm",Locale.CHINA));},"没能记录重复任务，请重试");
     }
 

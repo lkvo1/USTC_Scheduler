@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -75,7 +76,12 @@ import cn.edu.ustc.scheduler.feature.shell.enableShellEdgeToEdge
 
 /** One day as a 24-hour timeline: classes, second-classroom activities and task deadlines. */
 class DayScheduleActivity : ComponentActivity() {
-    private var tasks: List<Task> = emptyList()
+    private var tasks by mutableStateOf<List<Task>>(emptyList())
+
+    override fun onResume() {
+        super.onResume()
+        tasks = loadTasks()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -83,20 +89,20 @@ class DayScheduleActivity : ComponentActivity() {
         val start = intent.getStringExtra(EXTRA_DATE)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
             ?: LocalDate.now(CAMPUS_ZONE)
         CampusRepository.load(this)
-        tasks = loadTasks()
         setContent {
             UstcTheme {
                 val state by CampusRepository.state.collectAsState()
                 var day by rememberSaveable { mutableLongStateOf(start.toEpochDay()) }
                 val date = LocalDate.ofEpochDay(day)
                 val campus = state.snapshot?.events.orEmpty()
-                val taskEvents = remember(campus) { CampusRepository.taskEvents(tasks, campus) }
+                val taskEvents = remember(campus, tasks) { CampusRepository.taskEvents(tasks, campus) }
                 DayScheduleScreen(
                     date = date,
                     semester = state.snapshot?.semester,
                     events = eventsFor(date, campus, taskEvents),
                     now = LocalDateTime.now(CAMPUS_ZONE),
                     onBack = ::finish,
+                    onOpenEvent = { BbNavigation.openEvent(this, it) },
                     onShift = { days -> day += days.toLong() },
                     onToday = { day = LocalDate.now(CAMPUS_ZONE).toEpochDay() },
                 )
@@ -134,13 +140,16 @@ fun DayScheduleScreen(
     onBack: () -> Unit,
     onShift: (Int) -> Unit,
     onToday: () -> Unit,
+    onOpenEvent: (CampusEvent) -> Boolean = { false },
 ) {
     val colors = UstcTheme.colors
     var detail by remember { mutableStateOf<CampusEvent?>(null) }
+    val open: (CampusEvent) -> Unit = { if (!onOpenEvent(it)) detail = it }
     val load = Intensity.load(events, now)
     val courses = events.count { it.kind == EventKind.COURSE || it.kind == EventKind.EXAM }
     val activities = events.count { it.kind == EventKind.SECOND_CLASS }
     val deadlines = events.count { it.kind == EventKind.DEADLINE }
+    val notices = events.count { it.kind == EventKind.ANNOUNCEMENT }
 
     Column(Modifier.fillMaxSize().background(colors.background).navigationBarsPadding()) {
         // The moss bar reaches under the status bar and carries the date as the page title.
@@ -157,6 +166,7 @@ fun DayScheduleScreen(
                 courses.takeIf { it > 0 }?.let { "$it 节课" },
                 activities.takeIf { it > 0 }?.let { "$it 项第二课堂" },
                 deadlines.takeIf { it > 0 }?.let { "$it 项截止" },
+                notices.takeIf { it > 0 }?.let { "$it 条公告" },
             ).ifEmpty { listOf("没有安排") }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -178,20 +188,22 @@ fun DayScheduleScreen(
             if (spans.isNotEmpty()) {
                 Text("跨天 / 全天", style = UstcTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 Spacer(Modifier.height(4.dp))
-                spans.forEach { span ->
+                Column(Modifier.heightIn(max = 156.dp).verticalScroll(rememberScrollState())) {
+                  spans.forEach { span ->
                     val color = colors.forUrgency(Intensity.of(span, now))
                     Text(
                         span.title + " · " + timeRange(span, date),
                         style = UstcTheme.typography.bodySmall, color = colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp).clip(RoundedCornerShape(6.dp))
                             .background(color.copy(alpha = if (colors.isDark) 0.28f else 0.14f))
-                            .clickable(role = Role.Button) { detail = span }.padding(horizontal = 8.dp, vertical = 4.dp),
+                            .clickable(role = Role.Button) { open(span) }.heightIn(min = 48.dp).padding(horizontal = 8.dp, vertical = 4.dp),
                     )
+                  }
                 }
                 Spacer(Modifier.height(4.dp))
             }
         }
-        Timeline(date, events, now, onSelect = { detail = it }, modifier = Modifier.weight(1f))
+        Timeline(date, events, now, onSelect = open, modifier = Modifier.weight(1f))
     }
 
     detail?.let { event ->
@@ -332,9 +344,11 @@ private fun kindLabel(kind: EventKind): String = when (kind) {
     EventKind.EXAM -> "考试"
     EventKind.SECOND_CLASS -> "第二课堂"
     EventKind.DEADLINE -> "截止"
+    EventKind.ANNOUNCEMENT -> "BB 公告"
 }
 
 private fun timeRange(event: CampusEvent, date: LocalDate): String = when {
+    event.kind == EventKind.ANNOUNCEMENT -> if (event.bbNotice?.notice?.dateOnly == true) "当日发布" else event.start.format(TIME) + " 发布"
     event.kind == EventKind.DEADLINE -> "截止 " + event.end.format(TIME)
     event.start.toLocalDate() != date || event.end.toLocalDate() != date ->
         event.start.format(DateTimeFormatter.ofPattern("M/d HH:mm")) + "–" + event.end.format(DateTimeFormatter.ofPattern("M/d HH:mm"))

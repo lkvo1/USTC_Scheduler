@@ -33,6 +33,7 @@ import cn.edu.ustc.scheduler.campus.CAMPUS_ZONE
 import cn.edu.ustc.scheduler.feature.recurring.RecurrenceParser
 import cn.edu.ustc.scheduler.feature.recurring.RecurringRule
 import cn.edu.ustc.scheduler.feature.recurring.Term
+import cn.edu.ustc.scheduler.ui.components.LinkText
 import cn.edu.ustc.scheduler.ui.components.SegmentedControl
 import cn.edu.ustc.scheduler.ui.theme.UstcDimens
 import cn.edu.ustc.scheduler.ui.theme.UstcTheme
@@ -92,7 +93,7 @@ internal fun RecurringForm(
             draft.cycleName == "双周" && term != null -> 3
             else -> 1
         }
-        if ("end" !in pinned && draft.end != null) {
+        if ("end" !in pinned) {
             end = draft.end
             endNote = draft.endNote
         }
@@ -108,7 +109,7 @@ internal fun RecurringForm(
     }
 
     val rule = remember(title, days, time, cycle, start, end, sentence) {
-        end?.takeIf { title.isNotBlank() && days.isNotEmpty() }?.let { last ->
+        if (title.isBlank() || days.isEmpty()) null else {
             val firstDay = (0L..6L).map { start.plusDays(it) }.first { it.dayOfWeek in days }
             RecurringRule(
                 id = UUID.randomUUID().toString(),
@@ -116,7 +117,7 @@ internal fun RecurringForm(
                 days = days,
                 time = time ?: END_OF_DAY,
                 start = start,
-                end = last,
+                end = end,
                 everyWeeks = if (cycle == 0) 1 else 2,
                 anchor = when {
                     cycle == 2 && term != null -> term.firstMonday
@@ -140,7 +141,7 @@ internal fun RecurringForm(
         missing != null -> missing
         rule == null -> null
         next == null -> "结束日期前没有符合的日子"
-        else -> "共 ${rule.remaining(now)} 次，下一次 ${next.format(NEXT)}"
+        else -> (rule.remaining(now)?.let { "共 $it 次" } ?: "长期重复") + "，下一次 " + next.format(NEXT)
     }
 
     FormLayout(
@@ -151,7 +152,6 @@ internal fun RecurringForm(
             missing = when {
                 title.isBlank() -> "请填写任务名称"
                 days.isEmpty() -> "选好每周哪几天"
-                end == null -> "选好到哪天结束"
                 next == null -> "结束日期前没有符合的日子"
                 else -> null
             }
@@ -180,7 +180,7 @@ internal fun RecurringForm(
             )
         } else {
             Text(
-                "写清星期、时间和到什么时候，下面会自动填好，也可以直接改。",
+                "写下重复的星期和任务。可自行选择时间和结束日期。",
                 style = type.bodySmall, color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp),
             )
         }
@@ -227,14 +227,14 @@ internal fun RecurringForm(
         }
 
         FormLabel("到哪天结束", Modifier.padding(top = 20.dp, bottom = 8.dp))
-        val endText = end?.let { it.format(END_DATE) + (endNote?.let { note -> "（$note）" } ?: "") } ?: "选择结束日期"
+        val endText = end?.let { it.format(END_DATE) + (endNote?.let { note -> "（$note）" } ?: "") } ?: "长期重复"
         PickerField(endText, onClick = { picker = END }, modifier = Modifier.fillMaxWidth(), description = "结束：$endText")
-        if (end == null && term == null) {
-            Text(
-                "登录统一身份认证并同步课表后，可以直接写“这学期”。",
-                style = type.bodySmall, color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp),
-            )
-        }
+        if (end != null) LinkText("改为长期重复", onClick = {
+            end = null
+            endNote = null
+            pinned = pinned + "end"
+        })
+
     }
 
     when (picker) {

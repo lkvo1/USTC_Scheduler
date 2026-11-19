@@ -47,6 +47,7 @@ import cn.edu.ustc.scheduler.feature.shell.enableShellEdgeToEdge
 
 /** Settings page: how notifications are judged to be tasks. */
 class TriageSettingsActivity : ComponentActivity() {
+    companion object { const val MODEL_ONLY = "page_watch_model" }
     private val worker = Executors.newSingleThreadExecutor()
     private var config by mutableStateOf(TriageConfig())
     // Raw text of the list fields, so the user's own line breaks survive editing.
@@ -71,7 +72,8 @@ class TriageSettingsActivity : ComponentActivity() {
 
     override fun onPause() {
         super.onPause()
-        TriageService.save(this, current())
+        if (intent.getBooleanExtra(MODEL_ONLY, false)) TriageService.saveTextModel(this, config.llm)
+        else TriageService.save(this, current())
     }
 
     override fun onDestroy() {
@@ -104,6 +106,10 @@ class TriageSettingsActivity : ComponentActivity() {
 
     @Composable
     private fun Screen() {
+        if (intent.getBooleanExtra(MODEL_ONLY, false)) {
+            SubpageScaffold(title = "网页识别模型", onBack = ::finish) { llmItems(this, forPages = true) }
+            return
+        }
         SubpageScaffold(title = "任务识别方式", onBack = ::finish) {
             item(key = "mode") {
                 GroupedSection(
@@ -198,7 +204,7 @@ class TriageSettingsActivity : ComponentActivity() {
         )
     }
 
-    private fun llmItems(scope: androidx.compose.foundation.lazy.LazyListScope) {
+    private fun llmItems(scope: androidx.compose.foundation.lazy.LazyListScope, forPages: Boolean = false) {
         scope.item(key = "llm-protocol") {
             GroupedSection(
                 header = "接口协议",
@@ -211,12 +217,16 @@ class TriageSettingsActivity : ComponentActivity() {
             val llm = config.llm
             GroupedSection(
                 header = "接口配置",
-                footer = "固定提示词：“${LlmJudge.FIXED_PROMPT}”，另附当前时间、教学周起始日和 JSON 输出格式。模型回答“是任务”时，按它提取的标题和时间添加。密钥加密保存在本机。",
-                rows = listOf(
-                    { Field("Base URL", llm.baseUrl, { config = config.copy(llm = llm.copy(baseUrl = it)) }, placeholder = llm.protocol.defaultBase, keyboard = KeyboardType.Uri) },
-                    { Field("模型", llm.model, { config = config.copy(llm = llm.copy(model = it)) }, placeholder = llm.protocol.modelHint) },
-                    { Field("API Key", llm.apiKey, { config = config.copy(llm = llm.copy(apiKey = it)) }, secret = true) },
-                ),
+                footer = if (forPages) "与通知的 AI 接口共用模型配置。词元计划需要校园网或学校 iWAN。返回时自动保存。"
+                    else "固定提示词：“${LlmJudge.FIXED_PROMPT}”，另附当前时间、教学周起始日和 JSON 输出格式。模型回答“是任务”时，按它提取的标题和时间添加。密钥加密保存在本机。",
+                rows = buildList<@Composable () -> Unit> {
+                    if (llm.baseUrl.isBlank() && llm.apiKey.isBlank()) add { ActionRow("填入科大词元计划地址", onClick = {
+                        config = config.copy(llm = llm.copy(protocol = LlmProtocol.OPENAI, baseUrl = OcrProvider.USTC.base))
+                    }) }
+                    add { Field("Base URL", llm.baseUrl, { config = config.copy(llm = llm.copy(baseUrl = it)) }, placeholder = llm.protocol.defaultBase, keyboard = KeyboardType.Uri) }
+                    add { Field("模型", llm.model, { config = config.copy(llm = llm.copy(model = it)) }, placeholder = llm.protocol.modelHint) }
+                    add { Field("API Key", llm.apiKey, { config = config.copy(llm = llm.copy(apiKey = it)) }, secret = true) }
+                },
             )
         }
     }

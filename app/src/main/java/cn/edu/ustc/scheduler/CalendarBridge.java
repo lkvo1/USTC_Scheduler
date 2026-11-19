@@ -45,7 +45,7 @@ public final class CalendarBridge {
                 + (task.notes.isEmpty() ? "" : "说明：" + task.notes + "\n")
                 + (task.originalText.isEmpty() ? "" : "原文：" + task.originalText));
         values.put(CalendarContract.Events.DTSTART, task.dueAt);
-        boolean activity = task.importKey != null && task.importKey.startsWith(SecondClassTasks.PREFIX);
+        boolean activity = task.eventDurationMillis > 0 || (task.importKey != null && task.importKey.startsWith(SecondClassTasks.PREFIX));
         values.put(CalendarContract.Events.DTEND, task.dueAt + (activity ? task.eventDurationMillis : EVENT_LENGTH));
         if (activity) values.put(CalendarContract.Events.EVENT_LOCATION, task.eventLocation);
         values.put(CalendarContract.Events.EVENT_TIMEZONE, activity ? "Asia/Shanghai" : TimeZone.getDefault().getID());

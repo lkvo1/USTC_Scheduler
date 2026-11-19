@@ -8,13 +8,13 @@ import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
 
 import cn.edu.ustc.scheduler.feature.task.TaskMatch;
+import cn.edu.ustc.scheduler.feature.campus.CampusTaskMatch;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.UUID;
 import java.util.function.Consumer;
 
@@ -30,7 +30,7 @@ public final class TaskStore extends SQLiteOpenHelper {
 
     // Package-private so debug checks can exercise upgrades without touching the user's database.
     TaskStore(Context context, String databaseName) {
-        super(context.getApplicationContext(), databaseName, null, 4);
+        super(context.getApplicationContext(), databaseName, null, 5);
         app = context.getApplicationContext();
     }
 
@@ -45,6 +45,7 @@ public final class TaskStore extends SQLiteOpenHelper {
         db.execSQL("CREATE INDEX tasks_due ON tasks(completed,due_at)");
         createDeletionQueue(db);
         createIgnoredImports(db);
+        createImportTracking(db);
     }
 
     @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
@@ -61,6 +62,16 @@ public final class TaskStore extends SQLiteOpenHelper {
             db.execSQL("ALTER TABLE tasks ADD COLUMN event_duration INTEGER NOT NULL DEFAULT 0");
             db.execSQL("ALTER TABLE tasks ADD COLUMN event_location TEXT NOT NULL DEFAULT ''");
         }
+        if (oldVersion < 5) createImportTracking(db);
+    }
+
+    private static void createImportTracking(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE import_aliases (import_key TEXT PRIMARY KEY NOT NULL, task_id TEXT NOT NULL,"
+                + " source_title TEXT NOT NULL, source_due INTEGER NOT NULL, source_label TEXT NOT NULL)");
+        db.execSQL("CREATE INDEX import_alias_task ON import_aliases(task_id)");
+        db.execSQL("CREATE INDEX task_import_due ON tasks(due_at)");
+        db.execSQL("CREATE TABLE imported_deliveries (digest TEXT PRIMARY KEY NOT NULL, saved_at INTEGER NOT NULL)");
+        db.execSQL("CREATE INDEX imported_delivery_age ON imported_deliveries(saved_at)");
     }
 
     private static void createDeletionQueue(SQLiteDatabase db) {
@@ -89,11 +100,21 @@ public final class TaskStore extends SQLiteOpenHelper {
         }
     }
 
+    /** A BB import can have been linked to an existing manual or notification task. */
+    public synchronized String bbKey(Task task) {
+        if (task.importKey != null && task.importKey.startsWith("bb:")) return task.importKey;
+        try (Cursor cursor = getReadableDatabase().query("import_aliases", new String[]{"import_key"},
+                "task_id=? AND import_key GLOB 'bb:*'", new String[]{task.id}, null, null, "import_key", "1")) {
+            return cursor.moveToFirst() ? cursor.getString(0) : null;
+        }
+    }
+
     /** Looks up the locally editable task for an external source's stable import key. */
     public synchronized Task getExternal(String key) {
         if (key == null || key.isEmpty()) return null;
-        try (Cursor cursor = getReadableDatabase().query("tasks", null, "import_key=?", new String[]{key},
-                null, null, null)) {
+        try (Cursor cursor = getReadableDatabase().rawQuery("SELECT tasks.* FROM tasks WHERE import_key=? "
+                + "UNION ALL SELECT t.* FROM tasks t JOIN import_aliases a ON a.task_id=t.id WHERE a.import_key=? LIMIT 1",
+                new String[]{key, key})) {
             return cursor.moveToFirst() ? read(cursor) : null;
         }
     }
@@ -124,6 +145,18 @@ public final class TaskStore extends SQLiteOpenHelper {
 
     public synchronized Task save(Task task) {
         synchronized (WRITE_LOCK) { return saveLocked(task); }
+    }
+
+    /** A fresh recorder form may match an existing task. Editing a saved task keeps its identity. */
+    public synchronized Task saveFromRecorder(Task task) {
+        synchronized (WRITE_LOCK) {
+            normalize(task);
+            if (get(task.id) == null) {
+                Task existing = duplicateLocked(task.title, task.dueAt);
+                if (existing != null) return existing;
+            }
+            return saveLocked(task);
+        }
     }
 
     private Task saveLocked(Task task) {
@@ -168,7 +201,10 @@ public final class TaskStore extends SQLiteOpenHelper {
                             db.insertWithOnConflict("ignored_imports", null, ignored, SQLiteDatabase.CONFLICT_IGNORE);
                         }
                     }
+                    db.execSQL("INSERT OR IGNORE INTO ignored_imports(import_key,deleted_at) "
+                            + "SELECT import_key,? FROM import_aliases WHERE task_id=?", new Object[]{System.currentTimeMillis(), id});
                 }
+                db.delete("import_aliases", "task_id=?", new String[]{id});
                 if (eventId >= 0) {
                     ContentValues values = new ContentValues();
                     values.put("event_id", eventId);
@@ -284,6 +320,34 @@ public final class TaskStore extends SQLiteOpenHelper {
                 }
                 normalize(incoming);
                 if (existingId == null) {
+                    // An independent source can describe a manually entered or previously imported task.
+                    // Store the link so withdrawing that source never deletes the original record.
+                    try (Cursor alias = db.query("import_aliases", new String[]{"task_id", "source_title", "source_due"},
+                            "import_key=?", new String[]{key}, null, null, null)) {
+                        if (alias.moveToFirst()) {
+                            Task linked = get(alias.getString(0));
+                            if (linked != null) {
+                                boolean updated = mergeLinked(linked, incoming, alias.getString(1), alias.getLong(2), preserveMissingDeadline);
+                                if (!incoming.title.equals(alias.getString(1)) || incoming.dueAt != alias.getLong(2))
+                                    linkExternal(db, key, linked.id, incoming);
+                                if (updated) result.updated++; else result.unchanged++;
+                                continue;
+                            }
+                        }
+                    }
+                    Task duplicate = duplicateLocked(incoming.title, incoming.dueAt, key);
+                    if (duplicate != null) {
+                        linkExternal(db, key, duplicate.id, incoming);
+                        if (mergeLinked(duplicate, incoming, incoming.title, incoming.dueAt, preserveMissingDeadline))
+                            result.updated++;
+                        else result.unchanged++;
+                        continue;
+                    }
+                    if (key.startsWith("repeat:") && CampusTaskMatch.existing(app, incoming.title, incoming.dueAt) != null) {
+                        result.unchanged++;
+                        continue;
+                    }
+                    db.delete("import_aliases", "import_key=?", new String[]{key});
                     ContentValues values = values(incoming);
                     values.put("import_key", key);
                     values.put("notification_import", 1);
@@ -322,6 +386,36 @@ public final class TaskStore extends SQLiteOpenHelper {
         boolean remove(String key, boolean completed, long dueAt);
     }
 
+    private static void linkExternal(SQLiteDatabase db, String key, String id, Task incoming) {
+        ContentValues alias = new ContentValues();
+        alias.put("import_key", key);
+        alias.put("task_id", id);
+        alias.put("source_title", incoming.title);
+        alias.put("source_due", incoming.dueAt);
+        alias.put("source_label", incoming.source);
+        db.replaceOrThrow("import_aliases", null, alias);
+    }
+
+    /** Keep a user's edits and another feed's authority, while following revisions to a matched local deadline. */
+    private boolean mergeLinked(Task task, Task incoming, String lastTitle, long lastDue, boolean preserveMissingDeadline) {
+        if (!TaskMatch.same(task.title, task.dueAt, lastTitle, lastDue)) return false;
+        boolean local = task.importKey == null || !task.importKey.contains(":");
+        long due = local && !(preserveMissingDeadline && incoming.dueAt == 0) ? incoming.dueAt : task.dueAt;
+        String title = local && task.title.equals(lastTitle) ? incoming.title : task.title;
+        long duration = task.eventDurationMillis > 0 ? task.eventDurationMillis : incoming.eventDurationMillis;
+        String location = task.eventLocation.isEmpty() ? incoming.eventLocation : task.eventLocation;
+        boolean finish = incoming.completed && !task.completed;
+        if (!finish && due == task.dueAt && title.equals(task.title) && duration == task.eventDurationMillis
+                && location.equals(task.eventLocation)) return false;
+        task.title = title;
+        task.dueAt = due;
+        task.eventDurationMillis = duration;
+        task.eventLocation = location;
+        if (finish) { task.completed = true; task.completedAt = System.currentTimeMillis(); }
+        saveLocked(task);
+        return true;
+    }
+
     /**
      * Removes tasks imported under {@code keyPrefix} that {@code filter} picks, e.g. BB assignments
      * the source no longer lists. Unlike a user's delete the keys are not remembered in
@@ -340,8 +434,41 @@ public final class TaskStore extends SQLiteOpenHelper {
                     }
                 }
             }
-            for (String id : ids) delete(id, false);
-            return ids.size();
+            List<String> detached = new ArrayList<>();
+            try (Cursor aliases = getReadableDatabase().rawQuery("SELECT a.import_key,t.completed,a.source_due "
+                    + "FROM import_aliases a JOIN tasks t ON t.id=a.task_id", null)) {
+                while (aliases.moveToNext()) {
+                    String key = aliases.getString(0);
+                    if (key.startsWith(keyPrefix) && filter.remove(key, aliases.getInt(1) != 0, aliases.getLong(2)))
+                        detached.add(key);
+                }
+            }
+            SQLiteDatabase db = getWritableDatabase();
+            List<String> unreferenced = new ArrayList<>();
+            List<String> promoted = new ArrayList<>();
+            db.beginTransaction();
+            try {
+                for (String key : detached) db.delete("import_aliases", "import_key=?", new String[]{key});
+                for (String id : ids) {
+                    // The same event may still belong to another feed. Keep its calendar ID and reminders.
+                    try (Cursor other = db.query("import_aliases", new String[]{"import_key", "source_label"},
+                            "task_id=?", new String[]{id}, null, null, "import_key", "1")) {
+                        if (!other.moveToFirst()) { unreferenced.add(id); continue; }
+                        String key = other.getString(0);
+                        ContentValues owner = new ContentValues();
+                        owner.put("import_key", key);
+                        owner.put("source", other.getString(1));
+                        db.update("tasks", owner, "id=?", new String[]{id});
+                        db.delete("import_aliases", "import_key=?", new String[]{key});
+                        promoted.add(id);
+                    }
+                }
+                db.setTransactionSuccessful();
+            } finally { db.endTransaction(); }
+            for (String id : unreferenced) delete(id, false);
+            for (String id : promoted) integrate(get(id));
+            if (!promoted.isEmpty()) changed();
+            return unreferenced.size();
         }
     }
 
@@ -356,6 +483,24 @@ public final class TaskStore extends SQLiteOpenHelper {
         synchronized (WRITE_LOCK) { return insertLocked(parsed, boundedText, source, true); }
     }
 
+    /** Reposted MessagingStyle messages retain their timestamp, even when the judge's wording changes. */
+    public static String deliveryKey(String source, String text, long receivedAt) {
+        return digest(safe(source) + "\u0000" + receivedAt + "\u0000" + compact(text));
+    }
+
+    public synchronized boolean importedDelivery(String key) {
+        try (Cursor cursor = getReadableDatabase().rawQuery("SELECT 1 FROM imported_deliveries WHERE digest=?", new String[]{key})) {
+            return cursor.moveToFirst();
+        }
+    }
+
+    public synchronized int finishDelivery(String key, List<Task> tasks, String text, String source) {
+        synchronized (WRITE_LOCK) {
+            if (importedDelivery(key)) return 0;
+            return insertLocked(tasks, text, source, true, key).size();
+        }
+    }
+
     private List<Task> importLocked(String text, String source, long receivedAt, boolean notification) {
         List<Task> inserted = new ArrayList<>();
         if (text == null || text.trim().isEmpty()) return inserted;
@@ -368,8 +513,28 @@ public final class TaskStore extends SQLiteOpenHelper {
     }
 
     private List<Task> insertLocked(List<Task> parsed, String boundedText, String source, boolean notification) {
+        return insertLocked(parsed, boundedText, source, notification, null);
+    }
+
+    private List<Task> insertLocked(List<Task> parsed, String boundedText, String source, boolean notification, String delivery) {
         List<Task> inserted = new ArrayList<>();
         SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            insertRows(db, parsed, boundedText, source, notification, inserted);
+            if (delivery != null) {
+                long now = System.currentTimeMillis();
+                db.execSQL("INSERT OR IGNORE INTO imported_deliveries(digest,saved_at) VALUES (?,?)", new Object[]{delivery, now});
+                db.delete("imported_deliveries", "saved_at<?", new String[]{Long.toString(now - 90L * 86400000L)});
+            }
+            db.setTransactionSuccessful();
+        } finally { db.endTransaction(); }
+        for (Task task : inserted) integrate(task);
+        if (!inserted.isEmpty()) changed();
+        return inserted;
+    }
+
+    private void insertRows(SQLiteDatabase db, List<Task> parsed, String boundedText, String source, boolean notification, List<Task> inserted) {
         for (Task task : parsed) {
             if (task == null || inserted.size() >= 100) continue;
             normalize(task);
@@ -390,11 +555,8 @@ public final class TaskStore extends SQLiteOpenHelper {
             // SQLite's UNIQUE index also protects against two listener callbacks racing.
             long rowId = db.insertWithOnConflict("tasks", null, values, SQLiteDatabase.CONFLICT_IGNORE);
             if (rowId == -1) continue;
-            integrate(task);
             inserted.add(task);
         }
-        if (!inserted.isEmpty()) changed();
-        return inserted;
     }
 
     /**
@@ -408,6 +570,14 @@ public final class TaskStore extends SQLiteOpenHelper {
     }
 
     private Task duplicateLocked(String title, long dueAt) {
+        Task stored = duplicateLocked(title, dueAt, null);
+        return stored != null ? stored : CampusTaskMatch.existing(app, title, dueAt);
+    }
+
+    private Task duplicateLocked(String title, long dueAt, String externalKey) {
+        // Separate IDs within an authoritative feed can be two different classes' same-named assignments.
+        String family = externalKey != null && externalKey.contains(":") && !externalKey.startsWith("repeat:")
+                ? externalKey.substring(0, externalKey.indexOf(':') + 1) : null;
         long minute = TaskMatch.minute(dueAt);
         String from = String.valueOf(minute * 60_000L);
         String to = String.valueOf(minute == 0 ? 0 : minute * 60_000L + 59_999L);
@@ -415,7 +585,16 @@ public final class TaskStore extends SQLiteOpenHelper {
                 new String[]{from, to}, null, null, null)) {
             while (cursor.moveToNext()) {
                 Task existing = read(cursor);
-                if (TaskMatch.same(title, dueAt, existing.title, existing.dueAt)) return existing;
+                if (!TaskMatch.same(title, dueAt, existing.title, existing.dueAt)) continue;
+                if (family != null) {
+                    if (existing.importKey != null && existing.importKey.startsWith(family)) continue;
+                    try (Cursor other = getReadableDatabase().rawQuery("SELECT 1 FROM import_aliases "
+                            + "WHERE task_id=? AND substr(import_key,1,length(?))=? AND import_key<>? LIMIT 1",
+                            new String[]{existing.id, family, family, externalKey})) {
+                        if (other.moveToFirst()) continue;
+                    }
+                }
+                return existing;
             }
         }
         return null;
@@ -502,10 +681,15 @@ public final class TaskStore extends SQLiteOpenHelper {
     private static String fingerprint(Task task) {
         String canonical = compact(task.source) + "\u0000" + compact(task.title) + "\u0000"
                 + compact(task.originalText) + "\u0000" + task.dueAt;
+        return digest(canonical);
+    }
+
+    private static String digest(String canonical) {
         try {
             byte[] digest = MessageDigest.getInstance("SHA-256").digest(canonical.getBytes(StandardCharsets.UTF_8));
-            StringBuilder result = new StringBuilder();
-            for (byte item : digest) result.append(String.format(Locale.ROOT, "%02x", item & 0xff));
+            StringBuilder result = new StringBuilder(digest.length * 2);
+            for (byte item : digest) result.append(Character.forDigit((item & 0xff) >>> 4, 16))
+                    .append(Character.forDigit(item & 0x0f, 16));
             return result.toString();
         } catch (NoSuchAlgorithmException impossible) {
             throw new IllegalStateException("SHA-256 unavailable", impossible);

@@ -94,11 +94,19 @@ class CampusSync(
         }
 
         var bb = previous?.bb.orEmpty()
+        var bbCourses = previous?.bbCourses.orEmpty()
         // Only a fresh, complete BB read may tell the app which tasks BB no longer has.
         var bbKnown: Set<String>? = null
+        val cachedNotices = previous?.events.orEmpty().filter { it.kind == EventKind.ANNOUNCEMENT }
         if (includeBb) {
+            var roster: BbCourses? = null
+            var signedIn = false
+            val client = BbClient(http, cas, endpoints.bb)
             try {
-                val read = syncBb(http, cas, now, semester?.firstMonday)
+                client.login()
+                signedIn = true
+                val read = syncBb(client, now, semester?.firstMonday)
+                roster = read.roster
                 bb = read.items
                 bbKnown = read.known
                 val nowLocal = LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(now), CAMPUS_ZONE)
@@ -109,7 +117,41 @@ class CampusSync(
             } catch (e: Exception) {
                 sources += SourceStatus(CampusSnapshot.SOURCE_BB, false, describe(e))
             }
-        }
+            if (signedIn) {
+                try {
+                    val courses = roster ?: client.enrolledCourses().let { all ->
+                        val terms = BbClient.currentTermCodes(today)
+                        BbCourses(all.courses.filter { it.courseId.substringAfterLast('.') in terms }, all.incomplete)
+                    }
+                    bbCourses = if (courses.incomplete) (courses.courses + bbCourses).distinctBy { it.id } else courses.courses
+                    val notices = LinkedHashMap<String, CampusEvent>()
+                    val old = cachedNotices.groupBy { it.bbNotice?.course?.id }
+                    val ids = courses.courses.mapTo(HashSet()) { it.id }
+                    if (courses.incomplete) cachedNotices.filter { it.bbNotice?.course?.id !in ids }.associateByTo(notices) { it.id }
+                    var complete = !courses.incomplete
+                    for (course in courses.courses) {
+                        try {
+                            client.library.announcements(course).mapNotNull { BbNoticeEntry(course, it).event() }
+                                .associateByTo(notices) { it.id }
+                        } catch (e: NeedLoginException) { throw e }
+                        catch (_: Exception) {
+                            complete = false
+                            old[course.id].orEmpty().associateByTo(notices) { it.id }
+                        }
+                    }
+                    events += notices.values
+                    sources += SourceStatus(CampusSnapshot.SOURCE_BB_NOTICES, complete,
+                        if (complete) "${notices.size} 条已标注发布日期的公告" else "部分课程公告更新失败，已保留上次记录", notices.size)
+                } catch (e: NeedLoginException) { throw e }
+                catch (_: Exception) {
+                    events += cachedNotices
+                    sources += SourceStatus(CampusSnapshot.SOURCE_BB_NOTICES, false, "课程公告更新失败，已保留上次记录")
+                }
+            } else {
+                events += cachedNotices
+                sources += SourceStatus(CampusSnapshot.SOURCE_BB_NOTICES, false, "未连接 BB，已保留上次的公告")
+            }
+        } else events += cachedNotices
 
         var tam = previous?.tam
         var tamSyncedAt = previous?.tamSyncedAt ?: 0L
@@ -128,7 +170,7 @@ class CampusSync(
             }
         }
 
-        return CampusSnapshot(now, semester, events.sortedBy { it.start }, sources, bb, tam, tamSyncedAt, bbKnown, youngKnown)
+        return CampusSnapshot(now, semester, events.sortedBy { it.start }, sources, bb, tam, tamSyncedAt, bbKnown, youngKnown, bbCourses)
     }
 
     /**
@@ -137,9 +179,7 @@ class CampusSync(
      * items and for those due between 7 days ago and 30 days ahead (so a just-missed deadline
      * that was in fact submitted gets marked done), at most [MAX_STATUS_CHECKS] pages per sync.
      */
-    private fun syncBb(http: CampusHttp, cas: CasClient, now: Long, firstTeachingMonday: LocalDate?): BbSync {
-        val client = BbClient(http, cas, endpoints.bb)
-        client.login()
+    private fun syncBb(client: BbClient, now: Long, firstTeachingMonday: LocalDate?): BbSync {
         val zonedNow = java.time.Instant.ofEpochMilli(now).atZone(CAMPUS_ZONE)
         val nowLocal = zonedNow.toLocalDateTime()
         var checks = 0
@@ -174,19 +214,23 @@ object SnapshotCodec {
                 put(
                     JSONObject().put("id", e.id).put("kind", e.kind.name).put("title", e.title)
                         .put("start", e.start.toString()).put("end", e.end.toString())
-                        .put("location", e.location).put("detail", e.detail).put("done", e.done),
+                        .put("location", e.location).put("detail", e.detail).put("done", e.done).put("notice", e.bbNotice?.encode()),
                 )
             }
         })
         .put("sources", JSONArray().apply {
             snapshot.sources.forEach { s -> put(JSONObject().put("id", s.id).put("ok", s.ok).put("message", s.message).put("count", s.count)) }
         })
+        .put("bbCourses", JSONArray().apply {
+            snapshot.bbCourses.forEach { put(JSONObject().put("id", it.id).put("code", it.courseId).put("name", it.name)) }
+        })
         .put("bb", JSONArray().apply {
             snapshot.bb.forEach { a ->
                 put(
                     JSONObject().put("id", a.id).put("type", a.sourceType).put("title", a.title).put("course", a.course)
                         .put("due", a.due?.toString() ?: JSONObject.NULL).put("dueSource", a.dueSource.name)
-                        .put("submitted", a.submitted ?: JSONObject.NULL),
+                        .put("submitted", a.submitted ?: JSONObject.NULL).put("courseKey", a.courseKey)
+                        .put("courseCode", a.courseCode).put("contentId", a.contentId).put("instructions", a.instructions),
                 )
             }
         })
@@ -210,7 +254,7 @@ object SnapshotCodec {
                 CampusEvent(
                     e.getString("id"), EventKind.valueOf(e.getString("kind")), e.optString("title"),
                     LocalDateTime.parse(e.getString("start")), LocalDateTime.parse(e.getString("end")),
-                    e.optString("location"), e.optString("detail"), e.optBoolean("done"),
+                    e.optString("location"), e.optString("detail"), e.optBoolean("done"), e.optJSONObject("notice")?.let { BbNoticeEntry.decode(it) },
                 )
             },
             sources = (0 until sources.length()).map { index ->
@@ -225,9 +269,13 @@ object SnapshotCodec {
                         if (a.isNull("due")) null else LocalDateTime.parse(a.getString("due")),
                         if (a.isNull("submitted")) null else a.optBoolean("submitted"),
                         runCatching { BbDueSource.valueOf(a.optString("dueSource")) }.getOrDefault(BbDueSource.BB),
+                        a.optString("courseKey"), a.optString("courseCode"), a.optString("contentId"), a.optString("instructions"),
                     )
                 }
             },
+            bbCourses = root.optJSONArray("bbCourses")?.let { array ->
+                (0 until array.length()).map { array.getJSONObject(it) }.map { BbCourse(it.getString("id"), it.optString("code"), it.optString("name")) }
+            }.orEmpty(),
             tam = root.optJSONObject("tam")?.let(TamCacheCodec::decode),
             tamSyncedAt = root.optLong("tamSyncedAt"),
             youngKnown = root.optJSONArray("youngKnown")?.let { array -> (0 until array.length()).map { array.getString(it) }.toSet() },

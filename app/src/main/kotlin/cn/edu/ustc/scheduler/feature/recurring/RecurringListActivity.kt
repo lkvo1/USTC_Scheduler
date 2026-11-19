@@ -1,6 +1,7 @@
 package cn.edu.ustc.scheduler.feature.recurring
 
 import android.os.Bundle
+import android.content.SharedPreferences
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.clickable
@@ -12,16 +13,24 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import cn.edu.ustc.scheduler.TaskStore
 import cn.edu.ustc.scheduler.campus.CAMPUS_ZONE
 import cn.edu.ustc.scheduler.feature.shell.enableShellEdgeToEdge
+import cn.edu.ustc.scheduler.feature.shell.ShellEmbed
+import cn.edu.ustc.scheduler.feature.task.FormWindow
+import cn.edu.ustc.scheduler.feature.task.LocalWideWindow
+import cn.edu.ustc.scheduler.feature.task.RecurringForm
 import cn.edu.ustc.scheduler.ui.components.EmptyState
 import cn.edu.ustc.scheduler.ui.components.Feedback
 import cn.edu.ustc.scheduler.ui.components.GroupedSection
@@ -33,18 +42,34 @@ import java.util.concurrent.Executors
 
 /**
  * Settings → 重复任务: every repeating task with its pattern, end and what is left; tapping one asks
- * whether to stop it. New rules are created from the task recorder.
+ * whether to stop it. The add action opens the same form as the task recorder.
  */
 class RecurringListActivity : ComponentActivity() {
     private val worker = Executors.newSingleThreadExecutor()
     private var rules by mutableStateOf(emptyList<RecurringRule>())
     private var stopping by mutableStateOf<RecurringRule?>(null)
+    private val changes = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == "rules") rules = RecurringTasks.rules(this)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableShellEdgeToEdge()
+        setContent {
+            val wide = LocalConfiguration.current.screenWidthDp >= ShellEmbed.RAIL_WIDTH_DP
+            CompositionLocalProvider(LocalWideWindow provides wide) { UstcTheme { Screen() } }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        RecurringTasks.preferences(this).registerOnSharedPreferenceChangeListener(changes)
         rules = RecurringTasks.rules(this)
-        setContent { UstcTheme { Screen() } }
+    }
+
+    override fun onStop() {
+        RecurringTasks.preferences(this).unregisterOnSharedPreferenceChangeListener(changes)
+        super.onStop()
     }
 
     override fun onDestroy() {
@@ -66,16 +91,34 @@ class RecurringListActivity : ComponentActivity() {
     @Composable
     private fun Screen() {
         val now = LocalDateTime.now(CAMPUS_ZONE)
-        SubpageScaffold(title = "重复任务", onBack = ::finish) {
+        var adding by rememberSaveable { mutableStateOf(false) }
+        SubpageScaffold(title = "重复任务", onBack = ::finish, actions = {
+            TextButton(onClick = { adding = true }) { Text("添加", color = UstcTheme.colors.onShell) }
+        }) {
             item(key = "list") {
                 if (rules.isEmpty()) {
-                    EmptyState("还没有重复任务", "点“今天”或“日程”的加号，在“手动记录”里打开“重复任务”。")
+                    EmptyState("还没有重复任务", "点右上角“添加”，例如每周一汇报一次进度。")
                 } else {
                     GroupedSection(
-                        footer = "每次只提前加上最近的一次；删掉某一次就是跳过那一周。点一项可以停止它。",
+                        footer = "每次生成未来一周的日程。删除单次日程可以跳过那一次，点选规则可以停止重复。",
                         rows = rules.map { rule -> { RuleRow(rule, now) { stopping = rule } } },
                     )
                 }
+            }
+        }
+        if (adding) {
+            val title = rememberSaveable { mutableStateOf("") }
+            val term = remember { RecurringTasks.term(this) }
+            FormWindow(onDismissRequest = { adding = false }) {
+                RecurringForm("", title, term, onSave = { rule ->
+                    adding = false
+                    val app = applicationContext
+                    worker.execute {
+                        val message = runCatching { TaskStore(app).use { RecurringTasks.save(app, it, rule, false) } }
+                            .fold({ if (it.added) "已添加重复任务" else "这条重复规则已经存在" }, { "保存失败，请重试" })
+                        runOnUiThread { Feedback.show(message) }
+                    }
+                }, onDismiss = { adding = false }, header = {})
             }
         }
         stopping?.let { rule ->
@@ -105,7 +148,8 @@ class RecurringListActivity : ComponentActivity() {
         ) {
             Text(rule.title, style = UstcTheme.typography.bodyLarge, color = colors.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(
-                rule.summary() + if (left > 0) " · 还有 $left 次" else " · 已结束",
+                listOfNotNull(rule.summary(), left?.let { if (it > 0) "还有 $it 次" else "已结束" },
+                    rule.origin.takeIf(String::isNotBlank)).joinToString(" · "),
                 style = UstcTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
                 color = colors.onSurfaceVariant,
                 modifier = Modifier.padding(top = 2.dp),
