@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.core.content.edit
 import cn.edu.ustc.scheduler.feature.shell.enableShellEdgeToEdge
 import cn.edu.ustc.scheduler.triage.LlmConfig
 import cn.edu.ustc.scheduler.triage.LlmProtocol
@@ -52,11 +53,14 @@ object OcrSettings {
         val values = JSONObject().put("provider", config.provider.name).put("base", model.baseUrl.trim())
             .put("model", model.model.trim()).put("key", model.apiKey.trim())
         SecretStore(context).put(MODEL_CONFIG, values.toString())
-        check(prefs(context).edit().putBoolean("enabled", config.enabled).remove("status").commit())
+        // The UI reports a failed disk write; the KTX edit block discards commit's result.
+        @Suppress("UseKtx")
+        val saved = prefs(context).edit().putBoolean("enabled", config.enabled).remove("status").commit()
+        check(saved)
     }
 
     fun status(context: Context): String? = prefs(context).getString("status", null)
-    fun report(context: Context, message: String) = prefs(context).edit().putString("status", message).apply()
+    fun report(context: Context, message: String) = prefs(context).edit { putString("status", message) }
 }
 
 class OcrSettingsActivity : ComponentActivity() {
@@ -94,9 +98,9 @@ class OcrSettingsActivity : ComponentActivity() {
                             val needsModel = config.enabled || model.model.isNotBlank() || model.apiKey.isNotBlank()
                             if (needsModel && (!model.ready || uri == null || uri.scheme != "https" || uri.host.isNullOrBlank() || uri.userInfo != null)) {
                                 error = "请填写有效的 HTTPS 地址、视觉模型名称和 API Key。"
-                            } else if (runCatching { OcrSettings.save(this, config) }.isSuccess) finish()
+                            } else if (runCatching { OcrSettings.save(this@OcrSettingsActivity, config) }.isSuccess) finish()
                             else error = "设置保存失败，请重试。"
-                        }) }), footer = error ?: OcrSettings.status(this))
+                        }) }), footer = error ?: OcrSettings.status(this@OcrSettingsActivity))
                     }
                 }
             }

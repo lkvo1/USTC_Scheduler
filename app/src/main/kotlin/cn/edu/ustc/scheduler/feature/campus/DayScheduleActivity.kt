@@ -32,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.snapshotFlow
@@ -86,7 +87,7 @@ class DayScheduleActivity : ComponentActivity() {
         setContent {
             UstcTheme {
                 val state by CampusRepository.state.collectAsState()
-                var day by rememberSaveable { mutableStateOf(start.toEpochDay()) }
+                var day by rememberSaveable { mutableLongStateOf(start.toEpochDay()) }
                 val date = LocalDate.ofEpochDay(day)
                 val campus = state.snapshot?.events.orEmpty()
                 val taskEvents = remember(campus) { CampusRepository.taskEvents(tasks, campus) }

@@ -4,6 +4,7 @@ import android.content.ContentResolver
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import androidx.core.graphics.scale
 import java.io.ByteArrayOutputStream
 import kotlin.math.max
 
@@ -26,9 +27,10 @@ internal object OcrImages {
 
     fun jpeg(bitmap: Bitmap): ByteArray {
         val longest = max(bitmap.width, bitmap.height)
-        val scaled = if (longest <= EDGE) bitmap else Bitmap.createScaledBitmap(bitmap,
+        val scaled = if (longest <= EDGE) bitmap else bitmap.scale(
             max(1, (bitmap.width.toLong() * EDGE / longest).toInt()),
-            max(1, (bitmap.height.toLong() * EDGE / longest).toInt()), true)
+            max(1, (bitmap.height.toLong() * EDGE / longest).toInt()),
+        )
         return try {
             ByteArrayOutputStream().use { output ->
                 check(scaled.compress(Bitmap.CompressFormat.JPEG, 88, output))
