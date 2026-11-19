@@ -152,6 +152,19 @@ bash scripts/publish-update.sh             # 上传并从公网地址核对
 
 SSH 目标默认是 `bingzi@frp-end.com`、端口 12121、目录 `ustc-scheduler-update/site`，可以用环境变量 `UPDATE_SSH_HOST`、`UPDATE_SSH_PORT`、`UPDATE_REMOTE_DIR` 改。
 
+### 在没有签名密钥的电脑发版
+
+`@wingtings` 可通过 GitHub 草稿 Release 发起应用内发布。先把本次版本号、更新说明和代码合入 `main`，并在该提交运行发版测试。在本机生成未签名安装包后提交给签名机。
+
+```powershell
+.\gradlew.bat :app:assembleRelease
+python scripts/submit-release.py app/build/outputs/apk/release/app-release-unsigned.apk
+```
+
+脚本使用本机登录的 `gh` 创建草稿并附上 APK 与完整提交 SHA。发布机核对草稿作者和附件上传者的 GitHub 用户 ID，检查提交属于 `main`、版本号高于线上版本、包名和版本与提交一致，再签名和上传。提交页面的 `ota-release` 状态显示结果。网络故障会自动重试，验证失败可修正后重新提交。应用内发布完成后，将正式的 `v<版本名>` 标签打在已发布的提交上。
+
+发布任务由签名机上的 Windows 任务计划运行。签名机需保持开机并登录运行发布任务的 Windows 账号。密钥和部署凭据由签名机持有，授权人负责提交的 APK 内容。停止任务或修改签名机配置中的 `operator_id` 可以撤回触发权限。
+
 ## 服务器
 
 frp-end 上的 Docker 容器 `ustc-scheduler-update`：`nginx:1.28-alpine`（从 `m.daocloud.io` 镜像拉取），根文件系统和网站目录都只读，内存上限 64 MB，`--restart unless-stopped`。文件在 `~/ustc-scheduler-update/`：`site/` 是网站根目录，`nginx.conf` 是配置，`tls/` 是自己的证书和私钥（私钥 0600，只在这台机器上）。两个端口都只监听本机：
