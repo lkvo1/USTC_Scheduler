@@ -76,6 +76,13 @@ class BbClient(
         return BbCourses(courses, !read.complete)
     }
 
+    fun submission(courseId: String, contentId: String, sourceType: String, gradeId: String): BbSubmission {
+        val origin = URI(base)
+        val url = (if (contentId.isNotBlank()) BbSubmission.page(origin, courseId, contentId)
+            else BbSubmission.attempt(origin, sourceType, gradeId)).toString()
+        return BbSubmission(url, http.webFormCookies(url))
+    }
+
     fun login() {
         val home = http.get("$base/", followRedirects = false)
         if (home.location?.contains("nginx_auth") == true) passGate()
@@ -275,7 +282,7 @@ class BbClient(
 
     /** True when submitted, false when the upload page shows, null when the page is something else. */
     fun submitted(item: BbAssignment): Boolean? {
-        val r = runCatching { http.get("$base/webapps/calendar/launch/attempt/_${item.sourceType}-${item.id}") }.getOrNull() ?: return null
+        val r = runCatching { http.get(BbSubmission.attempt(URI(base), item.sourceType, item.id).toString()) }.getOrNull() ?: return null
         if (r.code != 200) return null
         return parseStatus(r.body)
     }

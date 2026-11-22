@@ -1,5 +1,8 @@
 package cn.edu.ustc.scheduler.feature.mail
 
+import cn.edu.ustc.scheduler.mail.BbSubmissionReceipt
+import cn.edu.ustc.scheduler.feature.recurring.NotificationSchedules.Delivery
+import cn.edu.ustc.scheduler.feature.triage.AiRetries
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
@@ -193,7 +196,9 @@ object MailRepository {
                 if (message.key in keys(prefs(app))) continue
                 val text = MailText.forTriage(message)
                 val source = MailImport.source(message)
-                val result = cn.edu.ustc.scheduler.feature.triage.AiRetries.mail(app, store, text, source, message.sentAt,
+                val result = if (BbSubmissionReceipt.matches(message.fromName, message.fromAddress, message.subject, message.body)) {
+                    Delivery(0, BbSubmissionReceipt.EXPLANATION)
+                } else AiRetries.mail(app, store, text, source, message.sentAt,
                     address, MailImport.note("", message), { started == generation })
                 added += result.added
                 // Recorded per message, so an interrupted sync does not send the same mail to an AI judge again.

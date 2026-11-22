@@ -108,7 +108,7 @@ class JsonHttp(
     private fun describe(e: IOException): String {
         val m = e.message ?: e.javaClass.simpleName
         return when {
-            m.contains("timed out", true) || m.contains("timeout", true) -> "网络超时"
+            e is java.net.SocketTimeoutException || m.contains("timed out", true) || m.contains("timeout", true) -> "网络超时"
             m.contains("Unable to resolve host") || e is java.net.UnknownHostException -> "域名解析失败，地址填错或没有网络"
             m.contains("Failed to connect") || m.contains("refused", true) -> "无法连接该地址"
             m.contains("SSL", true) || m.contains("CertPath") -> "HTTPS 证书校验失败"

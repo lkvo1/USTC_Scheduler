@@ -2,6 +2,7 @@ package cn.edu.ustc.scheduler.feature.triage
 
 import android.content.Context
 import android.util.Base64
+import cn.edu.ustc.scheduler.mail.BbSubmissionReceipt
 import cn.edu.ustc.scheduler.ReminderReceiver
 import cn.edu.ustc.scheduler.Task
 import cn.edu.ustc.scheduler.TaskStore
@@ -22,7 +23,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.function.BooleanSupplier
 
 object AiRetries {
-    private const val WAITING = "已保存，等待联网后重新识别"
+    private const val WAITING = "已保存，等待 AI 重试"
     private val working = ConcurrentHashMap.newKeySet<String>()
     private fun input(kind: String, source: String, at: Long, text: String) =
         JSONObject().put("kind", kind).put("source", source).put("at", at).put("text", text)
@@ -46,11 +47,13 @@ object AiRetries {
         if (TriageService.load(context).mode != TriageMode.LLM) return NotificationSchedules.receive(context, store, text, source, at, allowed) {
             listOf(it, note).filter(String::isNotBlank).joinToString("；")
         }
-        val data = input("mail", source, at, text).put("account", account).put("note", note)
+        // MailRepository checks the original subject before MailText removes reply/forward prefixes.
+        val data = input("mail", source, at, text).put("account", account).put("note", note).put("receiptChecked", true)
         return auto(context, store, data, id(data), allowed)
     }
     fun picture(context: Context, store: TaskStore, bytes: ByteArray, source: String, at: Long, pkg: String, group: String, allowed: BooleanSupplier): Delivery {
         val data = input("picture", source, at, "").put("pkg", pkg).put("group", group)
+            .put("requireAi", TriageService.load(context).mode == TriageMode.LLM)
         val key = id(data, photoId(bytes))
         if (store.importedDelivery(key)) return Delivery(0, "图片已识别")
         data.put("photo", Base64.encodeToString(bytes, Base64.NO_WRAP))
@@ -63,7 +66,7 @@ object AiRetries {
             return Delivery(0, "这条消息已处理")
         if (!queue(context, key, data) || !working.add(key)) return Delivery(0, WAITING)
         try {
-            return perform(context, store, data, key) { allowed.asBoolean && RetryStore.get(context).exists(key) }
+            return perform(context, store, data, key, retry = false) { allowed.asBoolean && RetryStore.get(context).exists(key) }
         } catch (e: InterruptedException) {
             Thread.currentThread().interrupt()
             return Delivery(0, WAITING)
@@ -78,7 +81,7 @@ object AiRetries {
         queue(context, id(data), data)
     }
     fun draftPicture(context: Context, bytes: ByteArray, text: String, at: Long) {
-        val data = input("draftPicture", "图片识别", at, text).put("photo", Base64.encodeToString(bytes, Base64.NO_WRAP))
+        val data = input("draftPicture", "图片识别", at, text).put("requireAi", TriageService.load(context).mode == TriageMode.LLM).put("photo", Base64.encodeToString(bytes, Base64.NO_WRAP))
         queue(context, id(data, photoId(bytes)), data)
     }
     internal fun webpage(context: Context, key: String, data: JSONObject) {
@@ -94,17 +97,31 @@ object AiRetries {
         else -> true
     }
 
-    private fun perform(context: Context, store: TaskStore, d: JSONObject, key: String, allowed: BooleanSupplier): Delivery {
+    private fun perform(context: Context, store: TaskStore, d: JSONObject, key: String, retry: Boolean, allowed: BooleanSupplier): Delivery {
         val db = RetryStore.get(context)
         val kind = d.getString("kind")
         if (!allowed.asBoolean) return Delivery(0, "已停止导入")
+        if (kind == "mail" && !d.optBoolean("receiptChecked")) {
+            val text = d.getString("text")
+            val sender = d.getString("source").substringAfter(" · ")
+            if (BbSubmissionReceipt.matches(sender, "", text.substringBefore('\n'), text.substringAfter('\n', ""))) {
+                db.remove(key)
+                return Delivery(0, BbSubmissionReceipt.EXPLANATION)
+            }
+        }
         if (kind == "page") {
             val added = PageChecks.retry(context, store, d) { check(allowed.asBoolean) }
             db.remove(key)
             return Delivery(added, "已重新识别网页")
         }
+        if (kind == "notice" && BbSubmissionReceipt.isMailClient(d.optString("pkg")) &&
+            BbSubmissionReceipt.preview(d.optString("group"), d.getString("text"))) {
+            db.remove(key)
+            return Delivery(0, BbSubmissionReceipt.EXPLANATION)
+        }
         val mode = TriageService.load(context).mode
-        if (kind in setOf("notice", "mail", "draft") && mode != TriageMode.LLM) throw IllegalStateException("等待启用 AI 识别")
+        val requireAi = kind in setOf("notice", "mail", "draft") || d.optBoolean("requireAi", mode == TriageMode.LLM)
+        if (requireAi && mode != TriageMode.LLM) throw IllegalStateException("等待启用 AI 识别")
         val source = d.getString("source")
         val at = d.getLong("at")
         var text = d.getString("text")
@@ -118,7 +135,7 @@ object AiRetries {
             db.replace(key, d)
         }
         if (kind == "draft" || kind == "draftPicture") {
-            val result = TriageService.judgePasted(context, text, source, at)
+            val result = TriageService.judgePasted(context, text, source, at, requireAi)
             check(result.error == null)
             check(allowed.asBoolean)
             d.put("tasks", JSONArray().apply { result.tasks.forEach { t -> put(JSONObject().put("title", t.title).put("due", t.dueAt)
@@ -127,7 +144,7 @@ object AiRetries {
             return Delivery(0, "识别结果待确认")
         }
         val result = if (text.isBlank()) Delivery(0, "图片中没有可读文字") else NotificationSchedules.receive(context, store, text, source, at, allowed,
-            requireAiSuccess = mode == TriageMode.LLM) { listOf(it, d.optString("note")).filter(String::isNotBlank).joinToString("；") }
+            requireAiSuccess = requireAi || mode == TriageMode.LLM, retry = retry) { listOf(it, d.optString("note")).filter(String::isNotBlank).joinToString("；") }
         check(allowed.asBoolean)
         if (kind == "picture") store.finishDelivery(key, emptyList(), "", source)
         db.remove(key)
@@ -150,7 +167,7 @@ object AiRetries {
         try {
             val data = db.read(key) ?: return
             if (!permitted(context, data)) { db.remove(key); return }
-            val result = perform(context, store, data, key) { !stopped() && !Thread.currentThread().isInterrupted && db.exists(key) && permitted(context, data) }
+            val result = perform(context, store, data, key, retry = true) { !stopped() && !Thread.currentThread().isInterrupted && db.exists(key) && permitted(context, data) }
             if (result.added > 0) runCatching { ReminderReceiver.notifyImported(context, data.optString("source", "重新识别"), result.added) }
         } catch (e: InterruptedException) {
             Thread.currentThread().interrupt()

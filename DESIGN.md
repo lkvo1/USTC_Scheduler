@@ -400,7 +400,7 @@ Material segmented buttons: equal-width segments in one 20dp-radius outlined con
 
 ### Lists
 - **Grouped section (`GroupedSection`):** brand-green `title-small` heading, rows on the ground separated by 1dp hairlines inset 16dp, optional `body-small` footnote. No card.
-- **Rows:** `ToggleRow` (whole row toggles a Material switch), `NavigationRow` (whole row is the target, optional trailing value, no chevron), `InfoRow` (read-only title and value), `ActionRow` (brand-green `title-small`, urgent when destructive). All at least 56dp tall.
+- **Rows:** `ToggleRow` (whole row toggles a Material switch), `NavigationRow` (whole row opens, optional value and trailing chevron), `InfoRow` (read-only title and value), `ActionRow` (a content-width button with a minimum 48dp target). Use tonal mint for actions, solid brand green for the main save action, and the urgent palette for destructive actions. All at least 56dp tall.
 - **Task row:** a 48dp `CheckCircle` (22dp visual; unchecked ring in its urgency color, checked fills brand green with a white check), title and source, trailing due label with tabular figures. A task ticked today stays in place with a 1dp strike-through and muted ink until the day ends.
 
 ### Inputs / Fields
@@ -416,6 +416,8 @@ Material outlined text fields (`OutlinedTextField`) with no fill, an 8dp radius 
 ### Courses and documents
 
 The course header carries the course name and the sidebar toggle. The course index groups enrolments by term. Current courses are visible on entry. History expands on demand and during a matching search. Rows show the course name, term and class code. The sidebar lists 公告, 作业, 课程资源 and 成绩 with a tonal selection. It expands horizontally and collapses into the section menu above the grid. Narrow screens stack each sidebar icon over its label. Wide screens place them side by side.
+
+The assignment detail has a visible submission button. The school’s form provides the editor, file picker and receipt. Returning to the detail refreshes the attempt status.
 
 Grade rows pair the published value with its assessment title and possible points. Use the secondary text color for pending or exempt results.
 

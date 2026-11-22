@@ -80,8 +80,8 @@ fun MailAccountScreen(
         item(key = "account") {
             GroupedSection(
                 header = "账号",
-                footer = "密码要用网页版生成的客户端专用密码，不是登录网页版的密码。密码用 Android Keystore 加密保存在本机。" +
-                    "连续登录失败可能被学校邮件系统暂时禁止，所以密码被拒后不会自动重试。",
+                footer = "请使用网页版生成的客户端专用密码。密码在本机加密保存。" +
+                    "密码被拒后暂停同步，以免锁定账号。",
                 rows = listOf(
                     {
                         Field(
@@ -110,11 +110,11 @@ fun MailAccountScreen(
             item(key = "sync") {
                 GroupedSection(
                     header = "同步",
-                    footer = "只读收件箱：不标为已读、不删除、不下载附件。第一次看最近 7 天的邮件，之后只看新邮件，每次最多 30 封。" +
-                        "打开“今天”或“日程”页时，距上次同步超过 30 分钟会自动同步。识别出的任务和通知导入的一样写日历、截止前 15 分钟提醒；" +
-                        "删掉的任务，同一封邮件不会再导入。" +
-                        if (triageMode == TriageMode.KEYWORD) "现在用关键词规则识别，邮件内容不离开手机。"
-                        else "现在的任务识别方式是“${triageMode.label}”，邮件主题和正文（最多 ${MailText.LIMIT} 字）会发送到你配置的服务。",
+                    footer = "首次读取近 7 天的邮件，此后每次最多读取 30 封新邮件。保留已读状态和附件。" +
+                        "距上次同步超过 30 分钟，打开“今天”或“日程”会自动收取。" +
+                        "BB 作业回执自动跳过。" +
+                        if (triageMode == TriageMode.KEYWORD) "关键词识别在本机运行。"
+                        else "邮件主题和正文（最多 ${MailText.LIMIT} 字）会发送给${triageMode.label}。",
                     rows = buildList {
                         add { ValueRow("邮箱", state.address) }
                         add {
@@ -136,7 +136,7 @@ fun MailAccountScreen(
                 item(key = "log") {
                     GroupedSection(
                         header = "最近处理的邮件",
-                        footer = "这里只记发件人、主题和识别结果，不保存邮件正文。",
+                        footer = "记录仅含发件人、主题和处理结果。",
                         rows = buildList { state.log.forEach { entry -> add { LogRow(entry) } } },
                     )
                 }

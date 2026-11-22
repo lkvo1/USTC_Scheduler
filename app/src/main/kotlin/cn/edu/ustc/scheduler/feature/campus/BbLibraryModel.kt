@@ -169,6 +169,13 @@ class BbLibraryModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
+    internal fun refreshAfterSubmission() {
+        if (version != CampusRepository.accountVersion) { resume(); return }
+        val item = (mutable.value.item as? BbItem.Homework)?.value?.assignment ?: return
+        mutable.update { it.copy(loaded = it.loaded - BbSection.GRADES) }
+        homework(item.copy(submitted = null))
+    }
+
     internal fun preview(resource: BbResource) {
         reset(mutable.value.copy(preview = resource, localFile = null, busy = null, message = null, problem = false))
         prepared[resource.path]?.takeIf { it.file.isFile }?.let { file ->

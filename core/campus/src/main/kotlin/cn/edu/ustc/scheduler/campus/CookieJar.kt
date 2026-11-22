@@ -16,6 +16,8 @@ class CookieJar(private val clock: () -> Long = System::currentTimeMillis) {
         val value: String,
         val domain: String,
         val hostOnly: Boolean,
+        val issuer: String,
+        val httpOnly: Boolean,
         val path: String,
         val secure: Boolean,
         val expiresAt: Long?,
@@ -26,7 +28,7 @@ class CookieJar(private val clock: () -> Long = System::currentTimeMillis) {
     @Synchronized
     fun set(url: String, name: String, value: String) {
         val u = URL(url)
-        store(Cookie(name, value, u.host.lowercase(), true, "/", u.protocol == "https", null))
+        store(Cookie(name, value, u.host.lowercase(), true, u.host.lowercase(), true, "/", u.protocol == "https", null))
     }
 
     /** Applies one Set-Cookie header received from [url]. Malformed headers are ignored. */
@@ -42,6 +44,7 @@ class CookieJar(private val clock: () -> Long = System::currentTimeMillis) {
         var domain: String? = null
         var path: String? = null
         var secure = false
+        var httpOnly = false
         var maxAge: Long? = null
         var expires: Long? = null
         for (attribute in parts.drop(1)) {
@@ -51,6 +54,7 @@ class CookieJar(private val clock: () -> Long = System::currentTimeMillis) {
                 "domain" -> domain = raw.removePrefix(".").lowercase(Locale.ROOT).takeIf { it.isNotEmpty() }
                 "path" -> path = raw.takeIf { it.startsWith("/") }
                 "secure" -> secure = true
+                "httponly" -> httpOnly = true
                 "max-age" -> maxAge = raw.toLongOrNull()
                 "expires" -> expires = runCatching {
                     ZonedDateTime.parse(raw, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant().toEpochMilli()
@@ -64,7 +68,7 @@ class CookieJar(private val clock: () -> Long = System::currentTimeMillis) {
             maxAge != null -> clock() + maxAge * 1000
             else -> expires
         }
-        val cookie = Cookie(name, value, domain ?: host, domain == null, path ?: defaultPath(u.path), secure, expiresAt)
+        val cookie = Cookie(name, value, domain ?: host, domain == null, host, httpOnly, path ?: defaultPath(u.path), secure, expiresAt)
         store(cookie)
     }
 
@@ -86,6 +90,15 @@ class CookieJar(private val clock: () -> Long = System::currentTimeMillis) {
     @Synchronized
     fun value(url: String, name: String): String? =
         header(url)?.split("; ")?.firstOrNull { it.substringBefore('=') == name }?.substringAfter('=')
+
+    /** Host-only, session-only copies of cookies issued by the form's own HTTPS site. */
+    @Synchronized internal fun webFormCookies(url: String): List<String> {
+        val site = URL(url)
+        require(site.protocol == "https")
+        val now = clock()
+        return cookies.filter { it.issuer == site.host && (it.expiresAt == null || it.expiresAt > now) }
+            .map { c -> "${c.name}=${c.value}; Path=${c.path}; Secure" + if (c.httpOnly) "; HttpOnly" else "" }
+    }
 
     private fun store(cookie: Cookie) {
         cookies.removeAll { it.name == cookie.name && it.domain == cookie.domain && it.path == cookie.path }

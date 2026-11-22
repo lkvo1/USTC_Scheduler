@@ -61,7 +61,7 @@ internal class BbClassic(private val http: CampusHttp, private val origin: URI) 
 
     /** Learn 3300 exposes the signed-in student's released grade on the submission history page. */
     fun review(course: BbCourse, item: BbAssignment): BbReview? {
-        val launch = origin.resolve("/webapps/calendar/launch/attempt/_" + CampusHttp.encode(item.sourceType) + "-" + CampusHttp.encode(item.id))
+        val launch = BbSubmission.attempt(origin, item.sourceType, item.id)
         val response = try { http.get(launch.toString()) } catch (_: java.io.IOException) { return null }
         val actual = URI(response.url)
         if (response.code != 200 || actual.scheme != origin.scheme || actual.rawAuthority != origin.rawAuthority ||
@@ -106,8 +106,7 @@ internal class BbClassic(private val http: CampusHttp, private val origin: URI) 
 
     /** Older Learn releases expose classic assignment files only on the assignment's read page. */
     fun assignmentFiles(course: BbCourse, id: String, title: String): List<BbResource> {
-        val uri = origin.resolve("/webapps/assignment/uploadAssignment?course_id=" + CampusHttp.encode(course.id) +
-            "&content_id=" + CampusHttp.encode(id) + "&mode=view")
+        val uri = BbSubmission.page(origin, course.id, id)
         val page = page(uri)
         val sections = page.select("#assignmentInformation, #assignmentInfo, #assignmentFiles, #assignAttachments, " +
             "#instructions, #instructionText, .assignmentInformation, .assignmentInfo")

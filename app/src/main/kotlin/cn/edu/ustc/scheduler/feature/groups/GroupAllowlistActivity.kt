@@ -74,7 +74,7 @@ fun GroupAllowlistScreen(
         item(key = "mode") {
             GroupedSection(
                 footer = if (selectedOnly) {
-                    "只有下方勾选的群会被提取任务。没有群名的通知（如部分私聊）不会导入。"
+                    "只处理勾选的群，跳过没有群名的通知。"
                 } else {
                     "“监听的应用”里所有会话带任务语义的通知都会被提取。打开后可以只保留需要的群。"
                 },
@@ -117,7 +117,7 @@ fun GroupAllowlistScreen(
             }
             item(key = "clear") {
                 GroupedSection(
-                    footer = "清空后，已勾选的群仍然生效，再次收到通知时会重新出现。",
+                    footer = "清空列表会保留勾选。收到新通知后，群会再次显示。",
                     rows = listOf({ ActionRow(title = "清空最近出现的群", onClick = onClearRecent, destructive = true) }),
                 )
             }

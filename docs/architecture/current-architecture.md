@@ -94,12 +94,13 @@ flowchart LR
 | `feature.listen.ListenApps`、`ListenAppsActivity` | `:app` | Kotlin + Compose | 监听哪些应用；应用名作为来源标签 |
 | `campus.CasClient`、`EamsClient`、`ExamParser`、`YoungClient`、`CampusSync` | `:core:campus` | Kotlin | 用 TGC 换票据登录教务和第二课堂；课表、教学周、考试安排、第二课堂活动；`CampusSync` 依次跑各数据源，单个失败保留上次结果 |
 | `campus.BbClient` | `:core:campus` | Kotlin | BB 登录（校外网关、统一身份认证）、按学期读作业、提交状态与可访问选课。课程页从 `BbLibrary` 读取当前学生的各项成绩，兼容 Original 学生成绩页。提醒同步的退路是日程表 |
+| `campus.BbSubmission`、`feature.campus.BbSubmissionActivity` | `:core:campus`、`:app` | Kotlin | 课程里的学生表单复用 BB 会话，支持文本和系统文件选择器。提交次数和回执由学校确认。返回课程后重新读取提交状态。 |
 | `feature.campus.CampusRepository`、`CasLoginActivity`、`CredentialVault`、`ExamTasks`、`BbCleanup` | `:app` | Kotlin（登录页是 View） | 校园同步的单线程入口（`StateFlow<CampusState>`，JSON 快照缓存）、WebView 登录、Keystore 加密保存 TGC 和学号密码、考试和 BB 作业变成任务、BB 上没有了的作业移除 |
 | `campus.CasLogin` | `:core:campus` | Kotlin | 用学号密码登录统一身份认证（AES 加密密码后提交），给“过期后自动重新登录”用，见 [校园账号与数据源](../modules/ustc-sources.md) |
 | `triage.TriageEngine`、`KeywordJudge`、`LlmJudge`、`JevJudge`、`JsonHttp` | `:core:triage` | Kotlin | 通知任务识别：关键词规则、AI 接口（OpenAI 兼容 / Anthropic / Gemini）、Jev（OpenRouter 或 TypeSafe 兼容网关） |
 | `feature.triage.TriageService`、`TriageSettingsActivity`、`SecretStore` | `:app` | Kotlin + Compose | 识别设置、识别记录、加密保存 API 密钥和邮箱专用密码 |
 | `mail.MailClient`、`ImapSession`、`Mime`、`MailText`、`TlsConnector` | `:core:mail` | Kotlin | 只读 IMAP：登录、`EXAMINE INBOX`、按 UID 增量搜索、只取正文部分；MIME 解码和正文清理，见 [邮箱日程](../modules/mail.md) |
-| `feature.mail.MailRepository`、`MailImport`、`MailAccountActivity` | `:app` | Kotlin + Compose | 邮箱账号和同步，新邮件交给 `TriageService` 再由 `importParsedNotification` 入库；设置里的“科大邮箱”页 |
+| `feature.mail.MailRepository`、`MailImport`、`MailAccountActivity` | `:app` | Kotlin + Compose | 邮箱账号和同步，先过滤 BB 作业提交回执，其余新邮件交给 `TriageService` 再由 `importParsedNotification` 入库；设置里的“科大邮箱”页 |
 | `feature.groups.GroupAllowlistPolicy` | `:app` | Kotlin | 群白名单的纯逻辑：模式判断、最近列表维护 |
 | `feature.groups.GroupAllowlistStore` | `:app` | Kotlin | 群白名单存储（`group_allowlist`），给 Java 调用的 `@JvmStatic` 入口 |
 | `feature.groups.GroupAllowlistActivity` | `:app` | Kotlin + Compose | 群白名单设置页 |
@@ -171,7 +172,7 @@ int priority;   // 1 高，2 中，3 低
 | --- | --- |
 | `campus_prefs` | 校园同步的开关（`bb_enabled`、`tam_enabled`）和自动重新登录的状态（`auto_login_blocked`、`auto_login_error`） |
 | `campus_vault` | `CredentialVault`：Keystore 加密的 `SOURCEID_TGC`，开启自动重新登录时还有学号密码 |
-| `recognition_retry.db` | AI 等待重试和待用户确认的数据。每条内容 AES-GCM 加密，系统后台任务按原接收时刻重试，成功后去重入库或等待手动确认 |
+| `recognition_retry.db` | AI 等待重试和待用户确认的数据。每条内容 AES-GCM 加密。AI 首次失败后进入等待状态，系统后台任务使用 AI 按原接收时刻重试，成功后去重入库或等待手动确认 |
 | `triage`、`triage_secrets` | 任务与图片识别的共享接口配置和识别记录。Keystore 加密的 API 密钥和邮箱专用密码（`SecretStore`） |
 | `listen_apps` | 监听哪些应用 |
 | `recurring` | 重复任务的规则（0.12.0），见 [重复任务](../modules/recurring-tasks.md) |

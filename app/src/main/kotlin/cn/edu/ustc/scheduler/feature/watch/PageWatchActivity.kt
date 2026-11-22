@@ -82,7 +82,7 @@ class PageWatchActivity : ComponentActivity() {
                     { NavigationRow("共享识别模型", value = model, onClick = {
                         startActivity(Intent(this@PageWatchActivity, TriageSettingsActivity::class.java))
                     }) },
-                ), footer = "首次读取记录当前页面。之后将新增或修改的文字及相邻上下文发送给所选模型，识别出的日程自动加入。后台检查时间由 Android 安排。")
+                ), footer = "首次检查记录当前内容。之后只把变化的文字和上下文发给模型，新日程自动添加。检查时间由系统安排。")
             }
             watches.forEach { watch ->
                 item(key = watch.id) {

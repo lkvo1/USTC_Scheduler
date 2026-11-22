@@ -10,6 +10,7 @@ public class PostReceiver extends BroadcastReceiver {
         String text=i.getStringExtra("text");if(text==null)text="明天18:00前提交自动测试实验报告";
         String title=i.getStringExtra("title");if(title==null)title="自动测试 · 课程群";
         Notification.Builder b=new Notification.Builder(c,"fixture").setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(title).setContentText(text).setStyle(new Notification.BigTextStyle().bigText(text)).setWhen(System.currentTimeMillis());
+        if(i.getBooleanExtra("mail",false)) b.setCategory(Notification.CATEGORY_EMAIL);
         String mode=i.getStringExtra("mode");
         String second=i.getStringExtra("text2");if(second==null)second="明天19:00前提交第二项自动测试报告";
         if("inbox".equals(mode)){

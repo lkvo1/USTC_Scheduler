@@ -1,4 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
-    <application android:networkSecurityConfig="@xml/debug_network_security" tools:replace="android:networkSecurityConfig" />
+    <application android:networkSecurityConfig="@xml/debug_network_security" tools:replace="android:networkSecurityConfig">
+        <activity android:name=".BbFormFixtureActivity" android:exported="true" android:permission="android.permission.DUMP"
+            android:label="合成 BB 作业" android:windowSoftInputMode="adjustResize" />
+    </application>
     <instrumentation android:name=".DeviceChecks" android:targetPackage="cn.edu.ustc.scheduler" android:label="蜗壳真机自检"/>
 </manifest>

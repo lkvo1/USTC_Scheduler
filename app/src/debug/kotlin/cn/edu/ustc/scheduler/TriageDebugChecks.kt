@@ -100,23 +100,31 @@ object TriageDebugChecks {
     }
 
     /** Only the named synthetic notification can be inspected or retried by this check. */
-    @JvmStatic fun retryFixture(context: Context, store: TaskStore, args: Bundle): String {
+    @JvmStatic fun retryFixture(context: Context, args: Bundle): String {
         val marker = requireNotNull(args.getString("marker"))
         require(Regex("TRG[0-9A-F]{8}").matches(marker))
         val db = cn.edu.ustc.scheduler.feature.triage.RetryStore.get(context)
-        val key = db.ids(false).single { id -> db.read(id)?.let { d ->
+        val matching = db.ids(false).filter { id -> db.read(id)?.let { d ->
             d.optString("pkg") == FIXTURE && d.optString("kind") == "notice" && marker in d.optString("text")
         } == true }
+        val action = args.getString("action")
+        if (action == "finished") {
+            check(matching.isEmpty())
+            return "PASS: retry_fixture\n"
+        }
+        val key = matching.single()
         db.readableDatabase.rawQuery("SELECT input,attempts,due FROM jobs WHERE id=?", arrayOf(key)).use {
             check(it.moveToFirst() && !String(it.getBlob(0), Charsets.ISO_8859_1).contains(marker))
             check(it.getInt(1) > 0 && it.getLong(2) > System.currentTimeMillis())
         }
-        when (args.getString("action")) {
-            "recover" -> {
+        when (action) {
+            "due" -> {
                 val model = TriageService.load(context).llm
                 require(java.net.URI(model.baseUrl).host == "127.0.0.1" && model.model == "fake-model" && model.apiKey == "fake-key")
-                cn.edu.ustc.scheduler.feature.triage.AiRetries.retryOne(context, store, key) { false }
-                check(!db.exists(key))
+                // The system job is forced by the host. Protect unrelated data on shared test devices.
+                require(db.pending() == 1)
+                db.writableDatabase.execSQL("UPDATE jobs SET due=0 WHERE id=?", arrayOf(key))
+                cn.edu.ustc.scheduler.feature.triage.RecognitionRetryJob.schedule(context)
             }
             "discard" -> db.remove(key)
         }
@@ -200,7 +208,7 @@ object TriageDebugChecks {
     /** The decision log (source label, mode, result; no text) for the script to compare. */
     @JvmStatic
     fun log(context: Context): String = buildString {
-        TriageService.log(context).forEach { append("LOG ").append(it.mode).append(" | task=").append(it.isTask).append(" | n=").append(it.count).append(" | ").append(it.explanation).append('\n') }
+        TriageService.log(context).forEach { append("LOG ").append(it.mode).append(" | task=").append(it.isTask).append(" | n=").append(it.count).append(" | waiting=").append(it.waiting).append(" | ").append(it.explanation).append('\n') }
         append("PASS: triage_log\n")
     }
 }

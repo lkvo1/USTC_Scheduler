@@ -116,6 +116,7 @@ internal fun SettingsLink(glyph: Glyph, title: String, value: String? = null, su
     SettingsLine(glyph, title, subtitle, action, destructive) {
         if (value != null) Text(value, style = UstcTheme.typography.bodySmall, color = valueColor ?: UstcTheme.colors.onSurfaceVariant,
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 144.dp))
+        if (onClick != null) cn.edu.ustc.scheduler.ui.components.RowChevron()
     }
 }
 

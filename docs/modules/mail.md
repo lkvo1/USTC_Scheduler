@@ -2,6 +2,10 @@
 
 从科大邮箱（Coremail）的收件箱读新邮件，识别里面的任务和截止时间，写进日程。调研和方案对比见 [邮箱日程调研](../third%20party%20techniques/mail-schedule.md)。
 
+## BB 作业回执（0.18.0）
+
+对自动发来的「Submission received」「作业提交回执」等确认邮件，收件箱会记录「BB 作业提交回执，已跳过」。过滤发生在关键词、Jev、AI 和重试队列之前，结合发件人、回执主题与确认信息判断。老师发的作业、退回修改和补交要求仍按所选方式处理。旧版已排队的回执在重试时也会核对。监听邮件应用时，同样检查通知预览。
+
 ## 负责什么，不负责什么
 
 - 负责：保存邮箱地址和客户端专用密码；按需同步，只读收件箱；把邮件变成纯文本交给任务识别；记住处理过的邮件。
@@ -81,7 +85,8 @@ SharedPreferences `mail`：
 
 ## 测试和验收
 
-- `:core:mail` 20 条：`MailClientTest` 9 条对着 `FakeImapServer`（欢迎语、能力列表、登录失败的文字照 2026-10-15 探测到的真实服务器写）测只读、增量、`UIDVALIDITY` 变化、数量上限、密码错误、字面量和转义密码、连接失败、地址规范化；`MimeTest` 6 条；`MailTextTest` 5 条。
+- `BbSubmissionReceiptTest` 覆盖中英文提交回执、包含截止时间的回执、老师的回复和要求重新提交的邮件。
+- 原有 `:core:mail` 20 条：`MailClientTest` 9 条对着 `FakeImapServer`（欢迎语、能力列表、登录失败的文字照 2026-10-15 探测到的真实服务器写）测只读、增量、`UIDVALIDITY` 变化、数量上限、密码错误、字面量和转义密码、连接失败、地址规范化；`MimeTest` 6 条；`MailTextTest` 5 条。
 - `:app` 的 `MailImportTest` 5 条，包括转发的通知经关键词规则得到 10 月 30 日的任务、回复里引用的旧截止时间不会变成任务。
 - 2026-10-15 用 `MailClient` 和 `TlsConnector` 连真实的 `mail.ustc.edu.cn:993`，用不存在的账号登录一次：TLS 握手、`ID`、`LOGIN` 被拒变成 `MailAuthException` 都正常；用证书不符的地址连接在握手时被拒。
 - 真实账号登录、真实邮件的解析、真机上的页面和通知都**未验证**，见 [验收状态](../testing/acceptance.md) 的 B18。

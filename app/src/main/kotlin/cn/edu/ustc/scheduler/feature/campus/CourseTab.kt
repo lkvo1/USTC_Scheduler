@@ -55,6 +55,7 @@ import java.time.format.DateTimeFormatter
 class CourseTab(private val activity: ComponentActivity) {
     private val model by lazy { ViewModelProvider(activity)[BbLibraryModel::class.java] }
     private val directory = activity.registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { model.download(it) }
+    private val submissionForm = activity.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { model.refreshAfterSubmission() }
     private var active by mutableStateOf(false)
     private var page: ComposeView? = null
 
@@ -139,7 +140,11 @@ class CourseTab(private val activity: ComponentActivity) {
                     item != null -> holder.SaveableStateProvider("item/" + course?.id + "/" + state.section.name + "/" +
                         (if (item is BbItem.Notice) item.value.id else (item as BbItem.Homework).value.assignment.id)) {
                         ItemDetail(item, state.busy != null, onFile = model::preview, onSave = { download(listOf(it)) },
-                            saving = state.transfer != null, onShare = { title, body -> BbFiles.sendText(activity, title, body) })
+                            saving = state.transfer != null, onShare = { title, body -> BbFiles.sendText(activity, title, body) },
+                            onSubmit = { a -> submissionForm.launch(Intent(activity, BbSubmissionActivity::class.java)
+                                .putExtra("course", course?.id).putExtra("content", a.contentId).putExtra("title", a.title)
+                                .putExtra("sourceType", a.sourceType).putExtra("grade", a.id)
+                                .putExtra("account", version)) })
                     }
                     course != null -> holder.SaveableStateProvider("course/" + course.id) {
                         CourseFinder(state, model, sidebar) { download(state.files.filter { it.path in state.selected }) }
@@ -377,7 +382,7 @@ private fun FinderTile(title: String, subtitle: String?, glyph: BbGlyph, selecte
 }
 
 @Composable
-private fun ItemDetail(item: BbItem, loading: Boolean, onFile: (BbResource) -> Unit, onSave: (BbResource) -> Unit, saving: Boolean, onShare: (String, String) -> Unit) {
+private fun ItemDetail(item: BbItem, loading: Boolean, onFile: (BbResource) -> Unit, onSave: (BbResource) -> Unit, saving: Boolean, onShare: (String, String) -> Unit, onSubmit: (BbAssignment) -> Unit) {
     val notice = (item as? BbItem.Notice)?.value
     val work = (item as? BbItem.Homework)?.value
     val a = work?.assignment
@@ -394,6 +399,9 @@ private fun ItemDetail(item: BbItem, loading: Boolean, onFile: (BbResource) -> U
                 else listOfNotNull(submission(a?.submitted), a?.due?.let { "截止 " + it.format(minute) }).joinToString(" · ")
             Text(meta, Modifier.padding(vertical = 8.dp), style = UstcTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             Row(Modifier.horizontalScroll(rememberScrollState())) {
+                if (a != null) FilledTonalButton(onClick = { onSubmit(a) }, enabled = !loading) {
+                    Text(if (a.submitted == true) "查看提交记录" else "提交作业")
+                }
                 TextButton(onClick = { onShare(title, body) }) { Text("转发正文") }
             }
             HorizontalDivider(color = colors.hairline)

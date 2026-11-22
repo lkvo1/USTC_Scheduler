@@ -23,7 +23,9 @@ data class TriageResult(
     val error: String? = null,
     val fallback: Boolean = false,
     val skippedByPrefilter: Boolean = false,
-)
+) {
+    val needsAiRetry: Boolean get() = decidedBy == TriageMode.LLM && error != null
+}
 
 /** Mode 1. */
 object KeywordJudge {
@@ -348,9 +350,9 @@ class JevJudge(private val http: JsonHttp, private val zone: ZoneId = ZoneId.sys
 }
 
 /** Picks the judge for the configured mode and handles prefiltering and fallback. */
-class TriageEngine(http: JsonHttp = JsonHttp(), zone: ZoneId = ZoneId.systemDefault()) {
+class TriageEngine(http: JsonHttp = JsonHttp(maxAttempts = 1), zone: ZoneId = ZoneId.systemDefault(), jevHttp: JsonHttp = http) {
     private val llm = LlmJudge(http, zone)
-    private val jev = JevJudge(http, zone)
+    private val jev = JevJudge(jevHttp, zone)
 
     fun judge(config: TriageConfig, text: String, source: String, now: Long): TriageResult {
         val start = config.firstTeachingMonday
@@ -375,6 +377,7 @@ class TriageEngine(http: JsonHttp = JsonHttp(), zone: ZoneId = ZoneId.systemDefa
     }
 
     private fun fallback(config: TriageConfig, text: String, source: String, now: Long, error: String): TriageResult {
+        if (config.mode == TriageMode.LLM) return TriageResult(emptyList(), TriageMode.LLM, false, error, error = error)
         if (!config.fallbackToKeywords) return TriageResult(emptyList(), config.mode, false, "没有判断：$error", error = error)
         val keyword = KeywordJudge.judge(config.keyword, text, source, now, config.firstTeachingMonday)
         return keyword.copy(explanation = "${config.mode.label}不可用（$error），改用关键词规则：${keyword.explanation}", error = error, fallback = true)

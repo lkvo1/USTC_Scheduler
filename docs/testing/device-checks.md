@@ -211,6 +211,14 @@ python3 scripts/test-notification-permissions-device.py -s SERIAL --report artif
 
 真正有效的检查是运行 `phase notification_permissions`，同时由人在系统设置里关闭再打开本应用的通知总开关，20 秒内完成握手。
 
+## BB 作业提交
+
+在专用 Android 测试设备安装 debug 包，然后运行下列命令。脚本通过本机端口 18769 提供合成作业表单，检查文本提交、系统文件选择器、文件字节、取消操作和提交回执。它不需要校园账号。
+
+```bash
+python3 scripts/test-bb-submission-device.py -s SERIAL
+```
+
 ## 任务识别方式
 
 ```bash
@@ -219,9 +227,9 @@ python scripts/test-triage-device.py -s SERIAL --adb D:/adb/platform-tools/adb.e
 
 脚本在电脑上起一个假的 AI/Jev 服务（OpenAI 兼容、Anthropic、Gemini、`/alpha/decisions`、`/v1/systemone`，密钥为 `bad-key` 时返回 401），用 `adb reverse tcp:18765 tcp:18765` 让平板访问。debug 包的网络安全配置只对 `127.0.0.1`、`localhost` 放行明文，release 不受影响。
 
-它用 debug 阶段 `triage_config` 切换模式（`-e mode KEYWORD|LLM|JEV`、`llm_protocol`、`llm_base`、`llm_model`、`llm_key`、`jev_provider`、`jev_base`、`jev_model`、`jev_key`、`reset true`），每种模式发 fixture 通知，按本轮标记查任务库，并核对假服务器收到的路径、模型、鉴权头和固定提示词。用户开了“只收集勾选的群”时，脚本用 `allowlist_allow` 临时勾选合成测试群，结束时 `allowlist_remove` 取消，再用 `allowlist_forget_fixture` 把合成群从“最近出现的群”里删掉，最后 `triage_config -e reset true` 恢复关键词模式、清空密钥。`triage_log` 输出识别记录（不含原文）。
+它用 debug 阶段 `triage_config` 切换模式（`-e mode KEYWORD|LLM|JEV`、`llm_protocol`、`llm_base`、`llm_model`、`llm_key`、`jev_provider`、`jev_base`、`jev_model`、`jev_key`、`reset true`），每种模式发 fixture 通知，按本轮标记查任务库，并核对假服务器收到的路径、模型、鉴权头和固定提示词。用户开了“只收集勾选的群”时，脚本用 `allowlist_allow` 临时勾选合成测试群，结束时 `allowlist_remove` 取消，再用 `allowlist_forget_fixture` 把合成群从“最近出现的群”里删掉，最后恢复测试前的识别配置和密钥。`triage_log` 输出识别记录（不含原文）。
 
-切换设置的阶段在主应用进程里运行，结束后监听会断开，脚本每次都会重新连接。
+切换设置会重启主进程，脚本每次都会重新连接通知监听。0.18.0 起还会发一封带截止时间的合成 BB 回执，核对没有日程和模型请求。最后一组检查失败内容已加密、识别记录处于等待状态，再只把本轮通知设为到期，由 Android 调度后台任务。若队列还有其他待处理内容，这一步会中止。
 
 ## 监听的应用
 

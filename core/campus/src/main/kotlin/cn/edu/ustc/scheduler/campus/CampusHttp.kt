@@ -51,6 +51,8 @@ class CampusHttp(
 
     fun cookie(url: String, name: String): String? = cookies.value(url, name)
 
+    internal fun webFormCookies(url: String): List<String> = cookies.webFormCookies(url)
+
     fun get(url: String, headers: Map<String, String> = emptyMap(), followRedirects: Boolean = true): HttpResult =
         request("GET", url, headers, null, followRedirects)
 

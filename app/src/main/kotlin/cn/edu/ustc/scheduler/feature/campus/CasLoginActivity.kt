@@ -17,6 +17,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import cn.edu.ustc.scheduler.feature.shell.closeCrashedWebPage
 import androidx.activity.ComponentActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -101,6 +102,11 @@ class CasLoginActivity : ComponentActivity() {
             settings.builtInZoomControls = true
             settings.displayZoomControls = false
             webViewClient = object : WebViewClient() {
+                override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                    webView = null
+                    return closeCrashedWebPage(view, "登录页已关闭，请重新登录。")
+                }
+
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                     // Stay on the university's sites; anything else is not part of signing in.
                     val host = request.url.host.orEmpty()
@@ -137,7 +143,9 @@ class CasLoginActivity : ComponentActivity() {
 
         // Start from a clean jar so an old cookie cannot be mistaken for a fresh login. Clearing
         // is asynchronous, so the page loads only once it is done.
-        CookieManager.getInstance().removeAllCookies { web.loadUrl(CasClient.LOGIN_URL) }
+        CookieManager.getInstance().removeAllCookies {
+            if (webView === web && !isFinishing && !isDestroyed) web.loadUrl(CasClient.LOGIN_URL)
+        }
     }
 
     private fun checkCookie() {

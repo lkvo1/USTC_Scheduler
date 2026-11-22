@@ -5,7 +5,7 @@ import org.json.JSONObject
 import java.util.Base64
 
 /** Transcription only. The normal task judge interprets the text with the message timestamp. */
-class VisionOcr(private val http: JsonHttp = JsonHttp()) {
+class VisionOcr(private val http: JsonHttp = JsonHttp(maxAttempts = 1)) {
     private val llm = LlmJudge(http)
 
     fun transcribe(config: LlmConfig, jpeg: ByteArray): String {

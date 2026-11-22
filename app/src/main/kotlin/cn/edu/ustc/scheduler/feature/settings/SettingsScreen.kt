@@ -156,7 +156,7 @@ fun SettingsScreen(
 
     TabPage(title = "设置", horizontalPadding = 0.dp, scrollState = position.scroll) {
         Column {
-            SettingsGroup(position, Glyph.Campus, "账号", "校园账号同步课表、教学周、第二课堂和 BB。科大邮箱可从新邮件中提取任务。") {
+            SettingsGroup(position, Glyph.Campus, "账号", "课程和作业用校园账号同步，邮件用科大邮箱同步。") {
                 SettingsLink(Glyph.Shield, "统一身份认证", if (state.loggedIn) "已登录" else "未登录") { open(CampusAccountActivity::class.java) }
                 SettingsLink(Glyph.Campus, "助教管理", subtitle = "课程与工作安排") { open(TeachingAssistantActivity::class.java) }
                 SettingsLink(Glyph.Mail, "科大邮箱", state.mail) { open(MailAccountActivity::class.java) }
@@ -185,7 +185,7 @@ fun SettingsScreen(
                 SettingsSwitch(Glyph.Bell, "过了截止的任务换个说法", gentleOverdue, "显示实际截止时间，点开可修改") { gentleOverdue = it; setWellbeing(WellbeingSettings.GENTLE_OVERDUE, it) }
                 SettingsLink(Glyph.Book, "心情记录", state.wellbeing.recordedDays.takeIf { it > 0 }?.let { "$it 天" }) { openWellbeing(WellbeingPage.HISTORY) }
             }
-            SettingsGroup(position, Glyph.Shield, "权限与系统", "收不到群消息时，可检查 QQ 或微信的系统消息通知、内容预览和群免打扰设置。") {
+            SettingsGroup(position, Glyph.Shield, "权限与系统", "收不到群消息时，检查通知权限、内容预览和群免打扰。") {
                 val listener = when {
                     !system.notificationAccess -> status(false)
                     system.listenerConnected -> status(true)
@@ -204,9 +204,9 @@ fun SettingsScreen(
                 SettingsLink(Glyph.Battery, "不受电池优化限制", battery.first, valueColor = battery.second,
                     subtitle = if (system.batteryUnrestricted) "可在系统电池优化列表中调整" else "减少后台同步和提醒的延迟",
                     onClick = actions::requestBatteryUnrestricted)
-                SettingsLink(Glyph.Tools, "后台运行与电池", subtitle = "打开本应用的系统设置", onClick = actions::openAppDetails)
+                SettingsLink(Glyph.Tools, "后台运行与电池", subtitle = "打开系统设置", onClick = actions::openAppDetails)
             }
-            SettingsGroup(position, Glyph.Book, "关于", "任务保存在这台设备上。通知收集只读取系统实际送达的内容。") {
+            SettingsGroup(position, Glyph.Book, "关于", "日程保存在本机。") {
                 SettingsLink(Glyph.Book, "版本", state.version)
                 if (state.updateEnabled) SettingsLink(Glyph.Web, "检查更新", state.newVersion?.let { "新版本 $it" }, valueColor = colors.primary, onClick = checkUpdate)
                 SettingsLink(Glyph.Scan, "体验提取示例", onClick = actions::demo)

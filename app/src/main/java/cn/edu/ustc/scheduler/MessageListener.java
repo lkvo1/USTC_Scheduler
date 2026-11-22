@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import cn.edu.ustc.scheduler.mail.BbSubmissionReceipt;
 
 /** Reads only delivered QQ/WeChat notifications; never opens a chat database or logs message text. */
 public final class MessageListener extends NotificationListenerService {
@@ -72,9 +73,14 @@ public final class MessageListener extends NotificationListenerService {
         BooleanSupplier allowed = () -> getSharedPreferences("settings", 0).getBoolean("auto_import", true)
                 && ListenApps.isListened(this, pkg) && GroupAllowlistStore.shouldImport(this, pkg, conversation);
         BooleanSupplier allowImages = () -> OcrSettings.enabled(this) && allowed.getAsBoolean();
-        boolean hasPictures = ocr.submit(sbn, source, conversation, allowImages);
-        if (!texts.isEmpty() || hasPictures)
-            work.execute(() -> importTexts(texts, source, pkg, conversation, allowed, true));
+        boolean mailPreview = Notification.CATEGORY_EMAIL.equals(notification.category)
+                || BbSubmissionReceipt.isMailClient(pkg);
+        List<DeliveredText> candidates = new java.util.ArrayList<>(texts);
+        boolean receipt = mailPreview && candidates.removeIf(t ->
+                BbSubmissionReceipt.preview(conversation, t.text));
+        boolean hasPictures = !receipt && ocr.submit(sbn, source, conversation, allowImages);
+        if (!candidates.isEmpty() || hasPictures)
+            work.execute(() -> importTexts(candidates, source, pkg, conversation, allowed, true));
     }
 
     private void importTexts(List<DeliveredText> texts, String source, String pkg, String group, BooleanSupplier allowed, boolean countNotification) {

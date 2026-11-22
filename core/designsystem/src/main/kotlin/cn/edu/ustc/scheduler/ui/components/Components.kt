@@ -3,6 +3,7 @@ package cn.edu.ustc.scheduler.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -24,6 +25,8 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.Switch
@@ -237,8 +240,7 @@ fun RowChevron(modifier: Modifier = Modifier) {
 
 /**
  * A list item that opens another page or runs an action, with an optional trailing value.
- * [valueColor] marks a status value, e.g. warning for "去开启". Like Android's own settings it
- * draws no chevron: the whole row is the target.
+ * [valueColor] marks a status value. The chevron is decorative; the row is a single button.
  */
 @Composable
 fun NavigationRow(
@@ -266,6 +268,7 @@ fun NavigationRow(
                 modifier = Modifier.padding(start = 16.dp).widthIn(max = 200.dp),
             )
         }
+        RowChevron(Modifier.padding(start = 8.dp))
     }
 }
 
@@ -294,23 +297,17 @@ fun ActionRow(
     modifier: Modifier = Modifier,
     destructive: Boolean = false,
     enabled: Boolean = true,
+    primary: Boolean = false,
 ) {
     val colors = UstcTheme.colors
-    Text(
-        text = title,
-        style = UstcTheme.typography.titleSmall,
-        color = when {
-            !enabled -> colors.disabled
-            destructive -> colors.urgent
-            else -> colors.primary
-        },
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = UstcDimens.rowMinHeight)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .then(RowPadding)
-            .padding(vertical = 4.dp),
-    )
+    Box(modifier.fillMaxWidth().heightIn(min = UstcDimens.rowMinHeight).padding(horizontal = 16.dp, vertical = 4.dp),
+        contentAlignment = Alignment.CenterStart) {
+        Button(onClick = onClick, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = when { destructive -> colors.urgentContainer; primary -> colors.primary; else -> colors.tonal },
+                contentColor = when { destructive -> colors.urgent; primary -> colors.onPrimary; else -> colors.onTonal },
+            )) { Text(title, style = UstcTheme.typography.labelLarge) }
+    }
 }
 
 /**

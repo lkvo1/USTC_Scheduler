@@ -121,8 +121,8 @@ class TriageSettingsActivity : ComponentActivity() {
         SubpageScaffold(title = "任务与图片识别", onBack = ::finish) {
             item(key = "mode") {
                 GroupedSection(
-                    header = "用什么判断通知里有没有任务",
-                    footer = "默认是关键词规则，完全在本机运行。AI 接口和 Jev 会把通知原文发给你填写的服务。",
+                    header = "识别方式",
+                    footer = "关键词在本机识别。选择 AI 或 Jev 会把原文发给所选服务。",
                     rows = TriageMode.entries.map { mode ->
                         { ChoiceRow(mode.label, modeHint(mode), config.mode == mode) { config = config.copy(mode = mode) } }
                     },
@@ -134,14 +134,14 @@ class TriageSettingsActivity : ComponentActivity() {
                 TriageMode.JEV -> jevItems(this)
             }
             item(key = "picture") {
-                GroupedSection(header = "图片识别", footer = "通知和订阅网页共用同一模型。图片可共用支持视觉输入的模型，也可单独选择。", rows = listOf(
+                GroupedSection(header = "图片识别", footer = "通知和网页共用模型。图片需要支持读图的模型。", rows = listOf(
                     { ToggleRow("自动识别通知图片", imageEnabled, { imageEnabled = it }) },
                     { ToggleRow("图片单独选择模型", vision != null, { vision = if (it) config.llm.copy() else null }) }
                 ))
             }
             item(key = "shared-api") { ModelEditor("共享 AI 接口", config.llm) { config = config.copy(llm = it) } }
             if (vision != null) item(key = "vision-api") { vision?.let { current -> ModelEditor("图片专用 AI 接口", current) { vision = it } } }
-            item(key = "save") { GroupedSection(footer = saveError, rows = listOf({ ActionRow("保存设置", onClick = ::save) })) }
+            item(key = "save") { GroupedSection(footer = saveError, rows = listOf({ ActionRow("保存设置", onClick = ::save, primary = true) })) }
             if (config.mode != TriageMode.KEYWORD) {
                 item(key = "cloud-common") {
                     GroupedSection(
@@ -151,8 +151,8 @@ class TriageSettingsActivity : ComponentActivity() {
                                 val judge = if (config.mode == TriageMode.JEV) "Jev" else "AI"
                                 ToggleRow(
                                     "所有通知都交给 $judge 判断", !config.prefilter, { config = config.copy(prefilter = !it) },
-                                    subtitle = if (config.prefilter) "关闭时只发送含日期或任务词的通知和邮件，闲聊不上传、不花钱"
-                                    else "没有日期和任务词的也发送，由 $judge 决定是不是日程；每条都调用一次接口",
+                                    subtitle = if (config.prefilter) "只发送含日期或任务词的通知和邮件"
+                                    else "每条通知和邮件都发送给 $judge",
                                 )
                             },
                             {
@@ -160,7 +160,7 @@ class TriageSettingsActivity : ComponentActivity() {
                                     color = UstcTheme.colors.onSurfaceVariant, style = UstcTheme.typography.bodySmall)
                                 else ToggleRow(
                                     "失败时改用关键词规则", config.fallbackToKeywords, { config = config.copy(fallbackToKeywords = it) },
-                                    subtitle = "没网、密钥错误或服务出错时仍能识别",
+                                    subtitle = "Jev 连不上时，在本机按关键词识别",
                                 )
                             },
                         ),
@@ -180,23 +180,23 @@ class TriageSettingsActivity : ComponentActivity() {
     }
 
     private fun modeHint(mode: TriageMode) = when (mode) {
-        TriageMode.KEYWORD -> "预设或自定义关键词、日期正则，本机判断"
+        TriageMode.KEYWORD -> "在本机按任务词和日期判断"
         TriageMode.LLM -> "调用 OpenAI 兼容、Anthropic 或 Gemini 接口"
-        TriageMode.JEV -> "参照 Jev Chat：Jev 判断是否为任务，规则提取日期"
+        TriageMode.JEV -> "Jev 判断是否为任务，本机提取日期"
     }
 
     private fun keywordItems(scope: androidx.compose.foundation.lazy.LazyListScope) = scope.item(key = "keyword") {
         val errors = KeywordJudge.invalidRegexes(TriageService.regexLines(regexes))
         GroupedSection(
             header = "关键词规则",
-            footer = "一句话里出现任务关键词、没有排除词，才算任务。打开“必须包含日期”后，没有日期的句子（如“我在开会”）不会导入。" +
-                "自定义日期正则用来认出规则不认识的写法，例如“月底前”；“第8周周三”会按教务的教学周自动换算。",
+            footer = "含任务词且没有排除词才会导入。可要求消息带日期。" +
+                "可用正则补充日期写法。教学周按教务课表换算。",
             rows = listOf(
                 {
                     ToggleRow(
                         "必须包含日期", config.keyword.requireDate,
                         { config = config.copy(keyword = config.keyword.copy(requireDate = it)) },
-                        subtitle = "推荐打开，能挡住大部分闲聊",
+                        subtitle = "跳过没有日期的消息",
                     )
                 },
                 { Field("任务关键词（逗号或换行分隔）", triggers, { triggers = it }, minLines = 3) },
@@ -221,7 +221,7 @@ class TriageSettingsActivity : ComponentActivity() {
         scope.item(key = "jev-provider") {
             GroupedSection(
                 header = "Jev 服务商（同 Jev Chat）",
-                footer = "OpenRouter 走 /alpha/decisions，其余走 TypeSafe 兼容的 /v1/systemone，请求格式相同。",
+                footer = "按服务商自动填写接口。",
                 rows = JevProvider.entries.map { provider ->
                     {
                         ChoiceRow(provider.label, provider.defaultModel.ifBlank { "自己填写地址和模型" }, config.jev.provider == provider) {
@@ -235,7 +235,7 @@ class TriageSettingsActivity : ComponentActivity() {
             val jev = config.jev
             GroupedSection(
                 header = "Jev 配置",
-                footer = "Jev 只回答判断题（是否任务、类别、紧急度），不写文字；标题和日期仍由规则提取。" +
+                footer = "Jev 判断类别和紧急度，规则提取标题和日期。" +
                     "“是任务”的概率达到阈值才添加。当前地址：${jev.endpoint().ifBlank { "未填写" }}",
                 rows = listOf(
                     {
@@ -267,7 +267,7 @@ class TriageSettingsActivity : ComponentActivity() {
         val colors = UstcTheme.colors
         GroupedSection(
             header = "试一试",
-            footer = "用当前页面上的设置判断（不必先保存），不会添加任务。AI 和 Jev 模式会真的调用接口。",
+            footer = "用未保存的设置试一次。AI 和 Jev 会收到这段文字。测试结果不加入日程。",
             rows = listOf(
                 { Field("通知内容", sample, { sample = it }, minLines = 3) },
                 { ActionRow(if (previewing) "判断中…" else "用当前设置判断", onClick = ::runPreview, enabled = !previewing) },
@@ -278,7 +278,7 @@ class TriageSettingsActivity : ComponentActivity() {
                             Text("还没有判断", style = UstcTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                         } else {
                             Text(
-                                (if (result.isTask) "是任务 · " else "不是任务 · ") + result.explanation,
+                                (if (result.needsAiRetry) "测试未完成 · " else if (result.isTask) "是任务 · " else "不是任务 · ") + result.explanation,
                                 style = UstcTheme.typography.bodyMedium,
                                 color = if (result.error != null) colors.warning else colors.onSurface,
                             )
@@ -313,7 +313,7 @@ internal fun TriageHistory(entries: List<TriageLogEntry>, onClear: (() -> Unit)?
                         style = UstcTheme.typography.bodySmall, color = colors.onSurfaceVariant,
                     )
                     Text(
-                        (if (entry.isTask) "识别到 ${entry.count} 项 · " else "未识别到任务 · ") + entry.explanation,
+                        (if (entry.waiting) "等待 AI 重试 · " else if (entry.isTask) "识别到 ${entry.count} 项 · " else "未识别到任务 · ") + entry.explanation,
                         style = UstcTheme.typography.bodyMedium, color = colors.onSurface,
                     )
                 }
@@ -323,7 +323,7 @@ internal fun TriageHistory(entries: List<TriageLogEntry>, onClear: (() -> Unit)?
             add { ActionRow("清空记录", onClick = onClear, destructive = true) }
         }
     }
-    GroupedSection(header = "最近的识别记录", footer = "最多保留 30 条，只记录来源、方式和判断结果。", rows = rows)
+    GroupedSection(header = "最近的识别记录", footer = "保留最近 30 条结果。", rows = rows)
 }
 
 @Composable

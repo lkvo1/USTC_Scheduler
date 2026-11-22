@@ -78,13 +78,14 @@ internal fun ModelEditor(title: String, model: LlmConfig, change: (LlmConfig) ->
                 if (revision == generation) {
                     choices = list
                     showing = list.isNotEmpty()
-                    status = if (list.isEmpty()) "服务已连接，此密钥没有列出可用模型。" else "已连接，可用模型 ${list.size} 个。"
+                    status = if (list.isEmpty()) "已连接，此密钥没有可用模型。" else "已连接，可用模型 ${list.size} 个。"
                 }
             } catch (e: CancellationException) { throw e } catch (e: Exception) {
                 if (revision == generation) status = when ((e as? TriageApiException)?.status) {
-                    401, 403 -> "服务拒绝了此密钥，请核对授权。"
-                    404, 405 -> "服务未提供模型列表，可手动填写模型名称。"
-                    else -> "连接失败，请检查地址、网络和密钥。词元计划需要校园网或 iWAN。"
+                    401, 403 -> "密钥已被拒绝，请检查授权。"
+                    404, 405 -> "服务未提供模型列表，请手动填入模型名。"
+                    else -> if (source == ModelSource.USTC) "连接失败，请检查密钥和校园网或 iWAN。"
+                    else "连接失败，请检查地址、网络和密钥。"
                 }
             } finally { if (revision == generation) busy = false }
         }
@@ -125,13 +126,13 @@ internal fun ModelEditor(title: String, model: LlmConfig, change: (LlmConfig) ->
             add { Field("服务地址", model.baseUrl, { url -> edit(model.copy(baseUrl = url, apiKey = "", model = "")) },
                 placeholder = "https://…", keyboard = KeyboardType.Uri) }
         }
-        if (source == ModelSource.USTC) add { ActionRow("登录词元计划，导入个人密钥", onClick = { portal.launch(Intent(context, TokenPlanActivity::class.java)) }) }
+        if (source == ModelSource.USTC) add { ActionRow("导入词元计划密钥", onClick = { portal.launch(Intent(context, TokenPlanActivity::class.java)) }) }
         add { Field("API Key", model.apiKey, { edit(model.copy(baseUrl = model.baseUrl.ifBlank { source.base }, apiKey = it)) }, secret = true) }
-        add { ActionRow(if (busy) "正在连接…" else "连接并获取可用模型", enabled = !busy && model.apiKey.isNotBlank() && validModelAddress(model.baseUrl),
+        add { ActionRow(if (busy) "正在连接…" else "获取可用模型", enabled = !busy && model.apiKey.isNotBlank() && validModelAddress(model.baseUrl),
             onClick = { connect(model) }) }
         if (choices.isNotEmpty()) add { NavigationRow("可用模型", value = model.model.ifBlank { "选择模型" }, onClick = { showing = true }) }
         add { Field("模型名称", model.model, { change(model.copy(baseUrl = model.baseUrl.ifBlank { source.base }, model = it)) },
-            placeholder = "也可填写服务商提供的模型 ID") }
+            placeholder = "服务商提供的模型 ID") }
     })
     if (showing) {
         var query by remember { mutableStateOf("") }
@@ -140,7 +141,7 @@ internal fun ModelEditor(title: String, model: LlmConfig, change: (LlmConfig) ->
                 OutlinedTextField(query, { query = it }, label = { Text("搜索模型") }, singleLine = true)
                 LazyColumn(Modifier.heightIn(max = 360.dp)) {
                     items(choices.filter { it.contains(query.trim(), true) }, key = { it }) { id ->
-                        TextButton(onClick = { change(model.copy(model = id)); showing = false }, modifier = Modifier.fillMaxWidth()) { Text(id) }
+                        ChoiceRow(id, "", model.model == id) { change(model.copy(model = id)); showing = false }
                     }
                 }
             }

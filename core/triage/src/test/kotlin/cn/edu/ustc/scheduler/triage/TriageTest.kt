@@ -23,12 +23,14 @@ class FakeApi : AutoCloseable {
     var llmReply = """{"is_task": true, "tasks": [{"title": "提交实验报告", "due": "2026-10-11 18:00", "priority": "high", "notes": "交到 BB"}]}"""
     var jevTaskProbability = 0.9
     var busyResponses = 0
+    var delayMillis = 0L
     var status = 200
 
     init {
         server.createContext("/") { x ->
             val body = x.requestBody.readBytes().toString(Charsets.UTF_8)
             seen += Seen(x.requestURI.path, x.requestHeaders.entries.associate { it.key.lowercase() to it.value.first() }, JSONObject(body.ifBlank { "{}" }))
+            if (delayMillis > 0) Thread.sleep(delayMillis)
             val (code, reply) = when {
                 busyResponses > 0 -> { busyResponses--; 429 to "{}" }
                 status != 200 -> status to """{"error":"denied"}"""
@@ -189,12 +191,13 @@ class LlmJudgeTest {
         assertTrue(result.tasks[2].notes.contains("无法识别"))
     }
 
-    @Test fun badJsonFallsBackToKeywords() { FakeApi().use { api ->
+    @Test fun badJsonLeavesTheDecisionPending() { FakeApi().use { api ->
         api.llmReply = "我觉得这是一个任务"
         val result = engine().judge(config(api, LlmProtocol.OPENAI), "明天18:00前提交实验报告", "QQ · 物理实验", NOW)
-        assertTrue(result.fallback)
-        assertEquals(TriageMode.KEYWORD, result.decidedBy)
-        assertTrue(result.isTask)
+        assertFalse(result.fallback)
+        assertEquals(TriageMode.LLM, result.decidedBy)
+        assertTrue(result.needsAiRetry)
+        assertTrue(result.tasks.isEmpty())
         assertTrue(result.explanation, result.explanation.contains("JSON"))
     } }
 }
@@ -300,10 +303,30 @@ class TriageEngineTest {
         assertFalse(engine().judge(TriageConfig(), "请提交实验报告", "QQ · 班群", NOW).isTask)
         assertEquals(0L, engine().judge(TriageConfig().forPastedText(), "请提交实验报告", "粘贴通知", NOW).tasks.single().dueAt)
         api.status = 401
-        val fallback = engine().judge(config.forPastedText(), "请提交实验报告", "粘贴通知", NOW)
-        assertTrue(fallback.fallback)
-        assertEquals(0L, fallback.tasks.single().dueAt)
+        val pending = engine().judge(config.forPastedText(), "请提交实验报告", "粘贴通知", NOW)
+        assertTrue(pending.needsAiRetry)
+        assertFalse(pending.fallback)
+        assertTrue(pending.tasks.isEmpty())
     } }
+
+    @Test fun timeoutStaysWithAiEvenWhenLegacyFallbackIsOn() { FakeApi().use { api ->
+        api.delayMillis = 250
+        val config = TriageConfig(mode = TriageMode.LLM, llm = LlmConfig(LlmProtocol.OPENAI, api.base, "m", "k"),
+            fallbackToKeywords = true)
+        val result = TriageEngine(JsonHttp(readTimeoutMs = 60, maxAttempts = 1), ZONE)
+            .judge(config, "明天18:00前提交实验报告", "QQ", NOW)
+        assertEquals(TriageMode.LLM, result.decidedBy)
+        assertTrue(result.needsAiRetry)
+        assertFalse(result.fallback)
+        assertTrue(result.tasks.isEmpty())
+        assertTrue(result.explanation, "超时" in result.explanation)
+    } }
+
+    @Test fun missingAiConfigurationAlsoRemainsPending() {
+        val result = TriageEngine().judge(TriageConfig(mode = TriageMode.LLM), "明天提交报告", "邮箱", NOW)
+        assertTrue(result.needsAiRetry)
+        assertTrue(result.tasks.isEmpty())
+    }
 
     @Test fun unconfiguredFallsBack() {
         val result = engine().judge(TriageConfig(mode = TriageMode.JEV), "明天18:00前提交实验报告", "QQ · 群", NOW)

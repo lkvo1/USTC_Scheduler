@@ -27,7 +27,7 @@ import java.util.concurrent.Executors
 internal object PageChecks {
     val workers = Executors.newFixedThreadPool(2)
     private val running = ConcurrentHashMap.newKeySet<Pair<Int, Long>>()
-    private val judge = LlmJudge(JsonHttp(), CAMPUS_ZONE)
+    private val judge = LlmJudge(JsonHttp(maxAttempts = 1), CAMPUS_ZONE)
     private data class Change(val index: Int, val text: String, val digest: String, val before: String, val after: String)
     private data class Found(val tasks: MutableList<Task> = mutableListOf(), val repeats: MutableList<RecurringRule> = mutableListOf())
 

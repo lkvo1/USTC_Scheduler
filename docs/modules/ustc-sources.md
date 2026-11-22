@@ -28,6 +28,14 @@
 
 每门课的「成绩」从成绩列与当前学生的成绩记录读取，包含教师已登记的作业、考试、手工成绩和总评。服务提供满分时一并展示。零分按零分显示，待公布和免评有独立状态。学校运行的 BB Original 无法直接提供接口时，改读该学生自己的「我的成绩」页。[Blackboard 学生成绩说明](https://help.anthology.com/blackboard/student/en/original-course-view/grades.html)
 
+### 提交作业（0.18.0）
+
+在「课程 → 作业」打开一项，点「提交作业」。蜗壳在应用内打开这门课、这项作业的 BB 学生表单。可在学校编辑器里输入正文，也可点选择文件，从 Android 文件选择器上传。支持的格式、是否允许多次尝试和截止后的提交规则由教师在 BB 设置。点 BB 的提交按钮后，以页面上的确认编号或提交历史为准。中途断网可重新打开查看记录，应用不会重发上一笔提交。已交的作业从「查看提交记录」进入。[Blackboard 学生提交说明](https://help.anthology.com/blackboard/student/en/original-course-view/assignments/submit-assignments.html)
+
+支持独立浏览会话的 Android WebView 会为 BB 作业单独保存网站数据。旧版 WebView 在打开表单前清理内置网页的登录状态，再载入当前学生的 BB 会话。
+
+学校启用邮件回执时由 BB 发信至绑定邮箱。蜗壳在识别前过滤这类回执，普通作业通知和要求补交的邮件仍会处理。[邮箱模块](mail.md)
+
 ## 设计
 
 ### 登录
@@ -75,7 +83,7 @@ sealed interface SyncResult {
 | 教学周 | `GET jw.ustc.edu.cn/home/get-current-teach-week` → `weekIndex` | 0.3.0 已接入 |
 | 课表 | `GET /for-std/course-table` 取学生 ID 和学期，再 `GET /for-std/course-table/semester/{学期ID}/print-data/{学生ID}?weekIndex=` | 0.3.0 已接入 |
 | 考试 | `GET /for-std/exam-arrange`（跳到 `/for-std/exam-arrange/info/{学生ID}`），解析页面里 `#exams` 表的 8 列：课堂号、考试类型、课程名、时间、考场、教学楼、校区、说明。页面结构参考 Life@USTC 和 DailyNic 的代码 | 2026-10-13 接入，0.7.4 发布，真实账号未验证 |
-| BB 作业和公告 | REST 接口（学期、选课、成绩列、作业正文），退路是日程表 `selectedCalendarEvents`；提交页标题判断是否已交，见 [BB 调研](../third%20party%20techniques/bb-assignments.md) | 0.5.0 作业已接入，2026-10-13 改为只读当前学期、补上没设截止时间的作业。0.15.0 已接入课程公告，0.16.0 支持按课阅读，0.17.0 增加个人成绩册 |
+| BB 作业和公告 | REST 接口（学期、选课、成绩列、作业正文），退路是日程表 `selectedCalendarEvents`；提交页标题判断是否已交，见 [BB 调研](../third%20party%20techniques/bb-assignments.md) | 0.5.0 作业已接入，2026-10-13 改为只读当前学期、补上没设截止时间的作业。0.15.0 已接入课程公告，0.16.0 支持按课阅读，0.17.0 增加个人成绩册，0.18.0 支持在课程内提交作业 |
 | 第二课堂 | `young.ustc.edu.cn` | 0.3.0 已接入（已参与的活动） |
 
 ### 同步时机

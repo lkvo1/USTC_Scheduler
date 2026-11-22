@@ -92,7 +92,7 @@ fun TeachingAssistantScreen(
     SubpageScaffold(title = "助教管理", onBack = onBack) {
         item(key = "connection") {
             GroupedSection(
-                footer = "复用校园账号，读取本学期已录用课程、岗位要求和工作汇报。待办与明确期限会出现在“今天”和“日程”；关闭同步后，已有待办仍保留。",
+                footer = "用校园账号同步本学期的助教工作。待办显示在“今天”和“日程”，关闭同步后仍保留。",
                 rows = buildList {
                     add { ToggleRow("同步助教管理系统", enabled, onToggle, subtitle = "中科大助教管理系统") }
                     if (needsLogin) {
@@ -145,7 +145,7 @@ fun TeachingAssistantScreen(
             item(key = "work") {
                 GroupedSection(
                     header = "工作安排 · ${pending.size} 项待处理",
-                    footer = "周报、月报的汇报日不等于截止日。没有明确期限的工作先保留为待确认，点开一项可以在待办里设置提醒时间。",
+                    footer = "未写截止时间的工作列为待确认，可在待办里设置提醒。",
                     rows = if (pending.isEmpty()) {
                         listOf({ TamInfo("暂无待处理工作", "") })
                     } else pending.map { work ->

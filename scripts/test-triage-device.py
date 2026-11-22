@@ -123,8 +123,9 @@ class Device:
         self.shell(["cmd", "notification", "allow_listener", LISTENER])
         time.sleep(3)
 
-    def post(self, text: str, notification_id: int):
-        out = self.shell(["am", "broadcast", "-n", FIXTURE, "--es", "title", TITLE, "--es", "text", text, "--ei", "notification_id", str(notification_id)])
+    def post(self, text: str, notification_id: int, mail: bool = False):
+        out = self.shell(["am", "broadcast", "-n", FIXTURE, "--es", "title", TITLE, "--es", "text", text,
+                          "--ei", "notification_id", str(notification_id), "--ez", "mail", str(mail).lower()])
         if "result=0" not in out:
             raise RuntimeError("fixture broadcast failed")
 
@@ -166,7 +167,8 @@ def main() -> int:
     cases = [
         ("关键词规则（必须含日期）", {"reset": "true", "mode": "KEYWORD"}, [("task", "明天18:00前提交自动测试报告"), ("chat", "我在开会，晚点回复")], None),
         ("AI · OpenAI 兼容", {"reset": "true", "mode": "LLM", "llm_protocol": "OPENAI", "llm_base": base + "/v1", "llm_model": "fake-model", "llm_key": "fake-key"},
-         [("task", "明天18:00前提交自动测试报告"), ("chat", "明天天气不错呀"), ("skip", "哈哈好的收到")], "openai"),
+         [("task", "明天18:00前提交自动测试报告"), ("chat", "明天天气不错呀"), ("skip", "哈哈好的收到"),
+          ("receipt", "Submission received\nYour assignment was received. Confirmation number: FIX-1234\n原作业明天截止，请提交报告")], "openai"),
         ("AI · Anthropic", {"reset": "true", "mode": "LLM", "llm_protocol": "ANTHROPIC", "llm_base": base, "llm_model": "fake-model", "llm_key": "fake-key"},
          [("task", "后天中午12点前提交自动测试材料")], "anthropic"),
         ("AI · Gemini", {"reset": "true", "mode": "LLM", "llm_protocol": "GEMINI", "llm_base": base, "llm_model": "fake-model", "llm_key": "fake-key"},
@@ -197,7 +199,7 @@ def main() -> int:
             for kind, text in posts:
                 marker = ("TRG" if kind in ("task", "retry") else "CHT") + uuid.uuid4().hex[:8].upper()
                 notification_id += 1
-                device.post(f"{text} {marker}", notification_id)
+                device.post(f"{text} {marker}", notification_id, mail=kind == "receipt")
                 markers.append((kind, marker))
                 if kind == "retry":
                     waiting_marker = marker
@@ -221,7 +223,12 @@ def main() -> int:
                 kinds = sorted({c["kind"] for c in calls})
                 prompts_ok = all(c["prompt_head"].startswith("判断该通知是否是任务日程") for c in calls if c["kind"] != "jev")
                 skipped = sum(1 for kind, m in markers if kind == "skip" and not any(m in c["text"] for c in calls))
-                expected_calls = sum(1 for kind, _ in markers if kind != "skip")
+                receipts = [m for kind, m in markers if kind == "receipt"]
+                receipt_calls = sum(any(m in c["text"] for c in calls) for m in receipts)
+                if receipts:
+                    say(f"{'PASS' if not receipt_calls else 'FAIL'}: 含截止时间的 BB 回执没有发送给识别服务")
+                    failures += int(receipt_calls > 0)
+                expected_calls = sum(1 for kind, _ in markers if kind not in ("skip", "receipt"))
                 ok = kinds == [expected_kind] and len(calls) == expected_calls and prompts_ok and skipped == sum(1 for k, _ in markers if k == "skip")
                 say(f"{'PASS' if ok else 'FAIL'}: 假服务器收到 {len(calls)} 次 {kinds} 请求（应为 {expected_calls}），固定提示词 {'正确' if prompts_ok else '不对'}，预筛跳过 {skipped} 条")
                 say("    路径/模型/密钥头：" + "; ".join(f"{c['path']} {c['model'] or '-'} {'bad' if 'bad-key' in c['auth'] else 'ok' if c['auth'] else 'none'}" for c in calls))
@@ -231,14 +238,26 @@ def main() -> int:
                 say(f"{'PASS' if ok else 'FAIL'}: 关键词模式没有访问网络（{len(calls)} 次）")
                 failures += 0 if ok else 1
             if waiting_marker:
+                history = device.instrument("triage_log", {})
+                if "AI 接口 | task=false | n=0 | waiting=true" not in history or "改用关键词规则" in history:
+                    raise RuntimeError("失败记录必须显示 AI 等待重试")
                 device.instrument("retry_fixture", {"marker": waiting_marker})
                 say("PASS: 首次失败后原文加密留存，已安排下次重试")
                 device.instrument("triage_config", {"llm_key": "fake-key"})
-                device.instrument("retry_fixture", {"marker": waiting_marker, "action": "recover"})
-                rows = device.tasks(waiting_marker)
+                device.instrument("retry_fixture", {"marker": waiting_marker, "action": "due"})
+                run = device.shell(["cmd", "jobscheduler", "run", "-f", PACKAGE, "4117"])
+                if "Running job" not in run:
+                    raise RuntimeError(f"Android did not start the retry job: {run}")
+                deadline = time.monotonic() + 35
+                while time.monotonic() < deadline:
+                    rows = device.tasks(waiting_marker)
+                    if rows:
+                        break
+                    time.sleep(0.5)
+                device.instrument("retry_fixture", {"marker": waiting_marker, "action": "finished"})
                 created += [row[0] for row in rows]
                 ok = len(rows) == 1 and waiting_marker in rows[0][1]
-                say(f"{'PASS' if ok else 'FAIL'}: 进程重启后恢复识别，生成 {len(rows)} 项任务并移除队列记录")
+                say(f"{'PASS' if ok else 'FAIL'}: 进程重启后系统后台重试，生成 {len(rows)} 项任务并移除队列记录")
                 failures += 0 if ok else 1
                 waiting_marker = None
             log = device.instrument("triage_log", {})

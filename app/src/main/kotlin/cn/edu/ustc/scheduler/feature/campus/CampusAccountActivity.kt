@@ -88,9 +88,9 @@ fun CampusAccountScreen(
         item(key = "account") {
             GroupedSection(
                 header = "统一身份认证",
-                footer = "登录凭据加密保存在本机，用来同步课程、活动、BB 作业及你开启的助教管理数据。" +
-                    if (state.autoLogin) "你开启了下面的自动重新登录，学号和密码也加密保存在本机。"
-                    else "密码只在学校的登录页里输入，蜗壳不读取、不保存。",
+                footer = "校园登录凭据加密保存在本机。" +
+                    if (state.autoLogin) "已开启自动登录。"
+                    else "密码仅在学校登录页输入。",
                 rows = buildList {
                     add { ValueRow("状态", accountStatus(state)) }
                     add { ActionRow(if (state.loggedIn) "重新登录" else "登录", onClick = onLogin) }
@@ -103,9 +103,9 @@ fun CampusAccountScreen(
         item(key = "autoLogin") {
             GroupedSection(
                 header = "过期后自动重新登录",
-                footer = "可选。学校的登录凭据过一段时间就会失效，开启后，蜗壳在凭据失效时用学号和密码在后台重新登录，不用再打开登录页。" +
-                    "学号和密码用 Android Keystore 加密保存在本机，只发给统一身份认证（id.ustc.edu.cn）。" +
-                    "遇到密码错误、验证码或短信验证时会停下来，等你手动登录一次或重新保存密码，不会反复尝试，以免账号被锁。",
+                footer = "登录过期后自动重登。" +
+                    "学号和密码在本机加密，只发给学校统一身份认证。" +
+                    "密码有误或需要验证码时会暂停，请手动登录。",
                 rows = buildList {
                     if (state.autoLogin) {
                         add { ValueRow("状态", if (state.autoLoginError == null) "已开启" else "已暂停", warn = state.autoLoginError != null) }
@@ -143,7 +143,7 @@ fun CampusAccountScreen(
                 val snapshot = state.snapshot
                 GroupedSection(
                     header = "数据同步",
-                    footer = "打开日程页时，如果距上次同步超过 12 小时会自动同步一次。已参加的第二课堂活动会自动加入日程并按开始时间提醒。教务系统里已经排好时间的考试会出现在日历上，也会变成待办任务，开考前提醒；考试时间或考场变了，下次同步会更新。BB 作业会变成待办任务（带提醒），在 BB 上已提交的自动标为完成。BB 作业以 BB 为准：删掉后只要 BB 上还有，下次同步会加回来，不想再提醒就标为完成；BB 上已经没有的作业（比如往年课程的）在完整同步后自动移除。",
+                    footer = "距上次同步超过 12 小时，打开日程会自动更新。已报名活动按开始时间提醒，考试时间和地点跟随教务更新。BB 作业提交后会标为完成。手动删除的作业可能再次同步，可标为完成关闭提醒。BB 已撤下的待交作业会在完整同步后移除。",
                     rows = buildList {
                         add {
                             ValueRow(
@@ -176,7 +176,7 @@ fun CampusAccountScreen(
                     GroupedSection(
                         header = "最近一次同步的 BB 作业",
                         footer = "只含本学期的课程。" +
-                            "“BB 设置”是老师在 BB 上设的截止时间，“说明识别”是从作业说明里读出来的，“未写时间”可以在待办里自己设置。",
+                            "截止时间取自 BB 或作业说明。没有时间的可在待办里补上。",
                         rows = buildList {
                             assignments.sortedWith(compareBy({ it.due == null }, { it.due })).forEach { a -> add { BbAssignmentRow(a) } }
                         },

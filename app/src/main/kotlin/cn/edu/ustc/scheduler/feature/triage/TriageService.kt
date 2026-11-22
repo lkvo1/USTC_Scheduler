@@ -16,7 +16,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** One past decision, kept so the settings page can show why a notification was (not) imported. */
-data class TriageLogEntry(val at: Long, val source: String, val mode: String, val isTask: Boolean, val count: Int, val explanation: String)
+data class TriageLogEntry(val at: Long, val source: String, val mode: String, val isTask: Boolean, val count: Int, val explanation: String, val waiting: Boolean = false)
 
 /**
  * Notification triage settings and the entry point the listener calls. Non-secret settings
@@ -25,7 +25,7 @@ data class TriageLogEntry(val at: Long, val source: String, val mode: String, va
 object TriageService {
     private const val FILE = "triage"
     private const val LOG_SIZE = 30
-    private val engine = TriageEngine()
+    private val engine = TriageEngine(jevHttp = cn.edu.ustc.scheduler.triage.JsonHttp())
 
     @Synchronized fun load(context: Context): TriageConfig {
         val p = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
@@ -97,8 +97,10 @@ object TriageService {
     /** Judges one notification with the saved settings and records the outcome. Runs on a worker thread. */
     @JvmStatic
     @JvmOverloads
-    fun judge(context: Context, text: String, source: String, receivedAt: Long, hasRepeatDate: Boolean = false): TriageResult {
-        val saved = load(context)
+    fun judge(context: Context, text: String, source: String, receivedAt: Long, hasRepeatDate: Boolean = false, requireAi: Boolean = false, retry: Boolean = false): TriageResult {
+        val settings = load(context)
+        check(!requireAi || settings.mode == TriageMode.LLM) { "等待启用 AI 识别" }
+        val saved = if (retry && requireAi) settings.copy(prefilter = false) else settings
         // A parsed weekday pattern already supplies the date required by the keyword filter.
         val config = if (hasRepeatDate) saved.copy(keyword = saved.keyword.copy(requireDate = false)) else saved
         val result = engine.judge(config, text, source, receivedAt)
@@ -112,8 +114,10 @@ object TriageService {
      */
     @JvmStatic
     @JvmOverloads
-    fun judgePasted(context: Context, text: String, source: String, at: Long = System.currentTimeMillis()): TriageResult {
-        val result = engine.judge(load(context).forPastedText(), text, source, at)
+    fun judgePasted(context: Context, text: String, source: String, at: Long = System.currentTimeMillis(), requireAi: Boolean = false): TriageResult {
+        val config = load(context).forPastedText()
+        check(!requireAi || config.mode == TriageMode.LLM) { "等待启用 AI 识别" }
+        val result = engine.judge(config, text, source, at)
         record(context, source, result)
         return result
     }
@@ -139,7 +143,7 @@ object TriageService {
             val array = JSONArray(raw)
             (0 until array.length()).map { i ->
                 val o = array.getJSONObject(i)
-                TriageLogEntry(o.getLong("at"), o.optString("source"), o.optString("mode"), o.optBoolean("task"), o.optInt("count"), o.optString("why"))
+                TriageLogEntry(o.getLong("at"), o.optString("source"), o.optString("mode"), o.optBoolean("task"), o.optInt("count"), o.optString("why"), o.optBoolean("waiting"))
             }
         }.getOrDefault(emptyList())
     }
@@ -152,7 +156,7 @@ object TriageService {
         val prefs = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
         val entries = JSONArray().put(
             JSONObject().put("at", System.currentTimeMillis()).put("source", source.take(80)).put("mode", result.decidedBy.label)
-                .put("task", result.isTask).put("count", result.tasks.size).put("why", result.explanation.take(200)),
+                .put("waiting", result.needsAiRetry).put("task", result.isTask).put("count", result.tasks.size).put("why", result.explanation.take(200)),
         )
         val old = runCatching { JSONArray(prefs.getString("log", "[]")) }.getOrDefault(JSONArray())
         for (i in 0 until minOf(old.length(), LOG_SIZE - 1)) entries.put(old.get(i))

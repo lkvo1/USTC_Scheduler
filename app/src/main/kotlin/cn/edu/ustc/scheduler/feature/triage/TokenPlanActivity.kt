@@ -13,11 +13,12 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import cn.edu.ustc.scheduler.feature.shell.closeCrashedWebPage
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -46,7 +47,7 @@ class TokenPlanActivity : ComponentActivity() {
                 ShellTopBar("科大词元计划", onBack = ::finish)
                 Text(hint, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = UstcTheme.typography.bodySmall,
                     color = UstcTheme.colors.onSurfaceVariant)
-                TextButton(onClick = ::importKey, enabled = onConsole) { Text("导入已复制的密钥") }
+                FilledTonalButton(onClick = ::importKey, enabled = onConsole, modifier = Modifier.padding(horizontal = 16.dp)) { Text("导入已复制的密钥") }
                 AndroidView(modifier = Modifier.fillMaxWidth().weight(1f), factory = { context ->
                     WebView(context).apply {
                         browser = this
@@ -56,6 +57,11 @@ class TokenPlanActivity : ComponentActivity() {
                         settings.allowContentAccess = false
                         settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
                         webViewClient = object : WebViewClient() {
+                            override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                                browser = null
+                                return closeCrashedWebPage(view, "词元计划页面已关闭，请重新打开。")
+                            }
+
                             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
                                 request.url.scheme != "https" || request.url.host !in hosts || request.url.userInfo != null || request.url.port !in setOf(-1, 443)
                             override fun onPageStarted(view: WebView, url: String?, icon: android.graphics.Bitmap?) {
