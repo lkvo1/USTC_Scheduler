@@ -24,6 +24,7 @@
 | 2026-11-19 | [2026.11.19.md](2026.11.19.md) | 独立课程栏目、只读时间轴和内置文档阅读器的开发记录，已随 0.16.0 发布 | `5d92b28` |
 | 2026-11-20 | [2026-11-20.md](2026-11-20.md) | 0.17.0，课程学期分组与个人成绩册、统一识别设置和科大个人密钥导入、AI 失败重试 | `90cce53` |
 | 2026-11-22 | [2026-11-22.md](2026-11-22.md) | 0.18.0，AI 失败后等待重试、BB 作业提交与回执过滤、设置按钮与文案 | `5edf6a7` |
+| 2026-11-23 | [2026-11-23.md](2026-11-23.md) | 0.18.1，蜗壳桌面图标、科大 HTTP 教师主页监听 | `5807164` |
 
 ## 证据文件在哪里
 
@@ -35,7 +36,8 @@
 
 | 版本 | versionCode | 文件 | SHA-256 |
 | --- | --- | --- | --- |
-| 0.18.0（当前，release 签名） | 28 | 更新服务器上的 `apk/ustc-scheduler-0.18.0-28.apk` | `8e79fae5ea1f9c1e99e16ac4d000256aa6dd9f62144fe649d7e8d1ada7a6439f` |
+| 0.18.1（当前，release 签名） | 29 | [正式 APK](https://frp-end.com:11391/apk/ustc-scheduler-0.18.1-29.apk) | `9dbace636efa2f76ed286057b68f18109072378f23241c17ad17e8239a22d8ed` |
+| 0.18.0（release 签名） | 28 | 更新服务器上的 `apk/ustc-scheduler-0.18.0-28.apk` | `8e79fae5ea1f9c1e99e16ac4d000256aa6dd9f62144fe649d7e8d1ada7a6439f` |
 | 0.17.0（release 签名） | 27 | 更新服务器上的 `apk/ustc-scheduler-0.17.0-27.apk` | `b883982f2beb6003789cf77e35b6f498160bad13fd6379a6ebbfc64b1cdc9fe7` |
 | 0.16.0（release 签名） | 26 | 更新服务器上的 `apk/ustc-scheduler-0.16.0-26.apk` | `13a5cdd385336f5d824ec9be31803fa3bb5ae01c6dbb02e96e25531e05be2ddf` |
 | 0.15.0（release 签名） | 25 | 更新服务器上的 `apk/ustc-scheduler-0.15.0-25.apk` | `441346cc04790685f99d4fbcf694c2a9761ef12c3f3bbbf24df32aa641ba7162` |
