@@ -211,6 +211,15 @@ python3 scripts/test-notification-permissions-device.py -s SERIAL --report artif
 
 真正有效的检查是运行 `phase notification_permissions`，同时由人在系统设置里关闭再打开本应用的通知总开关，20 秒内完成握手。
 
+## 桌面图标
+
+安装 debug 包后运行以下命令，核对 Android 读取的自适应图标。Android 13 及以上还会检查主题图层。第二条命令导出系统裁切后的图标。
+
+```bash
+adb -s SERIAL shell am instrument -w -e phase launcher_icon cn.edu.ustc.scheduler/.DeviceChecks
+adb -s SERIAL exec-out run-as cn.edu.ustc.scheduler cat cache/launcher-preview.png > artifacts/launcher-preview.png
+```
+
 ## BB 作业提交
 
 在专用 Android 测试设备安装 debug 包，然后运行下列命令。脚本通过本机端口 18769 提供合成作业表单，检查文本提交、系统文件选择器、文件字节、取消操作和提交回执。它不需要校园账号。

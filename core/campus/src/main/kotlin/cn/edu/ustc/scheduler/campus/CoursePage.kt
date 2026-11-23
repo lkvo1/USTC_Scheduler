@@ -8,9 +8,9 @@ import org.jsoup.select.NodeVisitor
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.net.HttpURLConnection
 import java.net.URI
 import java.nio.charset.Charset
-import javax.net.ssl.HttpsURLConnection
 
 data class PageValidators(val target: String = "", val etag: String = "", val modified: String = "")
 data class PageLine(val text: String, val links: String = "")
@@ -18,6 +18,7 @@ data class PageCopy(val lines: List<PageLine>, val validators: PageValidators)
 
 /** A single configured page. Linked documents, scripts and embedded resources are never fetched. */
 object CoursePage {
+    private const val STAFF_HOST = "staff.ustc.edu.cn"
     private const val MAX_BYTES = 2 * 1024 * 1024
     private const val MAX_TEXT = 180_000
     private val spaces = Regex("[\\s\\u00a0]+")
@@ -27,16 +28,26 @@ object CoursePage {
 
     fun address(value: String): URI {
         val uri = runCatching { URI(value.trim().substringBefore('#')).normalize() }.getOrNull()
-        require(uri != null && uri.scheme.equals("https", true) && !uri.host.isNullOrBlank() &&
-            uri.rawUserInfo == null && uri.port in -1..65535) { "请输入完整的 HTTPS 网址" }
+        require(uri != null && !uri.host.isNullOrBlank() && uri.rawUserInfo == null && uri.port in -1..65535) {
+            "请输入完整的主页网址，地址中不要包含账号或密码"
+        }
+        val staffHttp = uri.scheme.equals("http", true) && uri.host.equals(STAFF_HOST, true) &&
+            (uri.port == -1 || uri.port == 80)
+        require(uri.scheme.equals("https", true) || staffHttp) {
+            "请使用 HTTPS。仅 $STAFF_HOST 的默认 HTTP 端口可用"
+        }
         return uri
     }
 
     /** Null means the same resource returned HTTP 304. Validators stay associated with its final URL. */
-    fun fetch(url: String, previous: PageValidators): PageCopy? {
+    fun fetch(url: String, previous: PageValidators): PageCopy? = fetch(url, previous) {
+        it.toURL().openConnection() as HttpURLConnection
+    }
+
+    internal fun fetch(url: String, previous: PageValidators, open: (URI) -> HttpURLConnection): PageCopy? {
         var target = address(url)
         repeat(6) {
-            val connection = (target.toURL().openConnection() as HttpsURLConnection).apply {
+            val connection = open(target).apply {
                 instanceFollowRedirects = false
                 useCaches = false
                 connectTimeout = 10_000
@@ -51,7 +62,11 @@ object CoursePage {
                 when (val code = connection.responseCode) {
                     301, 302, 303, 307, 308 -> {
                         val location = connection.getHeaderField("Location") ?: throw IOException("缺少跳转地址")
-                        target = address(target.resolve(location).toString())
+                        target = try {
+                            address(target.resolve(location).toString())
+                        } catch (e: IllegalArgumentException) {
+                            throw IOException("网页跳转到了不支持的地址", e)
+                        }
                     }
                     304 -> {
                         if (target.toString() != previous.target) throw IOException("网页缓存响应无效")

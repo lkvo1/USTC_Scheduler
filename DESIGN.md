@@ -287,6 +287,10 @@ The direction rejects the category default it was chosen against: a grey ground 
 - Times are always tabular figures, so a column of times aligns.
 - Urgency is never color alone: every urgency color travels with text ("还剩 2 小时", "已逾期").
 
+### Launcher icon
+
+The launcher uses a pale lichen spiral on the moss shell ground. Its muted sage inner face follows the growth line and a single short honey tip marks the present. Android applies its own mask to the 108dp layers. Keep the whole shell inside the central 66dp safe circle. Android 13 themed icons use the same spiral silhouette. The small in-app navigation mark keeps its lighter line weight.
+
 ## Colors
 
 A cool moss-and-lichen family with one warm honey note, mirrored exactly in a moss-black dark theme. The frontmatter keys without a suffix are the light theme; `-dark` keys are the same roles in the dark theme.

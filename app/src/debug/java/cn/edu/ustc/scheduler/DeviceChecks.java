@@ -17,7 +17,9 @@ public class DeviceChecks extends Instrumentation {
         Context c=getTargetContext();TaskStore store=new TaskStore(c);
         try{
             String phase=args.getString("phase","core");
-            if("notification_permissions".equals(phase)){
+            if("launcher_icon".equals(phase)){
+                out.append(LauncherIconChecks.run(c));
+            }else if("notification_permissions".equals(phase)){
                 out.append(NotificationPermissionChecks.run(this,store,args));
             }else if(phase.startsWith("calendar_permissions_")){
                 out.append(CalendarPermissionChecks.run(c,store,args));

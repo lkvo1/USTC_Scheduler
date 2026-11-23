@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ustc_shell" />
+    <foreground android:drawable="@drawable/launcher_shell" />
+    <monochrome>
+        <bitmap android:src="@drawable/launcher_shell" android:tint="@android:color/white" />
+    </monochrome>
+</adaptive-icon>

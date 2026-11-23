@@ -51,7 +51,7 @@ android
 
 ## Brand Commitments
 
-- 名字“蜗壳日程”（USTC Scheduler）和螺旋壳图标（`app/src/main/res/drawable/ic_shell.xml`）保留。颜色可以换。
+- 桌面使用螺旋蜗壳图标，壳口的蜜色表示此刻。Android 可按桌面形状裁切，开启主题图标时使用同一轮廓。[品牌设计](DESIGN.md#launcher-icon)
 - 2026-10-19 用户决定：设计语言从 iOS 风格改为 Material 3，导航和控件用 Android 标准件；手机和平板都要适配。plan.md 的 F7、验收清单的 B10 随之改。
 - 界面文字用中文，说人话：控件写它做什么，错误写出了什么问题、怎么办。
 - “心情与休息”的文字不用感叹号、不说“应该”，不做诊断。

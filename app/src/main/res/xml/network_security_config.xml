@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- HTTPS only. The update site (feature/update, docs/modules/app-update.md) is reached through a
+<!-- Course subscriptions can read the university's HTTP-only staff host. The update site (feature/update, docs/modules/app-update.md) is reached through a
      SakuraFrp tunnel on frp-end.com whose certificates are self-signed, so connections to that
      host alone also trust two pinned certificates: SakuraFrp's automatic TLS certificate (renewed
      by SakuraFrp, current one valid to 2027-09) and our own 20-year one served by nginx for a plain
@@ -7,6 +7,9 @@
      debug_network_security.xml repeats the frp-end.com entry. -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">staff.ustc.edu.cn</domain>
+    </domain-config>
     <domain-config cleartextTrafficPermitted="false">
         <domain includeSubdomains="false">frp-end.com</domain>
         <trust-anchors>

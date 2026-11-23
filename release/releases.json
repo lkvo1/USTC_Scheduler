@@ -1,5 +1,16 @@
 [
   {
+    "versionCode": 29,
+    "versionName": "0.18.1",
+    "date": "2026-11-23",
+    "major": false,
+    "security": false,
+    "notes": [
+      "桌面图标换成苔绿底上的螺旋蜗壳，蜜色壳口标记此刻。支持 Android 主题图标。",
+      "课程与活动主页现在可以监听 staff.ustc.edu.cn 的 HTTP 教师主页，其他网站继续使用 HTTPS。"
+    ]
+  },
+  {
     "versionCode": 28,
     "versionName": "0.18.0",
     "date": "2026-11-22",

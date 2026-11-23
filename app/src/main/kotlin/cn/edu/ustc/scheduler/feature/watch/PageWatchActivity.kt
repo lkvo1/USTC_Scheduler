@@ -136,9 +136,9 @@ private fun Editor(old: Watch?, close: () -> Unit, remove: () -> Unit, save: (St
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(name, { name = it }, label = { Text("名称") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(url, { url = it; error = null }, label = { Text("HTTPS 网址") },
+                OutlinedTextField(url, { url = it; error = null }, label = { Text("主页网址") },
                     singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), modifier = Modifier.fillMaxWidth())
-                Text("选择可直接打开、正文在网页中显示的课程或活动主页。", style = UstcTheme.typography.bodySmall)
+                Text("请填写公开网页。科大教师主页（staff.ustc.edu.cn）支持 HTTP，其他网站请用 HTTPS。", style = UstcTheme.typography.bodySmall)
                 Text("检查频率", style = UstcTheme.typography.titleSmall, modifier = Modifier.padding(top = 6.dp))
                 FilterChips(PageSubscriptions.intervals.map(::frequency), PageSubscriptions.intervals.indexOf(hours),
                     { hours = PageSubscriptions.intervals[it] })

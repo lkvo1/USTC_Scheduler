@@ -107,7 +107,7 @@ sequenceDiagram
 
 ### 三层校验
 
-1. 传输：只接受 HTTPS（`UpdateClient` 校验地址，release 也禁止明文），不跟随重定向，`update.json` 最大 256 KB。
+1. 传输：更新只接受 HTTPS（`UpdateClient` 校验地址，更新服务器的网络配置也禁止明文），不跟随重定向，`update.json` 最大 256 KB。
 2. 清单：ECDSA P-256 签名，公钥编译进 App（`BuildConfig.UPDATE_PUBLIC_KEY`）。服务器被入侵也伪造不了更新说明或强制更新。用 P-256 而不是 Ed25519，是因为 Android 到 API 33 才支持 Ed25519，minSdk 是 26。
 3. 安装包：大小和 SHA-256 必须和签名清单一致，下载到 `.part` 文件，核对通过才改名；系统安装器另外要求 APK 签名和已安装的一致。
 
