@@ -5,12 +5,14 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,10 +20,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -32,27 +36,31 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.snapshotFlow
-import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import cn.edu.ustc.scheduler.TaskStore
 import cn.edu.ustc.scheduler.campus.CAMPUS_ZONE
 import cn.edu.ustc.scheduler.Task
 import cn.edu.ustc.scheduler.campus.CampusEvent
 import cn.edu.ustc.scheduler.campus.DayLayout
+import cn.edu.ustc.scheduler.campus.DaySegment
 import cn.edu.ustc.scheduler.campus.DayLoad
 import cn.edu.ustc.scheduler.campus.EventKind
 import cn.edu.ustc.scheduler.campus.Intensity
@@ -64,11 +72,13 @@ import cn.edu.ustc.scheduler.ui.components.PageHeader
 import cn.edu.ustc.scheduler.ui.components.UstcIcons
 import cn.edu.ustc.scheduler.ui.theme.UstcDimens
 import cn.edu.ustc.scheduler.ui.theme.UstcTheme
+import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import cn.edu.ustc.scheduler.feature.shell.enableShellEdgeToEdge
+import kotlinx.coroutines.delay
 
 /** One day as a 24-hour timeline: classes, second-classroom activities and task deadlines. */
 class DayScheduleActivity : ComponentActivity() {
@@ -88,6 +98,13 @@ class DayScheduleActivity : ComponentActivity() {
         setContent {
             UstcTheme {
                 val state by CampusRepository.state.collectAsState()
+                val now by produceState(LocalDateTime.now(CAMPUS_ZONE)) {
+                    while (true) {
+                        val time = LocalDateTime.now(CAMPUS_ZONE)
+                        value = time
+                        delay(60_000L - time.second * 1_000L - time.nano / 1_000_000L)
+                    }
+                }
                 var day by rememberSaveable { mutableLongStateOf(start.toEpochDay()) }
                 val date = LocalDate.ofEpochDay(day)
                 val campus = state.snapshot?.events.orEmpty()
@@ -96,7 +113,7 @@ class DayScheduleActivity : ComponentActivity() {
                     date = date,
                     semester = state.snapshot?.semester,
                     events = eventsFor(date, campus, taskEvents),
-                    now = LocalDateTime.now(CAMPUS_ZONE),
+                    now = now,
                     onBack = ::finish,
                     onShift = { days -> day += days.toLong() },
                     onToday = { day = LocalDate.now(CAMPUS_ZONE).toEpochDay() },
@@ -122,7 +139,6 @@ class DayScheduleActivity : ComponentActivity() {
     }
 }
 
-private val HOUR_HEIGHT = 64.dp
 private val GUTTER = 52.dp
 private val TIME = DateTimeFormatter.ofPattern("HH:mm")
 
@@ -144,7 +160,6 @@ fun DayScheduleScreen(
     val notices = events.count { it.kind == EventKind.ANNOUNCEMENT }
 
     Column(Modifier.fillMaxSize().background(colors.background).navigationBarsPadding()) {
-        // The moss bar reaches under the status bar and carries the date as the page title.
         // The moss bar carries only the date, so it never truncates at large font sizes.
         PageHeader(title = date.format(DateTimeFormatter.ofPattern("M月d日 EEE", Locale.CHINA)), onBack = onBack)
         Column(Modifier.padding(horizontal = UstcDimens.pageGutter).padding(top = 12.dp)) {
@@ -199,10 +214,11 @@ fun DayScheduleScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun UrgencyLegend() {
     val colors = UstcTheme.colors
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         listOf(Urgency.URGENT, Urgency.WARNING, Urgency.NORMAL, Urgency.CALM).forEach { urgency ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(10.dp).clip(RoundedCornerShape(3.dp)).background(colors.forUrgency(urgency)))
@@ -220,101 +236,127 @@ private fun Timeline(
     now: LocalDateTime,
     modifier: Modifier = Modifier,
 ) {
-    val colors = UstcTheme.colors
-    val scroll = rememberScrollState()
-    val density = LocalDensity.current
-    val placed = remember(events, date) { DayLayout.place(events, date) }
+    val segments = remember(events, date) { DayLayout.timeline(events, date) }
+    val minute = now.hour * 60 + now.minute
     val isToday = date == now.toLocalDate()
-    val nowMinute = now.hour * 60 + now.minute
-    // Open at the first block (or the current time today), with an hour of context above it.
-    val focusMinute = (if (isToday) nowMinute else placed.minOfOrNull { it.startMinute } ?: 8 * 60) - 60
+    // A deadline takes no clock time, so at that exact minute it precedes the following free interval.
+    val current = if (!isToday) -1 else segments.indexOfFirst {
+        minute in it.startMinute until it.endMinute || it is DaySegment.Scheduled && it.startMinute == minute
+    }
+    val state = rememberLazyListState()
     var focusedDay by rememberSaveable { mutableStateOf<Long?>(null) }
-    LaunchedEffect(date) {
-        if (focusedDay != date.toEpochDay()) {
-            snapshotFlow { scroll.viewportSize }.first { it > 0 }
-            scroll.scrollTo(with(density) { (HOUR_HEIGHT * (focusMinute.coerceAtLeast(0) / 60f)).roundToPx() })
+    LaunchedEffect(date, segments.isNotEmpty()) {
+        if (segments.isNotEmpty() && focusedDay != date.toEpochDay()) {
+            state.scrollToItem(current.coerceAtLeast(0))
             focusedDay = date.toEpochDay()
         }
     }
-    BoxWithConstraints(modifier.fillMaxWidth().verticalScroll(scroll).padding(end = UstcDimens.pageGutter)) {
-        // The clock gutter widens with the font scale, so hour labels never run into the growth lines.
-        val gutter = GUTTER * density.fontScale.coerceAtLeast(1f)
-        val laneWidth = maxWidth - gutter
-        Box(Modifier.fillMaxWidth().height(HOUR_HEIGHT * 24 + 12.dp)) {
-            for (hour in 0..24) {
-                val y = HOUR_HEIGHT * hour + 6.dp
-                Text(
-                    "%02d:00".format(hour), style = UstcTheme.typography.labelMedium, color = colors.onSurfaceVariant,
-                    modifier = Modifier.offset(x = 8.dp, y = y - 8.dp),
-                )
-                Box(Modifier.offset(x = gutter, y = y).width(laneWidth).height(UstcDimens.hairline).background(colors.hairline))
-            }
-            if (placed.isEmpty()) {
-                Text(
-                    if (events.isEmpty()) "这一天没有课程、活动或截止。" else "这一天没有按时段排的安排。", style = UstcTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
-                    modifier = Modifier.offset(x = gutter + 12.dp, y = HOUR_HEIGHT * (focusMinute.coerceAtLeast(0) / 60f + 1) + 12.dp),
-                )
-            }
-            if (isToday) {
-                // Drawn before the blocks, so the honey line passes under them and never strikes their text.
-                val y = HOUR_HEIGHT * (nowMinute / 60f) + 6.dp
-                val growth = colors.growth
-                Canvas(Modifier.offset(x = gutter - 10.dp).width(8.dp).height(y)) {
-                    var line = 6.dp.toPx()
-                    while (line < size.height) {
-                        drawLine(growth, Offset(0f, line), Offset(size.width, line), strokeWidth = UstcDimens.hairline.toPx())
-                        line += 4.dp.toPx()
+    val colors = UstcTheme.colors
+    LazyColumn(
+        state = state, modifier = modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = UstcDimens.pageGutter, vertical = 8.dp),
+    ) {
+        if (segments.isEmpty()) item {
+            Text(
+                if (events.isEmpty()) "这一天没有课程、活动或截止。" else "当天只有跨天或全天安排。",
+                style = UstcTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
+                modifier = Modifier.padding(vertical = 12.dp),
+            )
+            if (isToday) NowRow(minute)
+        }
+        itemsIndexed(segments, key = { _, it -> if (it is DaySegment.Free) "free${it.startMinute}" else "at${it.startMinute}" }) { index, segment ->
+            val here = index == current
+            when (segment) {
+                is DaySegment.Free -> {
+                    if (segment.endMinute - segment.startMinute >= 60 || here) {
+                        TimeRow(if (here) clock(minute) else null, if (here) colors.honey else null) {
+                            Text(
+                                (if (here) "现在 · " else "") + "${clock(segment.startMinute)}–${clock(segment.endMinute)}  空闲",
+                                style = UstcTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                color = if (here) colors.honeyText else colors.onSurfaceVariant,
+                                modifier = Modifier.padding(vertical = 4.dp),
+                            )
+                        }
+                    } else {
+                        Spacer(Modifier.height(6.dp))
                     }
                 }
-                // Ends where the blocks end (they are inset 2dp), so no stub shows past their right edge.
-                Box(Modifier.offset(x = gutter, y = y - 1.dp).width(laneWidth - 2.dp).height(2.dp).background(colors.honey))
-            }
-            for (item in placed) {
-                val urgency = Intensity.of(item.event, now)
-                val color = colors.forUrgency(urgency)
-                val width = laneWidth / item.columns
-                val top = HOUR_HEIGHT * (item.startMinute / 60f) + 6.dp
-                // Deadlines have no length; 48dp, more with large fonts, keeps both of their lines readable.
-                val height = (HOUR_HEIGHT * ((item.endMinute - item.startMinute) / 60f) - 2.dp).coerceAtLeast(48.dp * density.fontScale.coerceAtLeast(1f))
-                Row(
-                    Modifier
-                        .offset(x = gutter + width * item.column + 2.dp, y = top + 1.dp)
-                        .width(width - 4.dp)
-                        .height(height)
-                        .clip(RoundedCornerShape(8.dp))
-                        // Opaque, so the hour lines behind never cross the text (a crossed line reads as "done").
-                        .background(color.copy(alpha = if (colors.isDark) 0.32f else 0.18f).compositeOver(colors.background))
-                        .semantics(mergeDescendants = true) {
-                            contentDescription = listOf(kindLabel(item.event.kind), item.event.title, timeRange(item.event, date),
-                                item.event.location, item.event.detail, urgency.label).filter(String::isNotBlank).joinToString("，")
-                        },
-                ) {
-                    Column(Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) {
-                        Text(
-                            item.event.title,
-                            style = UstcTheme.typography.bodySmall.copy(
-                                textDecoration = if (item.event.done) TextDecoration.LineThrough else TextDecoration.None,
-                            ),
-                            color = colors.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            // A deadline's time already says "截止", so its kind is not repeated.
-                            listOf(if (item.event.kind == EventKind.DEADLINE) "" else kindLabel(item.event.kind), timeRange(item.event, date), item.event.location)
-                                .filter { it.isNotBlank() }.joinToString(" · "),
-                            style = UstcTheme.typography.labelMedium, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        )
+                is DaySegment.Scheduled -> {
+                    val startsNow = here && minute == segment.startMinute
+                    TimeRow(clock(segment.startMinute), if (startsNow) colors.honey else colors.growth) {
+                        if (startsNow) Text("现在", style = UstcTheme.typography.labelMedium, color = colors.honeyText)
+                        segment.events.forEachIndexed { i, event ->
+                            if (i > 0) Spacer(Modifier.height(4.dp))
+                            // Only a duration event can use more height. A deadline inside a class stays compact.
+                            val minutes = if (i == segment.events.lastIndex) Duration.between(event.start, event.end)
+                                .toMinutes().coerceIn(0L, (segment.endMinute - segment.startMinute).toLong()) else 0L
+                            EventBlock(event, date, now, (minutes * 0.8f).coerceAtMost(150f).dp)
+                        }
                     }
+                    if (here && !startsNow) NowRow(minute)
                 }
-            }
-            if (isToday) {
-                // The lip in the gutter stays on top: it marks now without crossing any block.
-                val y = HOUR_HEIGHT * (nowMinute / 60f) + 6.dp
-                // Starts at the gutter's right edge, clear of the hour labels, and stops short of the block text.
-                Box(Modifier.offset(x = gutter - 6.dp, y = y - 2.5.dp).size(width = 16.dp, height = 5.dp).clip(RoundedCornerShape(2.5.dp)).background(colors.honey))
             }
         }
     }
 }
+
+@Composable
+private fun TimeRow(label: String?, marker: Color?, content: @Composable ColumnScope.() -> Unit) {
+    val colors = UstcTheme.colors
+    val gutter = GUTTER * LocalDensity.current.fontScale.coerceAtLeast(1f)
+    Row(Modifier.fillMaxWidth().drawBehind {
+        val rail = (gutter + 3.dp).toPx()
+        val x = if (layoutDirection == LayoutDirection.Ltr) rail else size.width - rail
+        drawLine(colors.hairline, Offset(x, 0f), Offset(x, size.height), UstcDimens.hairline.toPx())
+    }.padding(vertical = 4.dp)) {
+        Box(Modifier.width(gutter).padding(top = 4.dp)) {
+            if (label != null) Text(label, style = UstcTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                color = if (marker == colors.honey) colors.honeyText else colors.onSurfaceVariant)
+        }
+        Box(Modifier.width(14.dp).padding(top = 10.dp)) {
+            if (marker != null) Box(Modifier.size(6.dp).clip(RoundedCornerShape(3.dp)).background(marker))
+            else Box(Modifier.padding(top = 2.dp).size(width = 6.dp, height = UstcDimens.hairline).background(colors.hairline))
+        }
+        Column(Modifier.weight(1f), content = content)
+    }
+}
+
+@Composable
+private fun NowRow(minute: Int) {
+    val colors = UstcTheme.colors
+    TimeRow(clock(minute), colors.honey) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("现在", style = UstcTheme.typography.labelMedium, color = colors.honeyText,
+                modifier = Modifier.padding(end = 8.dp))
+            Box(Modifier.weight(1f).height(UstcDimens.hairline).background(colors.honey))
+        }
+    }
+}
+
+@Composable
+private fun EventBlock(event: CampusEvent, date: LocalDate, now: LocalDateTime, minimum: Dp) {
+    val colors = UstcTheme.colors
+    val urgency = Intensity.of(event, now)
+    val range = timeRange(event, date)
+    val kind = kindLabel(event.kind)
+    Column(
+        Modifier.fillMaxWidth().heightIn(min = minimum).clip(RoundedCornerShape(8.dp))
+            .background(colors.forUrgency(urgency).copy(alpha = if (colors.isDark) 0.32f else 0.18f).compositeOver(colors.background))
+            .semantics(mergeDescendants = true) {
+                contentDescription = listOf(kind, event.title, range, event.location, event.detail, urgency.label)
+                    .filter(String::isNotBlank).joinToString("，")
+            }.padding(horizontal = 10.dp, vertical = 6.dp),
+    ) {
+        Text(event.title, style = UstcTheme.typography.bodySmall.copy(
+            textDecoration = if (event.done) TextDecoration.LineThrough else TextDecoration.None,
+        ), color = colors.onSurface)
+        Text(listOf(if (event.kind == EventKind.DEADLINE) "" else kind, range, event.location)
+            .filter(String::isNotBlank).joinToString(" · "),
+            style = UstcTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), color = colors.onSurfaceVariant)
+    }
+}
+
+private fun clock(minute: Int) = "%02d:%02d".format(Locale.ROOT, minute / 60, minute % 60)
 
 private fun kindLabel(kind: EventKind): String = when (kind) {
     EventKind.COURSE -> "课程"

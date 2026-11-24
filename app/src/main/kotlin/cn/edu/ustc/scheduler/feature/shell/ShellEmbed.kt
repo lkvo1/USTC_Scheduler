@@ -2,6 +2,7 @@ package cn.edu.ustc.scheduler.feature.shell
 
 import android.view.View
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
@@ -26,9 +28,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import cn.edu.ustc.scheduler.R
 import cn.edu.ustc.scheduler.ui.components.FeedbackHost
-import cn.edu.ustc.scheduler.ui.components.UstcIcons
 import cn.edu.ustc.scheduler.ui.theme.UstcTheme
 import java.util.function.IntConsumer
+
+/** The launcher foreground has safe-zone padding. Scale it to fill the visible header mark. */
+@Composable
+internal fun ShellBrandMark(modifier: Modifier) {
+    Image(painterResource(R.drawable.launcher_shell), contentDescription = null, modifier = modifier.scale(1.7f))
+}
 
 /**
  * MainActivity's navigation: a Material navigation bar under the page on phones, a moss
@@ -96,7 +103,7 @@ object ShellEmbed {
             contentColor = colors.onShellVariant,
             windowInsets = WindowInsets(0),
             header = {
-                Icon(UstcIcons.Shell, contentDescription = null, tint = colors.onShellAccent, modifier = Modifier.padding(top = 20.dp, bottom = 12.dp).size(RailMark))
+                ShellBrandMark(Modifier.padding(top = 20.dp, bottom = 12.dp).size(RailMark))
             },
         ) {
             destinations.forEach { (id, title, icon) ->

@@ -20,6 +20,4 @@ object UstcIcons {
     /** The time picker's switch between typing the time ([Keyboard]) and the dial ([Clock]). */
     val Keyboard: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ustc_ic_keyboard)
     val Clock: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ustc_ic_clock)
-    /** The spiral of the app icon, drawn as a line for the moss header. */
-    val Shell: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ustc_ic_shell_mark)
 }

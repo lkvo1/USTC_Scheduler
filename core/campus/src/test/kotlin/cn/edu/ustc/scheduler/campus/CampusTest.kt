@@ -234,7 +234,7 @@ class ScheduleTest {
         val fair = ev(EventKind.SECOND_CLASS, day.atTime(12, 0), 4 * 24 * 60L, id = "fair")
         assertTrue(fair.isSpan())
         assertEquals(DayLoad.LIGHT, Intensity.load(listOf(fair), now))
-        assertTrue(DayLayout.place(listOf(fair), day).isEmpty())
+        assertTrue(DayLayout.timeline(listOf(fair), day).isEmpty())
         assertTrue(DayLayout.occursOn(fair, day.plusDays(2)))
     }
 
@@ -244,46 +244,63 @@ class ScheduleTest {
         assertEquals(120, Intensity.busyMinutes(listOf(ev(EventKind.COURSE, day, 120), ev(EventKind.COURSE, day.plusMinutes(10), 30))))
     }
 
-    @Test fun layoutSplitsOverlapsIntoColumns() {
+    @Test fun simultaneousDeadlineAndCourseShareTheRealClockLabel() {
         val day = now.toLocalDate()
-        val placed = DayLayout.place(
-            listOf(
-                ev(EventKind.COURSE, day.atTime(8, 0), 95, id = "a"),
-                ev(EventKind.COURSE, day.atTime(9, 0), 60, id = "b"),
-                ev(EventKind.COURSE, day.atTime(10, 0), 30, id = "c"),
-                ev(EventKind.COURSE, day.atTime(14, 0), 60, id = "d"),
-            ),
-            day,
-        ).associateBy { it.event.id }
-        assertEquals(0, placed.getValue("a").column)
-        assertEquals(1, placed.getValue("b").column)
-        assertEquals(0, placed.getValue("c").column)
-        assertEquals(2, placed.getValue("a").columns)
-        assertEquals(1, placed.getValue("d").columns)
-        assertEquals(480, placed.getValue("a").startMinute)
+        val start = day.atTime(7, 50)
+        val task = ev(EventKind.DEADLINE, start, 0, id = "due")
+        val course = ev(EventKind.COURSE, start, 95, id = "class")
+        assertEquals(listOf(
+            DaySegment.Free(0, 470), DaySegment.Scheduled(470, 565, listOf(task, course)),
+            DaySegment.Free(565, 1440),
+        ), DayLayout.timeline(listOf(course, task), day))
     }
 
-    @Test fun deadlineBlockEndsAtDueTime() {
+    @Test fun sparseDayKeepsTheExactEdgesOfAllThreeGaps() {
         val day = now.toLocalDate()
-        val due = day.atTime(18, 0)
-        val placed = DayLayout.place(listOf(CampusEvent("d", EventKind.DEADLINE, "报告", due, due)), day).single()
-        assertEquals(17 * 60 + 30, placed.startMinute)
-        assertEquals(18 * 60, placed.endMinute)
+        val early = ev(EventKind.COURSE, day.atTime(9, 45), 145)
+        val late = ev(EventKind.COURSE, day.atTime(15, 55), 95)
+        assertEquals(listOf(
+            DaySegment.Free(0, 585), DaySegment.Scheduled(585, 730, listOf(early)),
+            DaySegment.Free(730, 955), DaySegment.Scheduled(955, 1050, listOf(late)),
+            DaySegment.Free(1050, 1440),
+        ), DayLayout.timeline(listOf(late, early), day))
     }
 
-    @Test fun layoutClipsAndDropsMidnightEdges() {
+    @Test fun nestedEventsKeepTheOuterClassBusyUntilItEnds() {
         val day = now.toLocalDate()
-        val placed = DayLayout.place(
-            listOf(
-                ev(EventKind.COURSE, day.minusDays(1).atTime(23, 0), 60, id = "endsAtMidnight"),
-                ev(EventKind.SECOND_CLASS, day.atTime(23, 0), 120, id = "crossesMidnight"),
-                ev(EventKind.DEADLINE, day.atTime(0, 0), 0, id = "point"),
-            ),
-            day,
-        ).associateBy { it.event.id }
-        assertNull(placed["endsAtMidnight"])
-        assertEquals(1440, placed.getValue("crossesMidnight").endMinute)
-        assertEquals(30, placed.getValue("point").endMinute)
+        val course = ev(EventKind.COURSE, day.atTime(14, 0), 95)
+        val inside = ev(EventKind.DEADLINE, day.atTime(14, 30), 0)
+        val next = ev(EventKind.EXAM, day.atTime(15, 35), 60)
+        val segments = DayLayout.timeline(listOf(next, inside, course), day)
+        assertEquals(listOf(DaySegment.Free(0, 840), DaySegment.Free(995, 1440)),
+            segments.filterIsInstance<DaySegment.Free>())
+        assertEquals(listOf(870, 935, 995), segments.filterIsInstance<DaySegment.Scheduled>().map { it.endMinute })
+    }
+
+    @Test fun concurrentPointsAreStableAndDoNotCreateAPhantomDuration() {
+        val day = now.toLocalDate()
+        val points = (0..14).map { ev(EventKind.DEADLINE, day.atTime(23, 59), 0, id = "task-$it") }
+        val a = DayLayout.timeline(points, day)
+        assertEquals(a, DayLayout.timeline(points.reversed(), day))
+        val group = a.filterIsInstance<DaySegment.Scheduled>().single()
+        assertEquals(1439, group.startMinute)
+        assertEquals(group.startMinute, group.endMinute)
+        assertEquals(points.toSet(), group.events.toSet())
+        assertEquals(DaySegment.Free(1439, 1440), a.last())
+    }
+
+    @Test fun timelineClipsAtMidnightAndKeepsAllDayItemsSeparate() {
+        val day = now.toLocalDate()
+        val endsAtMidnight = ev(EventKind.COURSE, day.minusDays(1).atTime(23, 0), 60)
+        val span = ev(EventKind.SECOND_CLASS, day.atStartOfDay(), 1440)
+        assertTrue(DayLayout.timeline(listOf(span, endsAtMidnight), day).isEmpty())
+        val carriesIn = ev(EventKind.COURSE, day.minusDays(1).atTime(23, 30), 90)
+        val point = ev(EventKind.DEADLINE, day.atStartOfDay(), 0)
+        val carriesOut = ev(EventKind.SECOND_CLASS, day.atTime(23, 0), 120)
+        assertEquals(listOf(
+            DaySegment.Scheduled(0, 60, listOf(point, carriesIn)), DaySegment.Free(60, 1380),
+            DaySegment.Scheduled(1380, 1440, listOf(carriesOut)),
+        ), DayLayout.timeline(listOf(span, carriesIn, point, endsAtMidnight, carriesOut), day))
     }
 }
 

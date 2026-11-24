@@ -289,7 +289,7 @@ The direction rejects the category default it was chosen against: a grey ground 
 
 ### Launcher icon
 
-The launcher uses a pale lichen spiral on the moss shell ground. Its muted sage inner face follows the growth line and a single short honey tip marks the present. Android applies its own mask to the 108dp layers. Keep the whole shell inside the central 66dp safe circle. Android 13 themed icons use the same spiral silhouette. The small in-app navigation mark keeps its lighter line weight.
+The launcher uses a pale lichen spiral on the moss shell ground. Its muted sage inner face follows the growth line and a single short honey tip marks the present. Android applies its own mask to the 108dp layers. Keep the whole shell inside the central 66dp safe circle. Android 13 themed icons use the same spiral silhouette. The Today header and the tablet navigation rail reuse the full-color launcher foreground on their moss background. Scale out the Android safe-zone padding so the visible shell fills its 30–32dp mark.
 
 ## Colors
 
@@ -304,7 +304,7 @@ A cool moss-and-lichen family with one warm honey note, mirrored exactly in a mo
 
 ### Tertiary
 - **Honey** (`honey` / `honey-dark`, with `on-honey`): the timeline lip that marks now, the 24-hour view's now line and lip, and the floating add button. Nothing else.
-- **Header Honey** (`on-shell-honey`): honey as text on moss: the next item's start time in the Today header and the spiral shell mark.
+- **Header Honey** (`on-shell-honey`): honey as text on moss: the next item's start time in the Today header. The shared icon artwork keeps its own honey tip.
 - **Honey Text** (`honey-text`): honey-toned text on the ground for the "现在 09:20" now row.
 - **Honey Container** (`honey-container`, with `on-honey-container`): the fill of notice cards (setup steps still missing, items waiting for confirmation). It is a pale container, not the honey accent.
 
@@ -433,7 +433,7 @@ The Today header on moss: the spiral mark (30dp, header honey, phones only) besi
 ### Growth-Line Timeline (Signature)
 The Today timeline and the 24-hour event blocks are read-only. The day header opens the full-day view. Course announcements, assignments and files open from the Courses tab.
 
-The Today page's vertical axis. Time already lived is hatched with 1dp `growth-line` ticks 14dp wide every 4dp; "now" is the honey lip, a 22×5dp fully rounded bar drawn over the rows; time still ahead is a solid 2dp brand-green line. During a class the lip sits inside that class's row at the elapsed share; between items a 32dp "现在 HH:mm" row in honey text holds it. Past and done rows fade to muted ink and outline-colored nodes. On the day's first open the lip slides once from the top of the day to now (900ms, `cubic-bezier(0.16, 1, 0.3, 1)`); with system animations off it is placed directly. The 24-hour view continues the grammar: 64dp per hour, 1dp hour hairlines, growth hatching in the gutter for hours already passed today, a 2dp honey now line under the event blocks, and a 16×5dp honey lip in the gutter on top. Event blocks there are 8dp-radius tints of their urgency color (18% light, 32% dark, composited opaque over the ground) with no side stripe.
+The Today page's vertical axis. Time already lived is hatched with 1dp `growth-line` ticks 14dp wide every 4dp; "now" is the honey lip, a 22×5dp fully rounded bar drawn over the rows; time still ahead is a solid 2dp brand-green line. During a class the lip sits inside that class's row at the elapsed share; between items a 32dp "现在 HH:mm" row in honey text holds it. Past and done rows fade to muted ink and outline-colored nodes. On the day's first open the lip slides once from the top of the day to now (900ms, `cubic-bezier(0.16, 1, 0.3, 1)`); with system animations off it is placed directly. The day opened from the month calendar uses a slim clock rail. Events at the same start time share one clock label and stack at their measured heights. Print each event’s own time and location on the card. A free interval of at least an hour takes one muted row with its exact bounds. Shorter breaks use a small space. Mark the current minute in honey, including inside a folded gap. Event blocks there are 8dp-radius tints of their urgency color (18% light, 32% dark, composited opaque over the ground) with no side stripe.
 
 ### Dialogs and Sheets (`feature.task`)
 MainActivity's task surfaces are Compose, opened one at a time by `TaskDialogs` from a host view that survives the page rebuilds. The form follows how much the task interrupts:

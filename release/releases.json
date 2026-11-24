@@ -1,5 +1,16 @@
 [
   {
+    "versionCode": 30,
+    "versionName": "0.18.2",
+    "date": "2026-11-24",
+    "major": false,
+    "security": false,
+    "notes": [
+      "首页左上角和平板侧栏换成与桌面一致的蜗壳图标。",
+      "月历的当天时间轴按时刻分行，同一时刻的作业和课程都能看清。连续一小时以上的空档收成一行。"
+    ]
+  },
+  {
     "versionCode": 29,
     "versionName": "0.18.1",
     "date": "2026-11-23",

@@ -76,68 +76,44 @@ object Intensity {
     }
 }
 
-/** A block positioned on a 24-hour day: minutes from midnight and its column among overlaps. */
-data class PlacedEvent(
-    val event: CampusEvent,
-    val startMinute: Int,
-    val endMinute: Int,
-    val column: Int,
-    val columns: Int,
-)
+/** Consecutive portions of the selected day, measured in actual clock minutes. */
+sealed interface DaySegment {
+    val startMinute: Int
+    val endMinute: Int
+
+    data class Free(override val startMinute: Int, override val endMinute: Int) : DaySegment
+
+    /** Events that start together share a clock label. Their own end times stay on their cards. */
+    data class Scheduled(
+        override val startMinute: Int,
+        override val endMinute: Int,
+        val events: List<CampusEvent>,
+    ) : DaySegment
+}
 
 object DayLayout {
-    /** Shortest block drawn, so a deadline or a 5-minute item stays readable and tappable. */
-    const val MIN_MINUTES = 30
+    /** Split at each start and at the end of the last overlapping event. Points occupy no clock time. */
+    fun timeline(events: List<CampusEvent>, date: LocalDate): List<DaySegment> {
+        val midnight = date.atStartOfDay()
+        fun minute(time: LocalDateTime) = Duration.between(midnight, time).toMinutes().coerceIn(0, 1440).toInt()
 
-    /**
-     * Clips events to [date] and assigns side-by-side columns to overlapping blocks; spans
-     * ([isSpan]) are left out for the caller to list separately. Overlap is
-     * judged on the drawn extent (at least [MIN_MINUTES]) so short blocks never cover each other.
-     */
-    fun place(events: List<CampusEvent>, date: LocalDate): List<PlacedEvent> {
-        val items = events.filter { occursOn(it, date) && !it.isSpan() }.map { event ->
-            val dayStart = date.atStartOfDay()
-            val start = Duration.between(dayStart, event.start).toMinutes().coerceIn(0, 1440).toInt()
-            val end = Duration.between(dayStart, event.end).toMinutes().coerceIn(0, 1440).toInt()
-            // A deadline is a point in time; draw it as a block that ends at the due time.
-            val (drawnStart, drawnEnd) = if (event.kind == EventKind.DEADLINE && start == end) {
-                val s = (end - MIN_MINUTES).coerceAtLeast(0)
-                s to maxOf(end, s + MIN_MINUTES)
-            } else {
-                val e = maxOf(end, start + MIN_MINUTES).coerceAtMost(1440)
-                minOf(start, e - MIN_MINUTES).coerceAtLeast(0) to e
+        val groups = events.filter { occursOn(it, date) && !it.isSpan() }
+            .sortedWith(compareBy({ minute(it.start) }, { it.end }, { it.id }))
+            .groupBy { minute(it.start) }.entries.toList()
+        if (groups.isEmpty()) return emptyList()
+
+        return buildList {
+            var cursor = 0
+            var busyUntil = 0
+            groups.forEachIndexed { index, (start, simultaneous) ->
+                if (cursor < start) add(DaySegment.Free(cursor, start))
+                busyUntil = maxOf(busyUntil, simultaneous.maxOf { minute(it.end) })
+                val nextStart = groups.getOrNull(index + 1)?.key ?: 1440
+                cursor = busyUntil.coerceIn(start, nextStart)
+                add(DaySegment.Scheduled(start, cursor, simultaneous))
             }
-            Triple(event, drawnStart, drawnEnd)
-        }.sortedWith(compareBy({ it.second }, { -it.third }))
-
-        val placed = ArrayList<PlacedEvent>()
-        val cluster = ArrayList<Pair<Triple<CampusEvent, Int, Int>, Int>>()
-        val columnEnds = ArrayList<Int>()
-        var clusterEnd = -1
-
-        fun flush() {
-            val count = columnEnds.size
-            cluster.forEach { (item, column) -> placed += PlacedEvent(item.first, item.second, item.third, column, count) }
-            cluster.clear()
-            columnEnds.clear()
+            if (cursor < 1440) add(DaySegment.Free(cursor, 1440))
         }
-
-        for (item in items) {
-            // A block that starts after everything so far has ended begins a new overlap group.
-            if (cluster.isNotEmpty() && item.second >= clusterEnd) flush()
-            if (cluster.isEmpty()) clusterEnd = item.third
-            var column = columnEnds.indexOfFirst { it <= item.second }
-            if (column < 0) {
-                column = columnEnds.size
-                columnEnds += item.third
-            } else {
-                columnEnds[column] = item.third
-            }
-            cluster += item to column
-            clusterEnd = maxOf(clusterEnd, item.third)
-        }
-        flush()
-        return placed
     }
 
     /** True when [event] covers part of [date]; one ending exactly at midnight belongs to the day before. */

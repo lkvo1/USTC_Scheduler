@@ -31,7 +31,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -54,6 +53,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
+import cn.edu.ustc.scheduler.feature.shell.ShellBrandMark
 import cn.edu.ustc.scheduler.feature.shell.ShellEmbed
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -101,7 +101,6 @@ import cn.edu.ustc.scheduler.ui.components.CheckCircle
 import cn.edu.ustc.scheduler.ui.components.PillButton
 import cn.edu.ustc.scheduler.ui.components.SurfaceCard
 import cn.edu.ustc.scheduler.ui.components.TabPage
-import cn.edu.ustc.scheduler.ui.components.UstcIcons
 import cn.edu.ustc.scheduler.ui.theme.DarkUstcColors
 import cn.edu.ustc.scheduler.ui.theme.LightUstcColors
 import cn.edu.ustc.scheduler.ui.theme.UstcColors
@@ -278,7 +277,7 @@ private fun ColumnScope.TodayHeader(state: HomeState, now: LocalDateTime) {
         // On wide screens the navigation rail already carries the shell mark.
         val windowWidth = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
         if (windowWidth < ShellEmbed.RAIL_WIDTH_DP.dp) {
-            Icon(UstcIcons.Shell, contentDescription = null, tint = colors.onShellAccent, modifier = Modifier.padding(end = 10.dp).size(30.dp))
+            ShellBrandMark(Modifier.padding(end = 10.dp).size(30.dp))
         }
         Text(state.dayTitle, style = type.displaySmall, color = colors.onShell)
     }
