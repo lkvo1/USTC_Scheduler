@@ -2,6 +2,7 @@ package cn.edu.ustc.scheduler.desktop
 
 import cn.edu.ustc.scheduler.campus.CampusEndpoints
 import com.sun.net.httpserver.HttpServer
+import java.io.StringWriter
 import java.net.InetSocketAddress
 import java.nio.file.Files
 import java.util.zip.ZipFile
@@ -12,6 +13,53 @@ import org.junit.rules.TemporaryFolder
 
 class CampusTest {
     @get:Rule val files = TemporaryFolder()
+
+    @Test
+    fun windowReceivesTheResultAfterTheServiceFinishesChecking() {
+        val statuses = mutableListOf<String>()
+        val reply = StringWriter()
+        val input = "WOKE_LOGIN_READY\nWOKE_SIGNED_IN Zml4dHVyZQ==\n".reader().buffered()
+        assertTrue(
+            receiveCampusLogin(input, reply.buffered(), statuses::add) { ticket ->
+                assertEquals("fixture", ticket)
+                assertEquals("正在确认校园登录", statuses.last())
+                assertEquals("", reply.toString())
+                "已登录（本次运行有效）"
+            }
+        )
+        assertEquals("已登录（本次运行有效）", statuses.last())
+        assertEquals(statuses.last(), reply.toString().trim())
+    }
+
+    @Test
+    fun componentFailureReachesBothTheWindowAndTheAccountPage() {
+        val reply = StringWriter()
+        val statuses = mutableListOf<String>()
+        assertTrue(
+            receiveCampusLogin(
+                "WOKE_SIGNED_IN Zml4dHVyZQ==".reader().buffered(),
+                reply.buffered(),
+                statuses::add,
+            ) {
+                throw NoClassDefFoundError("fixture")
+            }
+        )
+        assertTrue(statuses.last().contains("认证组件加载失败"))
+        assertEquals(statuses.last(), reply.toString().trim())
+    }
+
+    @Test
+    fun closingBeforeSignInSkipsValidation() {
+        assertFalse(
+            receiveCampusLogin(
+                "WOKE_LOGIN_READY".reader().buffered(),
+                StringWriter().buffered(),
+                {},
+            ) {
+                error("Unexpected validation")
+            }
+        )
+    }
 
     @Test
     fun bbGradesAndCourseFilesSurviveAnExpiredSession() {

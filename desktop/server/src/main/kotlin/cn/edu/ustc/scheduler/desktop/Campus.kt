@@ -1,12 +1,55 @@
 package cn.edu.ustc.scheduler.desktop
 
 import cn.edu.ustc.scheduler.campus.*
+import java.io.BufferedReader
+import java.io.BufferedWriter
+import java.io.IOException
 import java.nio.file.*
 import java.time.*
 import java.util.Base64
 import kotlin.concurrent.thread
 import org.json.JSONArray
 import org.json.JSONObject
+
+internal fun receiveCampusLogin(
+    input: BufferedReader,
+    reply: BufferedWriter,
+    update: (String) -> Unit,
+    accept: (String) -> String,
+): Boolean {
+    for (line in input.lineSequence()) {
+        when {
+            line == "WOKE_LOGIN_READY" -> update("学校登录页已就绪，请在独立窗口完成认证")
+            line == "WOKE_LOGIN_FAILED" -> update("学校页面未能载入，请检查校园网络，关闭窗口后重试")
+            line.startsWith("WOKE_SIGNED_IN ") -> {
+                update("正在确认校园登录")
+                val message =
+                    try {
+                        accept(
+                            String(
+                                Base64.getDecoder().decode(line.substringAfter(' ')),
+                                Charsets.UTF_8,
+                            )
+                        )
+                    } catch (_: LinkageError) {
+                        "校园认证组件加载失败，请重启蜗壳日程后重试"
+                    } catch (_: Exception) {
+                        "校园登录未完成，请检查校园网络后重试"
+                    }
+                update(message)
+                try {
+                    reply.write(message)
+                    reply.newLine()
+                    reply.flush()
+                } catch (_: IOException) {
+                    // The user can close the window while the service checks the session.
+                }
+                return true
+            }
+        }
+    }
+    return false
+}
 
 internal class Campus(
     private val db: Store,
@@ -31,27 +74,24 @@ internal class Campus(
         login =
             thread(isDaemon = true) {
                 try {
-                    val result =
-                        proc.inputStream.bufferedReader().useLines { lines ->
-                            lines
-                                .onEach { line ->
-                                    when (line) {
-                                        "WOKE_LOGIN_READY" -> loginStatus = "学校登录页已就绪，请在独立窗口完成认证"
-                                        "WOKE_LOGIN_FAILED" ->
-                                            loginStatus = "学校页面未能载入，请检查校园网络，关闭窗口后重试"
+                    val handled =
+                        proc.inputStream.bufferedReader(Charsets.UTF_8).use { input ->
+                            proc.outputStream.bufferedWriter(Charsets.UTF_8).let { reply ->
+                                receiveCampusLogin(input, reply, { loginStatus = it }) { token ->
+                                    if (!CasClient(CampusHttp(), token, endpoints.cas).isValid()) {
+                                        "学校未确认此次登录，请关闭窗口后重新登录"
+                                    } else if (secrets.save("campus", token)) {
+                                        "已登录"
+                                    } else {
+                                        "已登录（本次运行有效）"
                                     }
                                 }
-                                .firstOrNull { it.startsWith("WOKE_SIGNED_IN ") }
+                            }
                         }
-                    if (result == null) loginStatus = "登录窗口已关闭，请重新打开"
-                    else {
-                        val token = String(Base64.getDecoder().decode(result.substringAfter(' ')))
-                        require(CasClient(CampusHttp(), token).isValid())
-                        val persisted = secrets.save("campus", token)
-                        loginStatus = if (persisted) "已登录" else "已登录（本次运行有效）"
-                    }
-                } catch (_: Exception) {
-                    loginStatus = "校园登录未完成，请检查校园网络后重试"
+                    val exit = proc.waitFor()
+                    if (!handled) loginStatus = if (exit == 0) "登录窗口已关闭，请重新打开" else "登录窗口意外退出，请重新打开"
+                } catch (_: IOException) {
+                    loginStatus = "与登录窗口的连接中断，请重新打开"
                 } finally {
                     proc.destroy()
                 }

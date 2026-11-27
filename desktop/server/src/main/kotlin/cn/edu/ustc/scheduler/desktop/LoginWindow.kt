@@ -11,12 +11,16 @@ import java.util.Base64
 import javafx.animation.KeyFrame
 import javafx.animation.Timeline
 import javafx.application.Platform
+import javafx.geometry.Pos
 import javafx.scene.Scene
+import javafx.scene.control.Button
 import javafx.scene.control.Label
 import javafx.scene.layout.BorderPane
+import javafx.scene.layout.VBox
 import javafx.scene.web.WebView
 import javafx.stage.Stage
 import javafx.util.Duration
+import kotlin.concurrent.thread
 
 /** Isolated process. Its WebKit session never becomes the service's default cookie handler. */
 internal fun loginWindow() {
@@ -28,10 +32,11 @@ internal fun loginWindow() {
         val view = WebView()
         val bar =
             Label(CasClient.LOGIN_URL).apply { style = "-fx-padding: 8 16; -fx-font-size: 13px;" }
+        val pane = BorderPane(view, bar, null, null, null)
         val window =
             Stage().apply {
                 title = "蜗壳日程 · 科大统一身份认证"
-                scene = Scene(BorderPane(view, bar, null, null, null), 920.0, 720.0)
+                scene = Scene(pane, 920.0, 720.0)
             }
         val engine = view.engine
         engine.userDataDirectory = profile.toFile()
@@ -70,11 +75,26 @@ internal fun loginWindow() {
                         }
                     if (ticket != null) {
                         watch.stop()
+                        pane.top = null
+                        val status = Label("正在确认校园登录…")
+                        val done = Button("关闭窗口").apply { setOnAction { window.close() } }
+                        pane.center = VBox(16.0, status, done).apply { alignment = Pos.CENTER }
                         println(
                             "WOKE_SIGNED_IN " +
                                 Base64.getEncoder().encodeToString(ticket.value.toByteArray())
                         )
-                        window.close()
+                        thread(isDaemon = true, name = "campus-login-result") {
+                            val result =
+                                try {
+                                    System.`in`.bufferedReader(Charsets.UTF_8).readLine()
+                                } catch (_: java.io.IOException) {
+                                    null
+                                }
+                            Platform.runLater {
+                                status.text = result ?: "与蜗壳日程的连接已中断，请关闭窗口后重试"
+                                done.requestFocus()
+                            }
+                        }
                     }
                 },
             )
