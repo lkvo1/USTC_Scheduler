@@ -22,3 +22,5 @@ artifacts/
 .impeccable/mocks/
 .impeccable/config.local.json
 .DS_Store
+web/node_modules/
+web/dist/

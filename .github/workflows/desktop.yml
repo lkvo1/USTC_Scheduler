@@ -1,0 +1,72 @@
+name: 桌面端安装包
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: web/.nvmrc
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: 安装 Windows 打包工具
+        if: runner.os == 'Windows'
+        run: choco install nsis -y --no-progress
+      - name: 打包并使用内置 Java 验证启动、导入和恢复
+        run: python scripts/desktop/package.py
+      - name: 验证 Windows 安装程序和开始菜单快捷方式
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $installer = Get-Item desktop/server/build/packages/*.exe
+          $process = Start-Process -FilePath $installer.FullName -ArgumentList '/S' -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "安装失败 $($process.ExitCode)" }
+          $installDir = Join-Path $env:LOCALAPPDATA 'Programs/WokeScheduler'
+          $launcher = [IO.Path]::GetFullPath((Join-Path $installDir '蜗壳日程.exe'))
+          $shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) '蜗壳日程.lnk'
+          $target = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut).TargetPath
+          if ($target -ne $launcher) { throw '开始菜单快捷方式未指向已安装的程序' }
+          python scripts/desktop/check.py $target
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $process = Start-Process -FilePath (Join-Path $installDir '卸载.exe') -ArgumentList '/S' -Wait -PassThru
+          if ($process.ExitCode -ne 0 -or (Test-Path $launcher) -or (Test-Path $shortcut)) { throw '卸载检查失败' }
+      - name: 挂载 macOS 磁盘映像并运行拷出的应用
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -eu
+          mount_dir="$RUNNER_TEMP/woke-mount"
+          app_dir="$RUNNER_TEMP/蜗壳日程.app"
+          mkdir "$mount_dir"
+          hdiutil attach desktop/server/build/packages/*.dmg -readonly -nobrowse -mountpoint "$mount_dir"
+          trap 'hdiutil detach "$mount_dir"' EXIT
+          ditto "$mount_dir/蜗壳日程.app" "$app_dir"
+          test -x "$mount_dir/卸载前管理个人数据.command"
+          hdiutil detach "$mount_dir"
+          trap - EXIT
+          python3 scripts/desktop/check.py "$app_dir/Contents/MacOS/蜗壳日程"
+      - name: 验证 Linux 压缩包的启动脚本
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -eu
+          install_dir="$RUNNER_TEMP/woke-install"
+          mkdir "$install_dir"
+          tar -xzf desktop/server/build/packages/*.tar.gz -C "$install_dir"
+          python3 scripts/desktop/check.py "$install_dir/WokeScheduler/蜗壳日程.sh"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WokeScheduler-${{ runner.os }}-${{ runner.arch }}
+          path: desktop/server/build/packages/*
+          if-no-files-found: error

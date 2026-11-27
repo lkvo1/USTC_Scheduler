@@ -4,7 +4,9 @@
 
 给科大学生用的 Android 日程助手。作业、考试、组会和活动通知散落在 QQ/微信群、教务系统和 BB 平台里，蜗壳日程把它们收到一处，判断哪些要紧，自动写进日历、设好截止提醒。
 
-当前版本为 0.18.3（版本码 31），2026-11-27 发布，可在应用内选择更新。Kotlin 为主、Java 为辅：界面全部是 Jetpack Compose（Material 3，“蜗壳 · 生长纹”配色），中文日期规则和任务存储、日历、提醒几个平台类仍是 Java。最低 Android 8.0（API 26），目标 API 35。0.7.0 起用 release 签名，经应用内更新发布，每一版加了什么见 `release/releases.json` 和 [开发日志](docs/log/README.md)。
+桌面端可从源码或 Linux 离线包启动，在本机浏览器中使用周历、截图导入和校园课程工作区。[桌面版使用与构建](docs/web/desktop.md)
+
+Android 当前版本为 0.18.3（版本码 31），2026-11-27 发布，可在应用内选择更新。Kotlin 为主、Java 为辅：界面全部是 Jetpack Compose（Material 3，“蜗壳 · 生长纹”配色），中文日期规则和任务存储、日历、提醒几个平台类仍是 Java。最低 Android 8.0（API 26），目标 API 35。0.7.0 起用 release 签名，经应用内更新发布，每一版加了什么见 `release/releases.json` 和 [开发日志](docs/log/README.md)。
 
 各版本的主要内容：0.2.0 群白名单；0.3.0 统一身份认证、教务课表和第二课堂；0.4.0 任务识别方式（关键词规则 / AI 接口 / Jev）；0.5.0 BB 作业和任意应用的通知；0.6.0 助教管理；0.7.0 应用内更新；0.7.4 考试安排；0.8.0 科大邮箱和“心情与休息”；0.9.0 统一身份认证过期后自动重新登录，删掉聊天辅助；0.10.0 粘贴和分享的文字也按识别方式判断；0.11.0 界面按 Material 3 重新设计；0.12.0 重复任务和导入去重；0.13.0 不打开应用也定时同步、自动重连通知读取；0.14.0 把手动记录、重复任务和文字分析合并到“记录任务”；0.15.0 支持图片文字识别、BB 公告与资料下载、第二课堂日历同步，并移除早晚计划推送；0.16.0 新增课程页签、课件阅读器、课程网页订阅和设置折叠分组。0.17.0 增加课程学期分组、个人成绩册、词元计划个人密钥导入和 AI 识别重试。0.18.0 支持在课程里提交 BB 作业，过滤提交回执，并修正 AI 失败后使用关键词的问题。
 
@@ -107,6 +109,7 @@ adb shell am start -n cn.edu.ustc.scheduler/.MainActivity
 | [docs/modules/](docs/modules/README.md) | 各功能模块的设计 |
 | [docs/third party techniques/](docs/third%20party%20techniques/) | Jev 判断模型、pyustc、BB 作业、免打扰群聊消息获取、邮箱日程的调研 |
 | [docs/testing/](docs/testing/) | 验收状态、测试和真机检查手册 |
+| [桌面版使用与构建](docs/web/desktop.md) | 启动本机工作区、数据备份、校园登录和安装包构建 |
 | [桌面 Web 版草案](docs/web/local-web-plan.md) | 本机部署、拟做的功能和分期验收 |
 | [docs/log/](docs/log/README.md) | 按日期的开发日志 |
 | [docs/presentations/](docs/presentations/) | 余庆杯答辩用的 Beamer 幻灯片（`midterm/` 中期，`final/` 决赛模板） |

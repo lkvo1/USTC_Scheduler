@@ -25,3 +25,5 @@ include(":core:mail")
 include(":core:designsystem")
 include(":core:update")
 include(":tools:update-publisher")
+
+include(":desktop:server")
