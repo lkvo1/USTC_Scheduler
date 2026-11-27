@@ -27,7 +27,7 @@ internal fun RetrySection() {
     var clear by remember { mutableStateOf(false) }
     var open by remember { mutableStateOf<AiRetries.Review?>(null) }
     if (info.first == 0 && info.second.isEmpty()) return
-    GroupedSection(header = "重新识别", footer = "联网后按原接收时间重试。手动输入和选图的结果等你确认后才添加。", rows = buildList {
+    GroupedSection(header = "重新识别", footer = "联网后按原时间重试。图片日程会自动添加，文字草稿可在这里确认。", rows = buildList {
         if (info.first > 0) {
             add { InfoRow("等待 AI 重试", "${info.first} 条") }
             add { ActionRow("清除待重试内容", onClick = { clear = true }, destructive = true) }

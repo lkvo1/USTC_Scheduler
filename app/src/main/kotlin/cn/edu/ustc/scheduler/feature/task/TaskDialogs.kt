@@ -72,7 +72,7 @@ interface OverdueActions {
  *
  * They are composed in [host], a view MainActivity creates once and keeps outside the page it
  * rebuilds on every task change, so a half-filled form keeps its text and cursor through a rebuild.
- * The device UI checks find them by their texts, the "task_title" / "extract_text" / "repeat_text"
+ * The device UI checks find them by their texts, the "task_title" / "repeat_text"
  * field tags and the due fields' descriptions ("截止日期：…", "截止时间：…"); keep those.
  */
 class TaskDialogs {

@@ -149,7 +149,7 @@ class LlmJudge(private val http: JsonHttp, private val zone: ZoneId = ZoneId.sys
     }
 
     /** Reads the JSON answer, tolerating code fences or text around it. */
-    fun parse(content: String, text: String, source: String, now: Long): TriageResult {
+    fun parse(content: String, text: String, source: String, now: Long, imageInput: Boolean = false): TriageResult {
         val start = content.indexOf('{')
         val end = content.lastIndexOf('}')
         if (start < 0 || end <= start) throw TriageApiException(ROUTE, 200, "模型没有按 JSON 格式回答")
@@ -164,7 +164,13 @@ class LlmJudge(private val http: JsonHttp, private val zone: ZoneId = ZoneId.sys
             }
             else -> null
         } ?: throw TriageApiException(ROUTE, 200, "模型没有返回有效的任务判断")
-        val items = answer.optJSONArray("tasks") ?: JSONArray()
+        val rows = answer.optJSONArray("tasks")
+        // A selected image is saved without review. An incomplete batch must stay retryable.
+        if (imageInput && (rows == null || isTask != (rows.length() > 0) || rows.length() > 100 ||
+                (0 until rows.length()).any { (rows.optJSONObject(it)?.opt("title") as? String).isNullOrBlank() })) {
+            throw TriageApiException(ROUTE, 200, "图片日程列表不完整")
+        }
+        val items = rows ?: JSONArray()
         val tasks = if (!isTask) emptyList() else (0 until items.length()).mapNotNull { items.optJSONObject(it) }.mapNotNull { item ->
             val title = item.optString("title").trim().take(60)
             if (title.isEmpty()) return@mapNotNull null
@@ -175,6 +181,12 @@ class LlmJudge(private val http: JsonHttp, private val zone: ZoneId = ZoneId.sys
                 originalText = text
                 this.title = title
                 this.dueAt = dueAt
+                if (imageInput) {
+                    originalText = (item.opt("evidence") as? String).orEmpty().trim().take(500)
+                    eventLocation = (item.opt("location") as? String).orEmpty().trim().take(200)
+                    val minutes = item.optLong("duration_minutes", 0L)
+                    if (dueAt > 0 && dueNote == null && minutes in 1L..1440L) eventDurationMillis = minutes * 60_000L
+                }
                 notes = listOfNotNull("AI 识别", dueNote, item.optString("notes").trim().takeIf { it.isNotEmpty() && it != "null" })
                     .joinToString("；")
                 priority = when (item.optString("priority").lowercase(Locale.ROOT)) {
@@ -183,7 +195,7 @@ class LlmJudge(private val http: JsonHttp, private val zone: ZoneId = ZoneId.sys
                     else -> 2
                 }
             }
-        }.take(20)
+        }.take(if (imageInput) 100 else 20)
         if (isTask && tasks.isEmpty()) throw TriageApiException(ROUTE, 200, "模型判断是任务，但没有返回可用标题")
         val explanation = if (isTask) "AI 识别出 ${tasks.size} 项任务" else "AI 判断不是任务"
         return TriageResult(tasks, TriageMode.LLM, isTask, explanation)

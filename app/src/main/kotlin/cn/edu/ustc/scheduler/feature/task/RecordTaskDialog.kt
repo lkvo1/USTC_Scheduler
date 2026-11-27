@@ -17,7 +17,6 @@ import cn.edu.ustc.scheduler.ui.components.ToggleRow
 internal fun RecordTaskDialog(request: TaskDialogs.Record, onDismiss: () -> Unit) {
     var analyze by rememberSaveable { mutableStateOf(request.initial.isNotBlank()) }
     var repeating by rememberSaveable { mutableStateOf(false) }
-    var text by rememberSaveable { mutableStateOf(request.initial) }
     var repeatSentence by rememberSaveable { mutableStateOf("") }
     val title = rememberSaveable { mutableStateOf("") }
     val drafts = rememberSaveableStateHolder()
@@ -26,11 +25,10 @@ internal fun RecordTaskDialog(request: TaskDialogs.Record, onDismiss: () -> Unit
     FormWindow(onDismissRequest = { if (preview != null) preview = null else onDismiss() }) {
         val controls: @Composable () -> Unit = {
             SegmentedControl(
-                listOf("手动记录", "AI 分析"), selected = if (analyze) 1 else 0,
+                listOf("手动记录", if (request.initial.isBlank()) "AI 图片日程" else "识别文字"), selected = if (analyze) 1 else 0,
                 onSelect = {
                     analyze = it == 1
-                    if (analyze && text.isBlank()) text = title.value
-                    if (!analyze && title.value.isBlank()) title.value = text.trim()
+                    if (!analyze && title.value.isBlank()) title.value = request.initial.trim()
                 },
             )
             if (!analyze) {
@@ -38,8 +36,9 @@ internal fun RecordTaskDialog(request: TaskDialogs.Record, onDismiss: () -> Unit
             }
         }
         when {
-            analyze -> AnalysisForm(
-                text = text, onTextChange = { text = it },
+            analyze && request.initial.isBlank() -> ImageScheduleForm(onDismiss, controls)
+            analyze -> SharedTextForm(
+                text = request.initial,
                 shown = preview, onPreview = { preview = it }, extractor = request.extractor,
                 onSave = { raw, tasks -> onDismiss(); request.onImport.save(raw, tasks) },
                 onRepeat = { sentence ->

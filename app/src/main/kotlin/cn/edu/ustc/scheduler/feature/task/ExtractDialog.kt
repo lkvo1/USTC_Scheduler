@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -20,17 +19,21 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import cn.edu.ustc.scheduler.Task
 import cn.edu.ustc.scheduler.feature.recurring.RecurrenceParser
 import cn.edu.ustc.scheduler.feature.triage.OcrImages
 import cn.edu.ustc.scheduler.feature.triage.OcrSettings
-import cn.edu.ustc.scheduler.triage.VisionOcr
+import cn.edu.ustc.scheduler.TaskStore
+import cn.edu.ustc.scheduler.feature.triage.AiRetries
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.withContext
 import cn.edu.ustc.scheduler.feature.triage.TriageHistory
 import cn.edu.ustc.scheduler.feature.triage.TriageService
 import cn.edu.ustc.scheduler.feature.triage.TriageSettingsActivity
@@ -53,9 +56,70 @@ internal fun analysisNote(mode: TriageMode): String = when (mode) {
 }
 
 @Composable
-internal fun AnalysisForm(
+internal fun ImageScheduleForm(onDismiss: () -> Unit, header: @Composable () -> Unit) {
+    val context = LocalContext.current.applicationContext
+    val scope = rememberCoroutineScope()
+    var model by remember { mutableStateOf(OcrSettings.load(context).model) }
+    var busy by remember { mutableStateOf(false) }
+    var status by rememberSaveable { mutableStateOf<String?>(null) }
+    val settings = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        model = OcrSettings.load(context).model
+    }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val selectedAt = System.currentTimeMillis()
+        busy = true
+        status = null
+        scope.launch {
+            try {
+                status = withContext(Dispatchers.IO) {
+                    val jpeg = OcrImages.readJpeg(context.contentResolver, uri)
+                        ?: return@withContext "读不到这张图片，请重新选择"
+                    TaskStore(context).use { AiRetries.selectedPicture(context, it, jpeg, selectedAt).explanation }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                status = "图片未能导入，请重新选择"
+            } finally {
+                busy = false
+            }
+        }
+    }
+    FormLayout(title = "记录任务", onDismiss = onDismiss) {
+        header()
+        Text(
+            if (model.ready) "所选图片会发给 ${model.model}。识别到的日程会自动添加。"
+            else "先在识别设置里选一个支持读图的模型。",
+            style = UstcTheme.typography.bodyMedium, color = UstcTheme.colors.onSurfaceVariant,
+            modifier = Modifier.padding(top = 16.dp),
+        )
+        PillButton(if (busy) "正在识别图片…" else if (model.ready) "选择图片并添加日程" else "设置图片模型",
+            enabled = !busy, modifier = Modifier.fillMaxWidth().padding(top = 12.dp), onClick = {
+                if (model.ready) picker.launch("image/*") else settings.launch(Intent(context, TriageSettingsActivity::class.java))
+            })
+        status?.let {
+            Text(it, modifier = Modifier.padding(top = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                style = UstcTheme.typography.bodyMedium, color = UstcTheme.colors.onSurface)
+        }
+        AnalysisLinks(status) { settings.launch(Intent(context, TriageSettingsActivity::class.java)) }
+    }
+}
+
+@Composable
+private fun AnalysisLinks(result: String?, openSettings: () -> Unit) {
+    var showHistory by rememberSaveable { mutableStateOf(false) }
+    val context = LocalContext.current
+    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        LinkText("识别设置", onClick = openSettings)
+        LinkText(if (showHistory) "收起记录" else "查看识别记录", onClick = { showHistory = !showHistory })
+    }
+    if (showHistory) TriageHistory(remember(result) { TriageService.log(context) })
+}
+
+@Composable
+internal fun SharedTextForm(
     text: String,
-    onTextChange: (String) -> Unit,
     shown: AnalysisPreview?,
     onPreview: (AnalysisPreview?) -> Unit,
     extractor: Extractor,
@@ -67,42 +131,12 @@ internal fun AnalysisForm(
     val colors = UstcTheme.colors
     val type = UstcTheme.typography
     val context = LocalContext.current
-    var showHistory by remember { mutableStateOf(false) }
     var mode by remember { mutableStateOf(TriageService.load(context).mode) }
     val settings = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         mode = TriageService.load(context).mode
     }
     var judging by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
-    val scope = rememberCoroutineScope()
-    var readingImage by remember { mutableStateOf(false) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) scope.launch {
-            readingImage = true
-            problem = null
-            try {
-                val transcription = runInterruptible(Dispatchers.IO) {
-                    val model = OcrSettings.load(context).model
-                    check(model.ready)
-                    val jpeg = requireNotNull(OcrImages.readJpeg(context.contentResolver, uri))
-                    try { VisionOcr().transcribe(model, jpeg) } catch (e: InterruptedException) { throw e }
-                    catch (_: Exception) {
-                        cn.edu.ustc.scheduler.feature.triage.AiRetries.draftPicture(context, jpeg, text, System.currentTimeMillis())
-                        null
-                    }
-                }
-                if (transcription == null) problem = "图片已保存，稍后自动重试。完成后在「任务与图片识别」确认添加。"
-                else if (transcription.isBlank()) problem = "这张图片没有识别到文字"
-                else onTextChange(listOf(text.trimEnd(), transcription).filter(String::isNotBlank).joinToString("\n"))
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                problem = "图片识别失败，请检查图片和视觉模型设置后重试"
-            } finally {
-                readingImage = false
-            }
-        }
-    }
     // An AI judge can answer after the dialog has closed; that answer is dropped.
     val open = remember { booleanArrayOf(true) }
     DisposableEffect(Unit) { onDispose { open[0] = false } }
@@ -114,27 +148,9 @@ internal fun AnalysisForm(
     ) {
         if (shown == null) {
             header()
-            OutlinedTextField(
-                value = text,
-                onValueChange = {
-                    onTextChange(it)
-                    problem = null
-                },
-                readOnly = judging || readingImage,
-                label = { Text("要记录什么？") },
-                placeholder = { Text("例如：明天下午3点前提交实验报告") },
-                minLines = 4,
-                maxLines = 12,
-                isError = problem != null,
-                supportingText = problem?.let { message -> { Text(message) } },
-                modifier = Modifier.fillMaxWidth().padding(top = 12.dp).testTag("extract_text"),
-            )
+            Text(text, style = type.bodyLarge, color = colors.onSurface, modifier = Modifier.padding(top = 12.dp))
             Text(analysisNote(mode), style = type.bodySmall, color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
-            PillButton(if (readingImage) "正在识别图片…" else "选取图片识别文字", primary = false,
-                enabled = !judging && !readingImage, onClick = {
-                    if (OcrSettings.load(context).model.ready) picker.launch("image/*")
-                    else settings.launch(Intent(context, TriageSettingsActivity::class.java))
-                })
+            problem?.let { Text(it, style = type.bodySmall, color = colors.onSurfaceVariant) }
             if (RecurrenceParser.looksRecurring(text)) {
                 SurfaceCard(Modifier.padding(top = 12.dp), tone = CardTone.Notice) {
                     Text("这是重复的安排", style = type.titleMedium, color = colors.onHoneyContainer)
@@ -147,28 +163,21 @@ internal fun AnalysisForm(
             }
             PillButton(
                 if (judging) "正在识别…" else "提取并预览",
-                enabled = !judging && !readingImage,
+                enabled = !judging,
                 onClick = {
-                    val raw = text.trim()
-                    if (raw.isEmpty()) {
-                        problem = "先输入一段文字"
-                    } else {
-                        judging = true
-                        extractor.extract(raw) { outcome ->
-                            if (open[0]) {
-                                judging = false
-                                if (outcome.tasks.isEmpty()) problem = outcome.problem else onPreview(AnalysisPreview(raw, outcome.tasks, outcome.existing, outcome.note))
-                            }
+                    judging = true
+                    problem = null
+                    extractor.extract(text) { outcome ->
+                        if (open[0]) {
+                            judging = false
+                            if (outcome.tasks.isEmpty()) problem = outcome.problem
+                            else onPreview(AnalysisPreview(text, outcome.tasks, outcome.existing, outcome.note))
                         }
                     }
                 },
                 modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                LinkText("识别设置", onClick = { settings.launch(Intent(context, TriageSettingsActivity::class.java)) })
-                LinkText(if (showHistory) "收起记录" else "查看识别记录", onClick = { showHistory = !showHistory })
-            }
-            if (showHistory) TriageHistory(remember(problem) { TriageService.log(context) })
+            AnalysisLinks(problem) { settings.launch(Intent(context, TriageSettingsActivity::class.java)) }
         } else {
             shown.note?.let { Text(it, style = type.bodySmall, color = colors.onSurfaceVariant) }
             shown.tasks.forEachIndexed { index, task ->
@@ -197,7 +206,7 @@ internal fun AnalysisForm(
                 enabled = shown.fresh > 0,
                 modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
             )
-            PillButton("返回修改", onClick = { onPreview(null) }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), primary = false)
+            PillButton("返回原文", onClick = { onPreview(null) }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), primary = false)
         }
     }
 }

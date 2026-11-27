@@ -152,7 +152,7 @@ object TriageService {
 
     /** Keeps the source label, mode and explanation only; the notification text is never stored here. */
     @Synchronized
-    private fun record(context: Context, source: String, result: TriageResult) {
+    internal fun record(context: Context, source: String, result: TriageResult) {
         val prefs = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
         val entries = JSONArray().put(
             JSONObject().put("at", System.currentTimeMillis()).put("source", source.take(80)).put("mode", result.decidedBy.label)

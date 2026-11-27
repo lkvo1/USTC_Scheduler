@@ -2,6 +2,7 @@ package cn.edu.ustc.scheduler.feature.triage
 
 import android.content.Context
 import android.util.Base64
+import cn.edu.ustc.scheduler.campus.CAMPUS_ZONE
 import cn.edu.ustc.scheduler.mail.BbSubmissionReceipt
 import cn.edu.ustc.scheduler.ReminderReceiver
 import cn.edu.ustc.scheduler.Task
@@ -15,15 +16,19 @@ import cn.edu.ustc.scheduler.feature.recurring.NotificationSchedules.Delivery
 import cn.edu.ustc.scheduler.feature.watch.PageChecks
 import cn.edu.ustc.scheduler.feature.watch.PageSubscriptions
 import cn.edu.ustc.scheduler.triage.TriageMode
+import cn.edu.ustc.scheduler.triage.TriageResult
 import cn.edu.ustc.scheduler.triage.VisionOcr
 import org.json.JSONArray
 import org.json.JSONObject
 import java.security.MessageDigest
+import java.time.LocalDate
 import java.util.concurrent.ConcurrentHashMap
 import java.util.function.BooleanSupplier
 
 object AiRetries {
     private const val WAITING = "已保存，等待 AI 重试"
+    private const val SELECTED_PICTURE = "selectedPicture"
+    private const val PICTURE_WAITING = "图片已保存，重试成功后会自动添加日程"
     private val working = ConcurrentHashMap.newKeySet<String>()
     private fun input(kind: String, source: String, at: Long, text: String) =
         JSONObject().put("kind", kind).put("source", source).put("at", at).put("text", text)
@@ -60,29 +65,38 @@ object AiRetries {
         return auto(context, store, data, key, allowed)
     }
 
+    fun selectedPicture(context: Context, store: TaskStore, bytes: ByteArray, at: Long): Delivery {
+        val key = "$SELECTED_PICTURE/${photoId(bytes)}"
+        if (store.importedDelivery(key)) return Delivery(0, "这张图片已经处理过了")
+        val data = input(SELECTED_PICTURE, "图片日程", at, "")
+            .put("photo", Base64.encodeToString(bytes, Base64.NO_WRAP))
+        TriageService.load(context).firstTeachingMonday?.let { data.put("firstMonday", it.toString()) }
+        return auto(context, store, data, key) { true }
+    }
+
     private fun auto(context: Context, store: TaskStore, data: JSONObject, key: String, allowed: BooleanSupplier): Delivery {
         if (!allowed.asBoolean) return Delivery(0, "已停止导入")
-        if (data.getString("kind") != "picture" && store.importedDelivery(TaskStore.deliveryKey(data.getString("source"), data.getString("text"), data.getLong("at"))))
+        if (!data.has("photo") && store.importedDelivery(TaskStore.deliveryKey(data.getString("source"), data.getString("text"), data.getLong("at"))))
             return Delivery(0, "这条消息已处理")
-        if (!queue(context, key, data) || !working.add(key)) return Delivery(0, WAITING)
+        val waiting = if (data.getString("kind") == SELECTED_PICTURE) PICTURE_WAITING else WAITING
+        if (!queue(context, key, data) || !working.add(key)) return Delivery(0, waiting)
         try {
             return perform(context, store, data, key, retry = false) { allowed.asBoolean && RetryStore.get(context).exists(key) }
         } catch (e: InterruptedException) {
             Thread.currentThread().interrupt()
-            return Delivery(0, WAITING)
+            return Delivery(0, waiting)
         } catch (_: Exception) {
             RetryStore.get(context).later(key)
-            return Delivery(0, WAITING)
+            if (data.getString("kind") == SELECTED_PICTURE && RetryStore.get(context).exists(key)) {
+                TriageService.record(context, data.getString("source"), TriageResult(emptyList(), TriageMode.LLM, false, waiting, error = waiting))
+            }
+            return Delivery(0, waiting)
         } finally { working.remove(key) }
     }
 
     @JvmStatic fun draft(context: Context, text: String, source: String, at: Long) {
         val data = input("draft", source, at, text)
         queue(context, id(data), data)
-    }
-    fun draftPicture(context: Context, bytes: ByteArray, text: String, at: Long) {
-        val data = input("draftPicture", "图片识别", at, text).put("requireAi", TriageService.load(context).mode == TriageMode.LLM).put("photo", Base64.encodeToString(bytes, Base64.NO_WRAP))
-        queue(context, id(data, photoId(bytes)), data)
     }
     internal fun webpage(context: Context, key: String, data: JSONObject) {
         queue(context, "page/${data.getLong("revision")}/$key", data.put("kind", "page"))
@@ -101,6 +115,7 @@ object AiRetries {
         val db = RetryStore.get(context)
         val kind = d.getString("kind")
         if (!allowed.asBoolean) return Delivery(0, "已停止导入")
+        if (kind == SELECTED_PICTURE) return importSelectedPicture(context, store, db, d, key, allowed)
         if (kind == "mail" && !d.optBoolean("receiptChecked")) {
             val text = d.getString("text")
             val sender = d.getString("source").substringAfter(" · ")
@@ -149,6 +164,32 @@ object AiRetries {
         if (kind == "picture") store.finishDelivery(key, emptyList(), "", source)
         db.remove(key)
         return result
+    }
+
+    private fun importSelectedPicture(context: Context, store: TaskStore, db: RetryStore, input: JSONObject,
+                                      key: String, allowed: BooleanSupplier): Delivery {
+        if (store.importedDelivery(key)) {
+            db.remove(key)
+            return Delivery(0, "这张图片已经处理过了")
+        }
+        val source = input.getString("source")
+        val result = VisionOcr(zone = CAMPUS_ZONE).schedules(
+            OcrSettings.load(context).model, Base64.decode(input.getString("photo"), Base64.NO_WRAP),
+            source, input.getLong("at"), input.optString("firstMonday").takeIf(String::isNotEmpty)?.let(LocalDate::parse),
+        )
+        // Clearing the retry queue while a model is answering must also cancel the pending write.
+        val added = synchronized(db) {
+            if (!allowed.asBoolean) return Delivery(0, "已停止导入")
+            store.finishDelivery(key, result.tasks, "", source).also { db.remove(key) }
+        }
+        val message = when {
+            result.tasks.isEmpty() -> "图片中没有识别到日程"
+            added == 0 -> "没有新增日程，重复或已移除的事项已跳过"
+            added < result.tasks.size -> "已添加 $added 项日程，跳过 ${result.tasks.size - added} 项"
+            else -> "已添加 $added 项日程"
+        }
+        TriageService.record(context, source, result.copy(explanation = message))
+        return Delivery(added, message)
     }
 
     internal fun drain(context: Context, stopped: () -> Boolean) {

@@ -134,7 +134,7 @@ class TriageSettingsActivity : ComponentActivity() {
                 TriageMode.JEV -> jevItems(this)
             }
             item(key = "picture") {
-                GroupedSection(header = "图片识别", footer = "通知和网页共用模型。图片需要支持读图的模型。", rows = listOf(
+                GroupedSection(header = "图片识别", footer = "选图时使用支持读图的模型。默认使用下方的共享接口。", rows = listOf(
                     { ToggleRow("自动识别通知图片", imageEnabled, { imageEnabled = it }) },
                     { ToggleRow("图片单独选择模型", vision != null, { vision = if (it) config.llm.copy() else null }) }
                 ))

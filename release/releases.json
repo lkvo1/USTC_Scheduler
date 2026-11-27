@@ -1,5 +1,16 @@
 [
   {
+    "versionCode": 31,
+    "versionName": "0.18.3",
+    "date": "2026-11-27",
+    "major": false,
+    "security": false,
+    "notes": [
+      "在「记录任务 → AI 图片日程」选一张截图，AI 会直接把图里的安排加进日程。",
+      "重复事项会自动跳过。接口暂时不可用时，图片加密保存在手机上，恢复后自动识别并添加。"
+    ]
+  },
+  {
     "versionCode": 30,
     "versionName": "0.18.2",
     "date": "2026-11-24",
