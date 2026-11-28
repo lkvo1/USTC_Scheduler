@@ -7,11 +7,12 @@ import os
 from pathlib import Path
 import socket
 import subprocess
+import sys
 import tempfile
 import time
 from urllib.request import build_opener, HTTPCookieProcessor, ProxyHandler, Request
 
-def check(executable, cli_timeout=35):
+def check(executable, cli_timeout=35, shortcut=None):
     with tempfile.TemporaryDirectory(prefix="woke-accept-") as tmp, socket.socket() as occupied:
         occupied.bind(("127.0.0.1", 0))
         occupied.listen()
@@ -42,7 +43,19 @@ def check(executable, cli_timeout=35):
                 time.sleep(0.05)
             raise AssertionError("服务未退出")
         try:
-            cli("start", "--no-open")
+            if shortcut is None:
+                cli("start", "--no-open")
+            else:
+                # Use the Windows shell as the Start menu does, including for localized link names.
+                subprocess.run([sys.executable, "-c",
+                                "import os, sys; os.startfile(sys.argv[1], arguments='web start --no-open')",
+                                str(shortcut)], env=env, check=True, timeout=cli_timeout)
+                for _ in range(cli_timeout * 10):
+                    if (Path(tmp) / "instance.json").exists():
+                        break
+                    time.sleep(.1)
+                else:
+                    raise AssertionError("从开始菜单启动后未找到本机服务")
             cli("status")
             call = open_session()
             assert call("health")["ready"] and not call("state")["events"]
@@ -76,5 +89,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("launcher", type=Path, help="传入解包或安装后的蜗壳日程可执行程序")
     parser.add_argument("--cli-timeout", type=int, default=35, help="允许源码启动器等待 Gradle 构建的秒数")
+    parser.add_argument("--shortcut", type=Path, help="从 Windows 开始菜单快捷方式首次启动")
     args = parser.parse_args()
-    check(args.launcher.resolve(), args.cli_timeout)
+    check(args.launcher.resolve(), args.cli_timeout, args.shortcut)
