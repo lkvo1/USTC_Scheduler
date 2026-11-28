@@ -9,8 +9,21 @@ internal class DeviceSync(private val db: Store, private val secrets: Secrets) {
 
     private fun config() = db.get("deviceSync", "config") ?: obj()
 
-    fun status(): JSONObject =
-        config().fieldCopy("user", "library", "enabled", "last").put("message", message)
+    fun status(): JSONObject {
+        val c = config()
+        val note = if (c.optBoolean("restored"))
+            "备份已恢复。重新启用同步后，这次恢复产生的修改和删除也会同步到其他设备。"
+        else message
+        return c.fieldCopy("user", "library", "enabled", "last").put("message", note)
+    }
+
+    @Synchronized
+    fun restore(backup: JSONObject): JSONObject = db.transaction {
+        // Finish any in-flight publication before replacing local rows and pausing this device.
+        val c = db.get("deviceSync", "config")
+        if (c != null) db.put("deviceSync", "config", c.put("enabled", false).put("restored", true))
+        db.restore(backup)
+    }
 
     @Synchronized
     fun configure(input: JSONObject): JSONObject {
@@ -32,6 +45,7 @@ internal class DeviceSync(private val db: Store, private val secrets: Secrets) {
         require(password.isNotEmpty()) { "请填写云盘 WebDAV 专用密码" }
         CloudDrive(user, password, library).files()
         val persisted = secrets.save("drive-$space", password)
+        c.remove("restored")
         if (space != c.optString("space")) {
             c.remove("last")
             c.remove("checksum")

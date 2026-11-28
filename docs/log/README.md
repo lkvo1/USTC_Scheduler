@@ -27,6 +27,7 @@
 | 2026-11-23 | [2026-11-23.md](2026-11-23.md) | 0.18.1，蜗壳桌面图标、科大 HTTP 教师主页监听 | `5807164` |
 | 2026-11-24 | [2026-11-24.md](2026-11-24.md) | 0.18.2，首页蜗壳、单日时间轴分行和空档压缩 | `b9e9ff0` |
 | 2026-11-27 | [2026-11-27.md](2026-11-27.md) | 0.18.3，选图直接添加日程，桌面 Web 版本机部署草案 | `f22a744` |
+| 2026-11-28 | [2026-11-28.md](2026-11-28.md) | 0.19.0，桌面工作区、跨设备同步、BB 助教下载和图片勾选 | `44856af`、`429e40d`、`346c2f3`、`ff9d9de` |
 
 ## 证据文件在哪里
 
@@ -38,7 +39,8 @@
 
 | 版本 | versionCode | 文件 | SHA-256 |
 | --- | --- | --- | --- |
-| 0.18.2（当前，release 签名） | 30 | [正式 APK](https://frp-end.com:11391/apk/ustc-scheduler-0.18.2-30.apk) | `103d180c6810f2e34e5ed66e910d06c3bea21ef2e52a1a8c4521648743ed98f7` |
+| 0.18.3（release 签名） | 31 | [正式 APK](https://frp-end.com:11391/apk/ustc-scheduler-0.18.3-31.apk) | `1a8f3ba103a7a65693b0485c791135c153f623f7c0a5aa57081f804f431f4157` |
+| 0.18.2（release 签名） | 30 | [正式 APK](https://frp-end.com:11391/apk/ustc-scheduler-0.18.2-30.apk) | `103d180c6810f2e34e5ed66e910d06c3bea21ef2e52a1a8c4521648743ed98f7` |
 | 0.18.1（release 签名） | 29 | [正式 APK](https://frp-end.com:11391/apk/ustc-scheduler-0.18.1-29.apk) | `9dbace636efa2f76ed286057b68f18109072378f23241c17ad17e8239a22d8ed` |
 | 0.18.0（release 签名） | 28 | 更新服务器上的 `apk/ustc-scheduler-0.18.0-28.apk` | `8e79fae5ea1f9c1e99e16ac4d000256aa6dd9f62144fe649d7e8d1ada7a6439f` |
 | 0.17.0（release 签名） | 27 | 更新服务器上的 `apk/ustc-scheduler-0.17.0-27.apk` | `b883982f2beb6003789cf77e35b6f498160bad13fd6379a6ebbfc64b1cdc9fe7` |

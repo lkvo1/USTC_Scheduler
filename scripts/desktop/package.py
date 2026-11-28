@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import plistlib
 import shutil
 import struct
 import subprocess
@@ -45,14 +46,42 @@ def build(output, release):
         icon = icon_file(system, scratch)
         modules = "java.se,jdk.httpserver,jdk.unsupported,jdk.crypto.ec,jdk.security.auth,jdk.charsets,jdk.xml.dom,jdk.zipfs,jdk.jsobject,jdk.localedata"
         run("jlink", "--add-modules", modules, "--no-header-files", "--no-man-pages", "--strip-debug", "--output", runtime)
-        flags = ["--name", name, "--app-version", VERSION, "--vendor", "蜗壳日程", "--icon", icon,
+        bundle_version = VERSION
+        flags = ["--name", name, "--vendor", "蜗壳日程", "--icon", icon,
                  "--description", "蜗壳日程 · 本机周历与校园工作区", "--runtime-image", runtime,
                  "--input", libs, "--main-jar", "server.jar", "--main-class", MAIN]
         if system == "Darwin":
-            flags += ["--mac-package-identifier", "cn.edu.ustc.scheduler.desktop"]
+            # jpackage requires a positive bundle build number; Finder shows the product version.
+            releases = json.loads((ROOT / "release/releases.json").read_text(encoding="utf-8"))
+            bundle_version = str(next(r["versionCode"] for r in releases if r["versionName"] == VERSION))
+            resources = scratch / "mac-resources"
+            resources.mkdir()
+            info = {
+                "CFBundleExecutable": "DEPLOY_LAUNCHER_NAME",
+                "CFBundleIconFile": "DEPLOY_ICON_FILE",
+                "CFBundleIdentifier": "DEPLOY_BUNDLE_IDENTIFIER",
+                "CFBundleName": "DEPLOY_BUNDLE_NAME",
+                "CFBundleInfoDictionaryVersion": "6.0",
+                "CFBundlePackageType": "APPL",
+                "CFBundleDevelopmentRegion": "zh_CN",
+                "CFBundleShortVersionString": VERSION,
+                "CFBundleVersion": bundle_version,
+                "LSApplicationCategoryType": "public.app-category.education",
+                "NSHighResolutionCapable": True,
+            }
+            (resources / "Info.plist").write_bytes(plistlib.dumps(info))
+            flags += ["--mac-package-identifier", "cn.edu.ustc.scheduler.desktop", "--resource-dir", resources]
             if release:
                 flags += ["--mac-sign", "--mac-signing-key-user-name", os.environ["WOKE_MAC_SIGN_ID"]]
-        run("jpackage", "--type", "app-image", "--dest", scratch, *flags)
+        app_args = ["--type", "app-image", "--dest", scratch, "--app-version", bundle_version, *flags]
+        if system == "Windows":
+            # Keep Chinese launcher names and paths out of the JDK launcher's native code page.
+            args_file = scratch / "app-image.args"
+            args_file.write_text("\n".join('"' + str(arg).replace("\\", "\\\\").replace('"', '\\"') + '"'
+                                           for arg in app_args), encoding="utf-8")
+            subprocess.run(["jpackage", "@app-image.args"], cwd=scratch, check=True)
+        else:
+            run("jpackage", *app_args)
         image = scratch / (name + ".app" if system == "Darwin" else name)
         launcher = {"Linux": image/"bin"/name, "Windows": image/(name+".exe"), "Darwin": image/"Contents/MacOS"/name}[system]
         run(sys.executable, SCRIPTS / "check.py", launcher)
@@ -68,8 +97,11 @@ def build(output, release):
             helper = scratch / "卸载前管理个人数据.command"
             helper.write_text('#!/bin/sh\nexec "/Applications/蜗壳日程.app/Contents/MacOS/蜗壳日程" uninstall-data\n')
             helper.chmod(0o755)
-            run("jpackage", "--type", "dmg", "--name", name, "--app-image", image, "--app-version", VERSION,
-                "--mac-dmg-content", helper, "--dest", output)
+            info = plistlib.loads((image / "Contents/Info.plist").read_bytes())
+            assert info["CFBundleShortVersionString"] == VERSION and info["CFBundleVersion"] == bundle_version
+            run("jpackage", "--type", "dmg", "--name", name, "--app-image", image, "--app-version", bundle_version,
+                "--mac-dmg-content", helper, "--dest", scratch)
+            (scratch / f"{name}-{bundle_version}.dmg").replace(output / f"WokeScheduler-{VERSION}-macos-{platform.machine()}.dmg")
         elif system == "Windows":
             installer = output / f"WokeScheduler-{VERSION}-windows-{platform.machine()}.exe"
             makensis = shutil.which("makensis") or str(Path(os.environ["ProgramFiles(x86)"]) / "NSIS/makensis.exe")

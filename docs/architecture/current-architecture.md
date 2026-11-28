@@ -1,8 +1,14 @@
-# 当前架构（0.14.0）
+# 当前架构
 
 这份文档描述仓库里已经实现的代码，合并了原来的 `architecture.md`（接口约定）、`core-rules.md`（提取和安排规则）、`platform-integration.md`（Android 平台模块）和 `chat-assistant.md`（聊天辅助，2026-10-16 整个删除）。要做的新设计写在 [目标架构](target-architecture.md)，Kotlin 迁移的步骤写在 [Kotlin 迁移方案](kotlin-migration.md)，各功能模块的设计写在 [模块文档](../modules/README.md)。
 
-## 概况
+## 0.19.0 的两端和数据边界
+
+Android 由 Compose 和系统服务负责提醒、通知和日历。桌面服务位于 `:desktop:server`，只监听本机回环地址，向浏览器提供 React 页面和本地 API。两端共用 `:core:campus`、`:core:rules`、`:core:triage` 和 `:core:mail`。桌面使用独立 SQLite 数据库。
+
+启用跨设备同步后，两端各向科大云盘的同一 WebDAV 资料库写一个 JSON 文件。共享模块中的 `Replica` 按字段合并修改，单独记录删除。各设备保存自己的同步基线和上次成功上传的摘要。单设备文件上限为 32 MiB。附件、登录会话、模型密钥和待识别图片留在各自设备。恢复桌面备份会暂停这台电脑的同步。[桌面数据与恢复](../web/desktop.md#数据与恢复)
+
+## Android 概况
 
 - 原生 Android，包名 `cn.edu.ustc.scheduler`，minSdk 26，targetSdk/compileSdk 35。字节码目标 Java 17。
 - 0.2.0 起是 Kotlin 和 Java 混合工程：构建脚本改成 Kotlin DSL，依赖版本在 `gradle/libs.versions.toml`；引入了 AndroidX、Kotlin 2.1.21 和 Jetpack Compose。新功能用 Kotlin 写，旧的 Java 类原样保留。

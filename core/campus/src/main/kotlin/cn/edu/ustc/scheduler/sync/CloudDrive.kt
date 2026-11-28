@@ -18,6 +18,7 @@ internal constructor(
     private val password: String,
     library: String,
     base: String,
+    private val maxBytes: Long = 32L * 1024 * 1024,
 ) {
     constructor(
         login: String,
@@ -41,11 +42,15 @@ internal constructor(
 
     private fun request(method: String, file: String = "", body: String? = null): String {
         val type = if (method == "PROPFIND") "application/xml" else "application/json"
+        val payload = body?.toRequestBody(type.toMediaType())
+        if (method == "PUT") require(checkNotNull(payload).contentLength() <= maxBytes) {
+            "单设备同步文件超过 32 MiB，本次未上传"
+        }
         val req =
             Request.Builder()
                 .url(if (file.isEmpty()) directory else directory.resolve(file)!!)
                 .header("Authorization", Credentials.basic(login, password, Charsets.UTF_8))
-                .method(method, body?.toRequestBody(type.toMediaType()))
+                .method(method, payload)
         if (method == "PROPFIND") req.header("Depth", "1")
         client.newCall(req.build()).execute().use { response ->
             if (!response.isSuccessful)
@@ -58,7 +63,7 @@ internal constructor(
                     }
                 )
             val source = response.body?.source() ?: return ""
-            require(!source.request(32L * 1024 * 1024 + 1)) { "单设备同步文件超过 32 MiB" }
+            require(!source.request(maxBytes + 1)) { "单设备同步文件超过 32 MiB" }
             return source.readUtf8()
         }
     }

@@ -63,6 +63,8 @@ internal class Campus(
     private var login: Thread? = null
     private var child: Process? = null
     private val cache = db.directory.resolve("downloads")
+    private val exports = db.directory.resolve("exports")
+    private val archiveLifetime = Duration.ofHours(1).toMillis()
 
     @Synchronized
     fun signIn() {
@@ -468,15 +470,9 @@ internal class Campus(
     }
 
     private fun createArchive(write: (java.io.OutputStream) -> Unit): String {
-        val dir = Files.createDirectories(db.directory.resolve("exports"))
-        val now = System.currentTimeMillis()
-        Files.list(dir).use { paths ->
-            paths
-                .filter { now - Files.getLastModifiedTime(it).toMillis() > 3600000 }
-                .forEach { Files.deleteIfExists(it) }
-        }
+        Files.createDirectories(exports)
         val id = nonce()
-        val archive = dir.resolve(id)
+        val archive = exports.resolve(id)
         try {
             Files.newOutputStream(archive, StandardOpenOption.CREATE_NEW).use(write)
         } catch (e: Exception) {
@@ -486,15 +482,25 @@ internal class Campus(
         return id
     }
 
+    fun pruneArchives() {
+        if (!Files.isDirectory(exports)) return
+        val cutoff = System.currentTimeMillis() - archiveLifetime
+        Files.list(exports).use { paths ->
+            paths.filter { it.toFile().lastModified() <= cutoff }.forEach(Files::deleteIfExists)
+        }
+    }
+
     fun archive(id: String): Path {
         require(id.matches(Regex("[A-Za-z0-9_-]{43}")))
-        val file = db.directory.resolve("exports").resolve(id)
+        val file = exports.resolve(id)
+        if (file.toFile().lastModified() <= System.currentTimeMillis() - archiveLifetime)
+            Files.deleteIfExists(file)
         require(Files.isRegularFile(file)) { "下载已过期，请重新准备" }
         return file
     }
 
     fun clearFiles() {
-        if (Files.exists(cache))
-            Files.list(cache).use { paths -> paths.forEach { Files.deleteIfExists(it) } }
+        for (dir in listOf(cache, exports)) if (Files.isDirectory(dir))
+            Files.list(dir).use { paths -> paths.forEach(Files::deleteIfExists) }
     }
 }

@@ -2,11 +2,11 @@
 
 <img src="docs/assets/launcher-icon.png" alt="苔绿底上的螺旋蜗壳图标" width="96" height="96">
 
-给科大学生用的 Android 日程助手。作业、考试、组会和活动通知散落在 QQ/微信群、教务系统和 BB 平台里，蜗壳日程把它们收到一处，判断哪些要紧，自动写进日历、设好截止提醒。
+蜗壳日程把科大学生的课表、作业、考试和活动收到一处。手机能从通知创建任务、写入系统日历并提醒，电脑可以在本机浏览器里查课件、整理周历。
 
-桌面端可从源码或 Linux 离线包启动，在本机浏览器中使用周历、截图导入和校园课程工作区。[桌面版使用与构建](docs/web/desktop.md)
+桌面端从仓库源码构建，在自己的电脑上运行。两端可以连接同一个科大云盘个人资料库，同步日程和完成状态。[桌面版使用与构建](docs/web/desktop.md)
 
-Android 当前版本为 0.18.3（版本码 31），2026-11-27 发布，可在应用内选择更新。Kotlin 为主、Java 为辅：界面全部是 Jetpack Compose（Material 3，“蜗壳 · 生长纹”配色），中文日期规则和任务存储、日历、提醒几个平台类仍是 Java。最低 Android 8.0（API 26），目标 API 35。0.7.0 起用 release 签名，经应用内更新发布，每一版加了什么见 `release/releases.json` 和 [开发日志](docs/log/README.md)。
+0.19.0 的 Android 版本码为 32，旧版可以跳过这次更新。Kotlin 为主、Java 为辅：界面全部是 Jetpack Compose（Material 3，“蜗壳 · 生长纹”配色），中文日期规则和任务存储、日历、提醒几个平台类仍是 Java。最低 Android 8.0（API 26），目标 API 35。0.7.0 起用 release 签名，经应用内更新发布，每一版加了什么见 `release/releases.json` 和 [开发日志](docs/log/README.md)。
 
 各版本的主要内容：0.2.0 群白名单；0.3.0 统一身份认证、教务课表和第二课堂；0.4.0 任务识别方式（关键词规则 / AI 接口 / Jev）；0.5.0 BB 作业和任意应用的通知；0.6.0 助教管理；0.7.0 应用内更新；0.7.4 考试安排；0.8.0 科大邮箱和“心情与休息”；0.9.0 统一身份认证过期后自动重新登录，删掉聊天辅助；0.10.0 粘贴和分享的文字也按识别方式判断；0.11.0 界面按 Material 3 重新设计；0.12.0 重复任务和导入去重；0.13.0 不打开应用也定时同步、自动重连通知读取；0.14.0 把手动记录、重复任务和文字分析合并到“记录任务”；0.15.0 支持图片文字识别、BB 公告与资料下载、第二课堂日历同步，并移除早晚计划推送；0.16.0 新增课程页签、课件阅读器、课程网页订阅和设置折叠分组。0.17.0 增加课程学期分组、个人成绩册、词元计划个人密钥导入和 AI 识别重试。0.18.0 支持在课程里提交 BB 作业，过滤提交回执，并修正 AI 失败后使用关键词的问题。
 
@@ -60,7 +60,7 @@ Android 当前版本为 0.18.3（版本码 31），2026-11-27 发布，可在应
 # 指向 Android SDK；local.properties 不提交。Windows 上写正斜杠，例如 sdk.dir=D:/Android/Sdk
 printf 'sdk.dir=/absolute/path/to/android-sdk\n' > local.properties
 
-# 全部 JVM 单元测试（0.13.0 时共 289 个）
+# Android 与共享模块的 JVM 单元测试
 ./gradlew :core:rules:test :core:campus:test :core:triage:test :core:mail:test :core:update:test :tools:update-publisher:test :app:testDebugUnitTest
 ./gradlew :app:assembleDebug                         # 构建主应用
 ```
@@ -78,7 +78,7 @@ adb shell am start -n cn.edu.ustc.scheduler/.MainActivity
 
 ## 第一次使用
 
-1. 在“今天”或“日程”点右下角的加号打开“记录任务”。默认手动填写，打开“重复任务”可设置每周安排。切到「AI 图片日程」，点「选择图片并添加日程」。第一次使用时先选一个支持读图的模型。识别结束会显示添加了几项。图中没写日期的待办可随后补上。
+1. 在“今天”或“日程”点右下角的加号打开“记录任务”。默认手动填写，打开“重复任务”可设置每周安排。切到「AI 图片日程」，点「选择图片并识别」。首次使用先选一个支持读图的模型。识别后勾选需要的安排，点「添加所选」。图中没写日期的待办可随后补上。
 2. 在“设置 → 读取群通知”里打开系统通知使用权，并开启“自动提取通知中的任务”。用下方的入口检查 QQ/微信的系统通知总开关和“普通消息”频道；QQ 客户端里“设置 → 消息通知”的“系统消息通知”和“通知显示消息预览”也要打开，群消息才会以带正文的通知出现。不需要扫码登录 QQ/微信，也不影响电脑端登录。
 3. 打开“系统日历”并授予读写权限，已有任务会补写进日历。
 4. 打开“日程与每日提醒”。Android 13 以上要给通知权限；Android 12 以上想准点提醒还要打开“准时提醒”特殊权限。省电设置可能影响后台提醒，可以从设置页进入系统设置调整。
@@ -110,7 +110,7 @@ adb shell am start -n cn.edu.ustc.scheduler/.MainActivity
 | [docs/third party techniques/](docs/third%20party%20techniques/) | Jev 判断模型、pyustc、BB 作业、免打扰群聊消息获取、邮箱日程的调研 |
 | [docs/testing/](docs/testing/) | 验收状态、测试和真机检查手册 |
 | [桌面版使用与构建](docs/web/desktop.md) | 启动本机工作区、数据备份、校园登录和安装包构建 |
-| [桌面 Web 版草案](docs/web/local-web-plan.md) | 本机部署、拟做的功能和分期验收 |
+| [桌面 Web 版草案](docs/web/local-web-plan.md) | 原始部署方案、已落地功能和待验收项目 |
 | [docs/log/](docs/log/README.md) | 按日期的开发日志 |
 | [docs/presentations/](docs/presentations/) | 余庆杯答辩用的 Beamer 幻灯片（`midterm/` 中期，`final/` 决赛模板） |
 

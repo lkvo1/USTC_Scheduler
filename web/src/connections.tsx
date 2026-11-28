@@ -354,6 +354,7 @@ export function Settings({ data, run }: { data: Data; run: Run }) {
               <p>
                 备份版本 {backup.version}，含 {backup.buckets.events.length}{" "}
                 项日程。恢复后将替换本机的日程和来源配置。
+                {data.drive?.enabled && "跨设备同步会暂停。核对恢复结果后，可在设置中重新启用。"}
               </p>
               <div className="actions">
                 <button onClick={() => restore(null)}>取消</button>
@@ -382,7 +383,7 @@ export function Settings({ data, run }: { data: Data; run: Run }) {
           </dl>
           <button
             onClick={() => {
-              if (confirm("清除本机已下载的课程附件？"))
+              if (confirm("清除课程附件缓存和临时生成的作业、课件压缩包？"))
                 void run(() => api("cache/clear", {}), "下载缓存已清理");
             }}
           >

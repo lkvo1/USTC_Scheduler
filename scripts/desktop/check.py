@@ -11,14 +11,14 @@ import tempfile
 import time
 from urllib.request import build_opener, HTTPCookieProcessor, ProxyHandler, Request
 
-def check(executable):
+def check(executable, cli_timeout=35):
     with tempfile.TemporaryDirectory(prefix="woke-accept-") as tmp, socket.socket() as occupied:
         occupied.bind(("127.0.0.1", 0))
         occupied.listen()
         unavailable = occupied.getsockname()[1]
         env = {**os.environ, "WOKE_DATA_DIR": tmp, "WOKE_WEB_PORT": str(unavailable)}
         def cli(*args):
-            subprocess.run([str(executable), "web", *args], env=env, check=True, timeout=35)
+            subprocess.run([str(executable), "web", *args], env=env, check=True, timeout=cli_timeout)
         def open_session():
             instance = json.loads((Path(tmp) / "instance.json").read_text(encoding="utf-8"))
             assert instance["port"] != unavailable
@@ -75,4 +75,6 @@ def check(executable):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("launcher", type=Path, help="传入解包或安装后的蜗壳日程可执行程序")
-    check(parser.parse_args().launcher.resolve())
+    parser.add_argument("--cli-timeout", type=int, default=35, help="允许源码启动器等待 Gradle 构建的秒数")
+    args = parser.parse_args()
+    check(args.launcher.resolve(), args.cli_timeout)

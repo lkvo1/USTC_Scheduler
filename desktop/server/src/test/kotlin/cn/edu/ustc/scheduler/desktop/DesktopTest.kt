@@ -39,16 +39,22 @@ class DesktopTest {
                     .getInt("skipped"),
             )
             val backup = db.backup()
+            val drive = DeviceSync(db, Secrets(dir) { null })
+            db.put("deviceSync", "config", obj("enabled" to true, "user" to "fixture"))
             val broken = JSONObject(backup.toString())
             broken
                 .getJSONObject("buckets")
                 .getJSONArray("events")
                 .put(obj("id" to "bad", "title" to ""))
-            assertTrue(runCatching { db.restore(broken) }.isFailure)
+            assertTrue(runCatching { drive.restore(broken) }.isFailure)
+            assertTrue(drive.status().getBoolean("enabled"))
             assertEquals(1, db.list("events").size)
-            assertEquals(1, db.restore(backup).getInt("count"))
+            assertEquals(1, drive.restore(backup).getInt("count"))
         }
         Store(dir).use {
+            val paused = DeviceSync(it, Secrets(dir) { null }).sync()
+            assertFalse(paused.getBoolean("enabled"))
+            assertTrue(paused.getString("message").contains("重新启用同步"))
             assertEquals(row.getString("title"), it.list("events").single().getString("title"))
         }
     }

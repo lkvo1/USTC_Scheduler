@@ -1,5 +1,11 @@
 name: 桌面端安装包
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      save_packages:
+        description: 将本机安装包保留为构建附件
+        type: boolean
+        default: true
 permissions:
   contents: read
 jobs:
@@ -9,6 +15,8 @@ jobs:
       matrix:
         os: [windows-latest, macos-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
+    env:
+      PYTHONUTF8: '1'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -23,6 +31,12 @@ jobs:
       - name: 安装 Windows 打包工具
         if: runner.os == 'Windows'
         run: choco install nsis -y --no-progress
+      - name: 从仓库源码启动并验证本机工作区
+        shell: bash
+        run: |
+          ./gradlew --console=plain :desktop:server:test :desktop:server:installDist
+          if [[ "$RUNNER_OS" == "Windows" ]]; then launcher=woke.cmd; else launcher=woke; fi
+          python scripts/desktop/check.py --cli-timeout 180 "$launcher"
       - name: 打包并使用内置 Java 验证启动、导入和恢复
         run: python scripts/desktop/package.py
       - name: 验证 Windows 安装程序和开始菜单快捷方式
@@ -66,6 +80,7 @@ jobs:
           tar -xzf desktop/server/build/packages/*.tar.gz -C "$install_dir"
           python3 scripts/desktop/check.py "$install_dir/WokeScheduler/蜗壳日程.sh"
       - uses: actions/upload-artifact@v4
+        if: inputs.save_packages
         with:
           name: WokeScheduler-${{ runner.os }}-${{ runner.arch }}
           path: desktop/server/build/packages/*

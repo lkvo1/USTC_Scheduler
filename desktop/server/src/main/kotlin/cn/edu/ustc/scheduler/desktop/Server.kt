@@ -71,6 +71,7 @@ internal class Service(
             }
         }
         server.start()
+        background.scheduleWithFixedDelay({ runCatching { campus.pruneArchives() } }, 0, 1, TimeUnit.HOURS)
         background.scheduleWithFixedDelay({ runCatching { drive.sync() } }, 10, 60, TimeUnit.SECONDS)
         background.scheduleWithFixedDelay(
             { runCatching { imports.process() } },
@@ -358,7 +359,7 @@ internal class Service(
                     campus.clearFiles()
                     obj()
                 }
-                "/api/restore" -> db.restore(a)
+                "/api/restore" -> drive.restore(a)
                 else -> return x.error(404, "没有此操作")
             }
         x.json(result)

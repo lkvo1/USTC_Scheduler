@@ -3,6 +3,7 @@ package cn.edu.ustc.scheduler
 import android.content.Context
 import android.content.ContextWrapper
 import cn.edu.ustc.scheduler.feature.sync.MobileRows
+import cn.edu.ustc.scheduler.feature.sync.readReplicaState
 import cn.edu.ustc.scheduler.sync.Replica
 import cn.edu.ustc.scheduler.sync.patternFor
 import java.util.UUID
@@ -28,6 +29,13 @@ object DriveReplicaChecks {
         val phone = Replica(UUID.randomUUID().toString(), JSONObject())
         try {
             TaskStore(app, prefix).use { store ->
+                val db = store.writableDatabase
+                db.execSQL("CREATE TABLE cloud_replica(space TEXT PRIMARY KEY, body TEXT NOT NULL)")
+                check(readReplicaState(db, "first-sync").length() == 0)
+                val large = "课程表📚".repeat(260_000)
+                db.execSQL("INSERT INTO cloud_replica VALUES (?,?)",
+                    arrayOf("populated", JSONObject().put("text", large).toString()))
+                check(readReplicaState(db, "populated").getString("text") == large) { "large replica read" }
                 val local = MobileRows(app, store)
                 phone.reconcile(
                     local.rows(),

@@ -8,6 +8,38 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DriveSyncTest {
+    @Test
+    fun uploadAndDownloadShareTheSameByteLimit() {
+        val name = "woke-v1-${UUID.randomUUID()}.json"
+        val original = JSONObject().put("text", "图📚").toString()
+        val limit = original.toByteArray().size.toLong()
+        var remote = ""
+        var puts = 0
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/") { call ->
+            if (call.requestMethod == "PUT") {
+                remote = call.requestBody.bufferedReader(Charsets.UTF_8).readText()
+                puts++
+            }
+            val response = if (call.requestMethod == "GET") remote.toByteArray() else byteArrayOf()
+            call.sendResponseHeaders(200, if (response.isEmpty()) -1 else response.size.toLong())
+            call.responseBody.use { it.write(response) }
+        }
+        server.start()
+        try {
+            val drive = CloudDrive("user", "fixture", "test", "http://127.0.0.1:${server.address.port}/", limit)
+            drive.push(name, original)
+            assertEquals("图📚", drive.pull(name).getString("text"))
+            assertThrows(IllegalArgumentException::class.java) { drive.push(name, original + " ") }
+            assertEquals(1, puts)
+            assertEquals(original, remote)
+            remote += " "
+            assertThrows(IllegalArgumentException::class.java) { drive.pull(name) }
+        } finally {
+            server.stop(0)
+        }
+    }
+
     private class Device {
         val id = UUID.randomUUID().toString()
         val rows = mutableMapOf<String, JSONObject>()

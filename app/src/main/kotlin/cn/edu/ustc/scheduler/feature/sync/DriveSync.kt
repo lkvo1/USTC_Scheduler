@@ -1,6 +1,7 @@
 package cn.edu.ustc.scheduler.feature.sync
 
 import android.content.Context
+import android.database.sqlite.SQLiteDatabase
 import cn.edu.ustc.scheduler.TaskStore
 import cn.edu.ustc.scheduler.feature.recurring.RecurringTasks
 import cn.edu.ustc.scheduler.feature.triage.SecretStore
@@ -9,6 +10,14 @@ import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import org.json.JSONObject
+
+internal fun readReplicaState(db: SQLiteDatabase, space: String): JSONObject =
+    // A device's journal and baseline can together exceed the size of an Android CursorWindow.
+    db.compileStatement("SELECT COALESCE((SELECT body FROM cloud_replica WHERE space=?), '{}')")
+        .use { query ->
+            query.bindString(1, space)
+            JSONObject(query.simpleQueryForString())
+        }
 
 object DriveSync {
     internal val courseChanges = kotlinx.coroutines.flow.MutableStateFlow(0L)
@@ -92,15 +101,7 @@ object DriveSync {
                                 db.execSQL(
                                     "CREATE TABLE IF NOT EXISTS cloud_replica(space TEXT PRIMARY KEY, body TEXT NOT NULL)"
                                 )
-                                val state =
-                                    db.rawQuery(
-                                            "SELECT body FROM cloud_replica WHERE space=?",
-                                            arrayOf(space),
-                                        )
-                                        .use { cur ->
-                                            if (cur.moveToFirst()) JSONObject(cur.getString(0))
-                                            else JSONObject()
-                                        }
+                                val state = readReplicaState(db, space)
                                 val replica = Replica(device, state)
                                 var cacheChanged = false
                                 replica.reconcile(

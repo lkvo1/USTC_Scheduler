@@ -113,7 +113,9 @@ class CampusTest {
                 assertFalse(campus.connected())
                 assertEquals(pdf, Files.readString(campus.file(id).first))
                 assertTrue(db.get("sections", "_1_1/成绩")!!.getJSONArray("rows").length() == 1)
-                ZipFile(campus.archive(campus.bundle(listOf(id))).toFile()).use { zip ->
+                val key = campus.bundle(listOf(id))
+                val path = campus.archive(key)
+                ZipFile(path.toFile()).use { zip ->
                     val entry = zip.entries().nextElement()
                     assertEquals("1-合成讲义.pdf", entry.name)
                     assertEquals(
@@ -121,6 +123,14 @@ class CampusTest {
                         zip.getInputStream(entry).bufferedReader().use { it.readText() },
                     )
                 }
+                Files.setLastModifiedTime(path, java.nio.file.attribute.FileTime.fromMillis(0))
+                assertThrows(IllegalArgumentException::class.java) { campus.archive(key) }
+                assertFalse(Files.exists(path))
+                val next = campus.archive(campus.bundle(listOf(id)))
+                val downloaded = campus.file(id).first
+                campus.clearFiles()
+                assertFalse(Files.exists(next))
+                assertFalse(Files.exists(downloaded))
             } finally {
                 school.stop(0)
             }
