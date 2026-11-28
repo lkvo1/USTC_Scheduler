@@ -6,7 +6,7 @@
 
 网页版通过发布服务器的 Sakura FRP 隧道提供。Chrome 或 Edge 安装扩展后，直接读写自己的科大云盘。[打开网页版](https://frp-end.com:11391/web/) · [连接与部署](docs/web/workspace.md)
 
-Android 0.19.0（版本码 32）已发布。旧版用户可以在提示中选择「跳过此版本」，以后仍能在「设置 → 关于 → 检查更新」安装。支持 Android 8.0 及以上。[下载正式 APK](https://frp-end.com:11391/apk/ustc-scheduler-0.19.0-32.apk) · [查看更新与验收记录](docs/log/2026-11-28.md)
+Android 0.19.1（版本码 33）已发布。在「设置 → 账号 → 跨设备同步」可复制电脑网页版地址并查看云盘连接指引。本次更新可跳过，之后可在「设置 → 关于 → 检查更新」安装。支持 Android 8.0 及以上。[下载正式 APK](https://frp-end.com:11391/apk/ustc-scheduler-0.19.1-33.apk) · [更新与验收记录](docs/log/2026-11-28.md)
 
 Android 界面使用 Kotlin 和 Jetpack Compose（Material 3），中文日期规则、任务存储、日历和提醒保留了部分 Java 实现。目标 API 为 35。自 0.7.0 起，应用内更新使用正式签名。[历次发布记录](docs/log/README.md)
 
