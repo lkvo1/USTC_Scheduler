@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "蜗壳日程 · 科大云盘",
+  "version": "1.0.0",
+  "description": "让蜗壳日程网页直接读写你的科大云盘。连接信息仅保存在此浏览器。",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAwhWMjqdkJtqaSpNdb10hgfLSUVwN7l9dmYIFBOWKEaVvuchuNr/4g2Sm/5q9NGIsDh7lnncY02QRKuTW+3oK3HzeDS53Or0oS20SjHIjt4VnEqNzWBN4LSqV/8MOH2gWM0qefRatCQE3acb8DfWCmfZRL0zoospk3wpHTl64RxHOaoUeMGIYnZrJw23pqWpBqebA8KNSdIxS5CqXBZbzzvaTaP7UMU2ZZPsv9v+/OLGWBmJa+K7EIe9G2o+naog4rXZtYf3xWhVXqehvtAgSo4zDjNm/shkMkQCWoEnbA2krt5f6hwd9RM/r3quBFEmGIYY3H6QzaFn3HR7W2Wn9VwIDAQAB",
+  "permissions": ["storage"],
+  "host_permissions": ["https://pan.ustc.edu.cn/*"],
+  "externally_connectable": { "matches": ["https://frp-end.com/web/*"] },
+  "background": { "service_worker": "worker.js", "type": "module" },
+  "options_page": "options.html",
+  "action": { "default_title": "科大云盘连接设置" },
+  "content_security_policy": {
+    "extension_pages": "default-src 'self'; script-src 'self'; object-src 'none'; connect-src https://pan.ustc.edu.cn; form-action 'none'; base-uri 'none'"
+  }
+}

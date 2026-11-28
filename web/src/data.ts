@@ -20,81 +20,23 @@ export interface Occurrence extends Entry {
   date: string;
   status: string;
 }
-export interface Model {
-  base: string;
-  model: string;
-  protocol: string;
-  hasKey: boolean;
-}
-export interface Job {
-  candidates?: Pick<Entry, "title" | "start" | "location" | "minutes">[];
-  id: string;
-  selected: number;
-  model: string;
-  status: string;
-  added: number;
-  skipped: number;
-}
-export interface Source {
-  id: string;
-  name: string;
-  address: string;
-  type: string;
-  frequency: number;
-  status: string;
-  last?: number;
-}
-export interface Course {
-  canCollect?: boolean;
-  staffLabel?: string;
-  id: string;
-  name: string;
-  code: string;
-  term: string;
-  period: string;
-}
 export interface Data {
-  drive?: {
-    user?: string;
-    library?: string;
-    last?: number;
-    enabled?: boolean;
-    message?: string;
-  };
   events: Entry[];
   states: { event: string; date: string; state: string }[];
-  jobs: Job[];
-  sources: Source[];
-  courses: Course[];
-  model: Model;
-  campus: {
-    connected: boolean;
-    network?: string;
-    message: string;
-    sources?: { message: string; ok: boolean }[];
-  };
-  version: string;
-  online: number;
-  directory: string;
+  courses: { id: string; name: string; code?: string; term?: string }[];
+  sections: {
+    id: string;
+    rows: { title?: string; text?: string; meta?: string }[];
+  }[];
+  sources: { id: string; name?: string; address: string; type: string }[];
 }
-export async function api<T = unknown>(
-  path: string,
-  body?: unknown,
-): Promise<T> {
-  const response = await fetch(
-    "/api/" + path,
-    body === undefined
-      ? {}
-      : {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
-        },
-  );
-  const result = await response.json();
-  if (!response.ok) throw Error(result.error || "本机服务没有完成操作");
-  return result;
-}
+export const emptyData: Data = {
+  events: [],
+  states: [],
+  courses: [],
+  sections: [],
+  sources: [],
+};
 const campusDate = new Intl.DateTimeFormat("sv-SE", {
   timeZone: "Asia/Shanghai",
   year: "numeric",
@@ -212,6 +154,6 @@ export function emptyEntry(date: string): Entry {
   };
 }
 export type Run = (
-  work: () => Promise<unknown>,
+  work: (device: string) => Promise<Data>,
   success?: string,
 ) => Promise<boolean>;

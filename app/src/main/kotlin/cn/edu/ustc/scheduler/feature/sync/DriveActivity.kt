@@ -1,6 +1,10 @@
 package cn.edu.ustc.scheduler.feature.sync
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
@@ -22,6 +26,8 @@ import cn.edu.ustc.scheduler.ui.theme.UstcTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+private const val WEB_WORKSPACE_URL = "https://frp-end.com:11391/web/"
 
 class DriveActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -93,7 +99,8 @@ class DriveActivity : ComponentActivity() {
                                     Text(
                                         "② WebDAV 专用密码　填写你为 WebDAV 设置的密码。「已设置」表示密码已经生效。忘记时可点「重置密码」，并更新所有使用它的设备。"
                                     )
-                                    Text("应用已内置 WebDAV 地址。两端填好后分别点「启用同步」。")
+                                    Text("手机端点「启用同步」。在电脑上用 Chrome 或 Edge 打开网页版，从「设置」安装云盘扩展。刷新网页后点「打开连接设置」，填写同一资料库的信息并点「验证并保存」。")
+                                    Text("网页版的 WebDAV 账号和专用密码保存在当前浏览器的扩展内。可在网页设置中清空连接信息，云盘里的日程会保留。")
                                 }
                             },
                             confirmButton = {
@@ -104,7 +111,15 @@ class DriveActivity : ComponentActivity() {
                         Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Text("两端使用同一个科大云盘个人资料库。同步日程、完成状态、重复规则、订阅和课程缓存。附件留在下载设备。")
+                        Text("手机和电脑网页版使用同一个科大云盘个人资料库，共享日程、完成状态、重复规则、订阅和课程摘要。")
+                        Text(WEB_WORKSPACE_URL, style = MaterialTheme.typography.bodyMedium)
+                        OutlinedButton(onClick = {
+                            val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+                            clipboard.setPrimaryClip(ClipData.newPlainText("蜗壳日程网页版", WEB_WORKSPACE_URL))
+                            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                                Toast.makeText(this@DriveActivity, "已复制网页版地址", Toast.LENGTH_SHORT).show()
+                            }
+                        }) { Text("复制电脑网页版地址") }
                         OutlinedTextField(
                             library,
                             { library = it },

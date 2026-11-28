@@ -34,6 +34,7 @@
 
 ```
 https://frp-end.com:11391/
+├── web/                              静态网页版和扩展下载
 ├── update.json                       每次发布整体替换，Cache-Control: no-cache
 └── apk/ustc-scheduler-0.7.0-13.apk   文件名带版本，发布后不再变；保留最近 3 个
 ```

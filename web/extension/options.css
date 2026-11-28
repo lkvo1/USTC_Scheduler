@@ -1,0 +1,44 @@
+html {
+  color-scheme: light dark;
+  font:
+    16px/1.6 system-ui,
+    sans-serif;
+}
+body {
+  margin: 0;
+}
+main {
+  max-width: 32rem;
+  margin: 6vh auto;
+  padding: 1.5rem;
+}
+h1 {
+  font-size: 1.7rem;
+}
+label {
+  display: block;
+  margin: 1rem 0;
+  font-weight: 600;
+}
+input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 0.25rem;
+  padding: 0.6rem;
+  font: inherit;
+}
+button {
+  padding: 0.6rem 1rem;
+  font: inherit;
+  cursor: pointer;
+}
+button:first-of-type {
+  background: #176b57;
+  color: white;
+  border: 1px solid #176b57;
+  border-radius: 0.35rem;
+}
+[role="status"] {
+  min-height: 1.6em;
+}

@@ -2,9 +2,9 @@
 
 <img src="docs/assets/launcher-icon.png" alt="苔绿底上的螺旋蜗壳图标" width="96" height="96">
 
-蜗壳日程把科大学生的课表、作业、考试和活动收到一处。手机能从通知创建任务、写入系统日历并提醒，电脑可以在本机浏览器里查课件、整理周历。
+蜗壳日程把科大学生的课表、作业、考试和活动收到一处。手机能从通知创建任务、写入系统日历并提醒，电脑浏览器可查看周历、编辑日程。
 
-桌面端从仓库源码构建，在自己的电脑上运行。两端可以连接同一个科大云盘个人资料库，同步日程和完成状态。[桌面版使用与构建](docs/web/desktop.md)
+网页版通过发布服务器的 Sakura FRP 隧道提供。Chrome 或 Edge 安装扩展后，直接读写自己的科大云盘。[打开网页版](https://frp-end.com:11391/web/) · [连接与部署](docs/web/workspace.md)
 
 Android 0.19.0（版本码 32）已发布。旧版用户可以在提示中选择「跳过此版本」，以后仍能在「设置 → 关于 → 检查更新」安装。支持 Android 8.0 及以上。[下载正式 APK](https://frp-end.com:11391/apk/ustc-scheduler-0.19.0-32.apk) · [查看更新与验收记录](docs/log/2026-11-28.md)
 
@@ -98,7 +98,7 @@ adb shell am start -n cn.edu.ustc.scheduler/.MainActivity
 - 日期提取是规则。有日期没时刻时暂按 23:59，并在备注里说明；缺日期、日期无效、重复周期或时间有歧义时标为“待确认”。群通知中的延期消息不会自动改掉旧任务。
 - 助教管理只读取学生身份可见的数据，不提交周/月报、不申请或审批岗位。周报“汇报日”和月报“月份”不作为截止日期；通知中的期限仍需核对原文。真实助教账号的登录、数据字段和权限尚待验证，详见 [助教管理模块](docs/modules/teaching-assistant.md)。
 - 应用提醒和系统日历提醒是两套渠道，可能各响一次。日历是单向同步，系统日历里的修改不会回写。
-- 桌面端在「设置 → 跨设备同步」、手机端在「设置 → 账号 → 跨设备同步」连接同一个科大云盘个人资料库。日程、完成状态、重复规则、订阅配置和课程缓存会自动合并。附件和各服务的密码保存在各自设备。点「?」可查看填写图解。
+- 网页在「设置 → 打开连接设置」、手机在「设置 → 账号 → 跨设备同步」连接同一个个人资料库。网页从云盘读取日程、重复规则、完成状态、课程摘要和订阅来源。
 
 ## 文档
 
@@ -111,8 +111,7 @@ adb shell am start -n cn.edu.ustc.scheduler/.MainActivity
 | [docs/modules/](docs/modules/README.md) | 各功能模块的设计 |
 | [docs/third party techniques/](docs/third%20party%20techniques/) | Jev 判断模型、pyustc、BB 作业、免打扰群聊消息获取、邮箱日程的调研 |
 | [docs/testing/](docs/testing/) | 验收状态、测试和真机检查手册 |
-| [桌面版使用与构建](docs/web/desktop.md) | 启动本机工作区、数据备份、校园登录和安装包构建 |
-| [桌面 Web 版草案](docs/web/local-web-plan.md) | 原始部署方案、已落地功能和待验收项目 |
+| [网页版与云盘](docs/web/workspace.md) | 浏览器扩展、连接信息清理、科大云盘直连及 Sakura FRP 部署 |
 | [docs/log/](docs/log/README.md) | 按日期的开发日志 |
 | [docs/presentations/](docs/presentations/) | 余庆杯答辩用的 Beamer 幻灯片（`midterm/` 中期，`final/` 决赛模板） |
 
@@ -127,6 +126,7 @@ core/triage/                               任务识别：关键词规则、AI �
 core/mail/                                 只读 IMAP 读科大邮箱（纯 Kotlin）
 core/update/                               应用内更新的签名清单、强制规则和下载校验（纯 Kotlin）
 core/designsystem/                         Compose 主题和通用组件
+web/                                       静态网页与科大云盘浏览器扩展
 tools/update-publisher/                    发布更新用的桌面工具，不进 APK
 app/src/debug/                             只在 debug 构建里的真机检查
 fixture/                                   发合成通知的测试应用

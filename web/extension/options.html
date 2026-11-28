@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>科大云盘连接 · 蜗壳日程</title>
+    <link rel="stylesheet" href="options.css" />
+  </head>
+  <body>
+    <main>
+      <h1>科大云盘连接</h1>
+      <p>
+        在科大云盘创建个人资料库，并在云盘设置中启用
+        WebDAV。和手机填写相同的资料库即可共享日程。
+      </p>
+      <form autocomplete="off">
+        <label
+          >个人资料库名称<input id="library" required placeholder="蜗壳日程"
+        /></label>
+        <label
+          >WebDAV 账号<input id="user" required spellcheck="false"
+        /></label>
+        <label
+          >WebDAV 专用密码<input
+            id="password"
+            type="password"
+            autocomplete="off"
+        /></label>
+        <p>
+          账号、资料库名称和专用密码会保存在此浏览器的扩展中，直到你清空信息或移除扩展。
+        </p>
+        <button>验证并保存</button>
+        <button type="button" id="forget">清空连接信息</button>
+      </form>
+      <p role="status" aria-live="polite"></p>
+      <a href="https://frp-end.com:11391/web/" target="_blank" rel="noreferrer"
+        >打开蜗壳日程网页版</a
+      >
+      <script type="module" src="options.js"></script>
+    </main>
+  </body>
+</html>

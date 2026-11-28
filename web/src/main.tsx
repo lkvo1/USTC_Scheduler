@@ -14,18 +14,18 @@ import {
   Circle,
   Clock3,
   Flag,
-  ImagePlus,
+  RefreshCw,
   Inbox,
   ListChecks,
   MapPin,
-  Monitor,
+  Cloud,
   Plus,
   Radio,
   Settings2,
   Wifi,
 } from "lucide-react";
 import {
-  api,
+  emptyData,
   clock,
   Data,
   dateOf,
@@ -42,8 +42,10 @@ import {
   shift,
   today,
 } from "./data";
-import { Editor, Importer, Picked } from "./dialogs";
-import { Courses, Settings, Sources } from "./connections";
+import { Editor } from "./dialogs";
+import { request, watch, MissingExtension } from "./extension";
+import { exportCalendar } from "./calendar";
+import { currentTheme, setTheme, Theme } from "./theme";
 import "./style.css";
 
 const nav = [
@@ -373,8 +375,10 @@ function List({
               className="icon"
               aria-label={(e.status === "done" ? "恢复" : "完成") + e.title}
               onClick={() =>
-                run(() =>
-                  api("mark", {
+                run((device) =>
+                  request({
+                    type: "mark",
+                    device,
                     id: e.id,
                     state: e.status === "done" ? "open" : "done",
                     date: e.date,
@@ -430,105 +434,231 @@ function samples(data: Data, week: string): Data {
     states: [],
   };
 }
+type LinkState =
+  | "checking"
+  | "missing"
+  | "unconfigured"
+  | "connected"
+  | "failed";
+
+function Connection({
+  state,
+  settings,
+  check,
+  clear,
+  configured,
+}: {
+  state: LinkState;
+  settings: () => void;
+  check: () => void;
+  clear: () => void;
+  configured: boolean;
+}) {
+  return (
+    <section className="panel connection">
+      <h2>
+        <Cloud size={20} /> 科大云盘
+      </h2>
+      <p>
+        日程保存在你的个人资料库。扩展在浏览器中直接读写云盘，用同一资料库即可与手机共享。
+      </p>
+      {state === "missing" && (
+        <>
+          <ol>
+            <li>
+              <a href="./woke-drive.zip" download>
+                下载云盘扩展 ZIP
+              </a>
+              ，解压到要保留的文件夹。
+            </li>
+            <li>
+              在 Chrome 的 <code>chrome://extensions</code> 或 Edge 的{" "}
+              <code>edge://extensions</code>{" "}
+              打开开发者模式，选择「加载已解压的扩展程序」，选中含 manifest.json
+              的文件夹。
+            </li>
+            <li>刷新本页，打开连接设置，填写个人资料库和 WebDAV 专用密码。</li>
+          </ol>
+          <button onClick={() => window.location.reload()}>
+            已安装，刷新网页
+          </button>
+        </>
+      )}
+      {state !== "missing" && state !== "checking" && (
+        <div className="actions left">
+          <button className="primary" onClick={settings}>
+            打开连接设置
+          </button>
+          {configured && <button onClick={clear}>清空本浏览器连接信息</button>}
+          <button onClick={check}>重新读取</button>
+        </div>
+      )}
+      <p className="muted">
+        连接信息保留在本浏览器的扩展中。清空后，云盘中的日程仍然保留。
+      </p>
+    </section>
+  );
+}
+
 function App() {
-  const [data, setData] = useState<Data | null>(null),
-    [message, tell] = useState(""),
-    [busy, working] = useState(0),
-    [offline, setOffline] = useState(false);
+  const [data, setData] = useState<Data>(emptyData),
+    [state, setState] = useState<LinkState>("checking");
+  const [message, tell] = useState(""),
+    [busy, working] = useState(false);
   const [page, navigate] = useState<Page>("本周"),
-    [selected, select] = useState(today()),
-    [collapsed, collapse] = useState(localStorage.getItem("rail") === "1");
+    [selected, select] = useState(today());
+  const [collapsed, collapse] = useState(localStorage.getItem("rail") === "1");
   const [demo, setDemo] = useState(false),
-    [editor, edit] = useState<{ value: Entry; occ?: Occurrence } | null>(null),
-    [importing, importFile] = useState<{ initial: Picked | null } | null>(null);
-  const week = monday(selected),
-    updated = useRef(0);
+    [editor, edit] = useState<{ value: Entry; occ?: Occurrence } | null>(null);
+  const [theme, chooseTheme] = useState(currentTheme());
+  const device = useRef<string | null>(null),
+    version = useRef(0),
+    saving = useRef(false);
+  const week = monday(selected);
   const reload = useCallback(async () => {
-    const id = ++updated.current;
-    const s = await api<Data>("state");
-    if (updated.current === id) {
-      setData(s);
-      setOffline(false);
+    const seq = ++version.current;
+    try {
+      const current = await request<string | null>({ type: "status" });
+      if (seq !== version.current) return;
+      if (device.current !== current) {
+        setData(emptyData);
+        edit(null);
+        setDemo(false);
+      }
+      device.current = current;
+      if (!current) {
+        setState("unconfigured");
+        return;
+      }
+      const next = await request<Data>({ type: "load", device: current });
+      if (seq === version.current) {
+        setData(next);
+        setState("connected");
+      }
+    } catch (err) {
+      if (seq !== version.current) return;
+      setData(emptyData);
+      if (err instanceof MissingExtension) {
+        device.current = null;
+        edit(null);
+        setState("missing");
+      } else {
+        setState("failed");
+        tell(err instanceof Error ? err.message : "云盘读取失败。");
+      }
     }
   }, []);
   useEffect(() => {
-    const update = () =>
-      reload().catch((e) => {
-        tell(e.message);
-        setOffline(true);
+    let unwatch = () => {};
+    const subscribe = () => {
+      unwatch();
+      unwatch = watch(() => {
+        device.current = null;
+        setData(emptyData);
+        edit(null);
+        setDemo(false);
+        tell("");
+        void reload();
       });
-    void update();
-    const es = new EventSource("/api/updates");
-    es.onmessage = update;
+    };
+    const update = () => {
+      if (!document.hidden && !saving.current) void reload();
+    };
+    const focus = () => {
+      subscribe();
+      update();
+    };
+    subscribe();
+    void reload();
     const timer = setInterval(update, 60000);
+    window.addEventListener("focus", focus);
+    window.addEventListener("pageshow", update);
+    document.addEventListener("visibilitychange", update);
     return () => {
-      es.close();
+      unwatch();
       clearInterval(timer);
+      window.removeEventListener("focus", focus);
+      window.removeEventListener("pageshow", update);
+      document.removeEventListener("visibilitychange", update);
+      ++version.current;
     };
   }, [reload]);
   const run: Run = async (work, success) => {
-    working((n) => n + 1);
+    if (!device.current || saving.current) return false;
+    const current = device.current;
+    const seq = ++version.current;
+    saving.current = true;
+    working(true);
     try {
-      await work();
-      await reload();
-      if (success) tell(success);
+      const next = await work(current);
+      if (seq !== version.current || current !== device.current) return false;
+      setData(next);
+      setState("connected");
+      tell(success || "已写入科大云盘。");
       return true;
-    } catch (e) {
-      const reason = e instanceof Error ? e.message : String(e);
+    } catch (err) {
+      const reason =
+        err instanceof Error ? err.message : "保存失败，请刷新后重试。";
       tell(reason);
       window.dispatchEvent(new CustomEvent("woke:error", { detail: reason }));
       return false;
     } finally {
-      working((n) => n - 1);
+      saving.current = false;
+      working(false);
     }
   };
-  function image(p: Picked) {
-    setDemo(false);
-    importFile({ initial: p });
-  }
-  useEffect(() => {
-    function paste(e: ClipboardEvent) {
-      const file = e.clipboardData?.files[0];
-      if (
-        !document.querySelector("dialog[open]") &&
-        file?.type.startsWith("image/")
-      ) {
-        e.preventDefault();
-        image({ file, at: Date.now() });
-      }
-    }
-    document.addEventListener("paste", paste);
-    return () => document.removeEventListener("paste", paste);
-  }, []);
-  function openEntry(e: Occurrence) {
-    if (demo) {
-      tell("正在查看合成示例。退出示例后可编辑自己的日程。");
+  async function clear() {
+    if (
+      !window.confirm(
+        "清空此浏览器中的 WebDAV 账号、专用密码和资料库名称？云盘中的日程会保留。",
+      )
+    )
       return;
+    try {
+      await request({ type: "forget", device: device.current });
+      ++version.current;
+      device.current = null;
+      setData(emptyData);
+      edit(null);
+      setDemo(false);
+      setState("unconfigured");
+      tell("已清空本浏览器的云盘连接信息。");
+    } catch (err) {
+      tell(String(err));
     }
-    edit({ value: e, occ: e });
   }
   const add = () => {
+    if (state !== "connected") {
+      navigate("设置");
+      return;
+    }
     setDemo(false);
     edit({ value: emptyEntry(selected) });
   };
-  const title = nav.find(([name]) => name === page)![0];
+  const openEntry = (o: Occurrence) => {
+    if (demo) {
+      tell("示例仅供浏览。");
+      return;
+    }
+    edit({ value: o, occ: o });
+  };
+  const connection = (
+    <Connection
+      state={state}
+      configured={!!device.current}
+      settings={() =>
+        void request({ type: "options" }).catch((e) => tell(e.message))
+      }
+      check={() => void reload()}
+      clear={() => void clear()}
+    />
+  );
   return (
-    <div
-      className={"app " + (collapsed ? "collapsed" : "")}
-      onDragOver={(e) => {
-        if (e.dataTransfer.types.includes("Files")) e.preventDefault();
-      }}
-      onDrop={(e) => {
-        if (document.querySelector("dialog[open]")) return;
-        e.preventDefault();
-        const f = e.dataTransfer.files[0];
-        if (f?.type.startsWith("image/")) image({ file: f, at: Date.now() });
-      }}
-    >
+    <div className={"app " + (collapsed ? "collapsed" : "")}>
       <aside className="rail">
         <div className="brand">
           <span>
-            <img src="/shell.png" alt="" />
+            <img src="./shell.png" alt="" />
           </span>
           <strong>蜗壳日程</strong>
         </div>
@@ -556,38 +686,42 @@ function App() {
             >
               <Icon />
               <span>{name}</span>
-              {page === name && <i />}
+              {name === page && <i />}
             </button>
           ))}
         </nav>
         <div className="railFoot">
-          <Monitor />
-          <span>本机工作区</span>
+          <Cloud />
+          <span>云盘工作区</span>
         </div>
       </aside>
       <main>
         <header className="toolbar">
           <div className="breadcrumb">
             <AlignLeft size={16} />
-            <span>工作区</span>
+            工作区
             <ChevronRight size={13} />
-            <b>{title}</b>
+            <b>{page}</b>
           </div>
           <div className="tools">
-            <button onClick={() => importFile({ initial: null })}>
-              <ImagePlus size={17} />
-              导入
+            <button
+              aria-label="刷新云盘"
+              disabled={busy}
+              onClick={() => void reload()}
+            >
+              <RefreshCw size={16} />
+              刷新
             </button>
-            <button className="primary" onClick={add}>
-              <Plus size={18} />
+            <button className="primary" onClick={add} disabled={busy}>
+              <Plus size={17} />
               新建日程
             </button>
           </div>
         </header>
         <div className="body">
-          {busy > 0 && (
+          {busy && (
             <div role="status" className="busy">
-              正在处理…
+              正在写入云盘…
             </div>
           )}
           {message && (
@@ -598,111 +732,156 @@ function App() {
               </button>
             </div>
           )}
-          {!data ? (
-            <section className="panel">
-              <h2>{offline ? "需要打开本机服务" : "正在打开本机周历…"}</h2>
-              {offline && (
-                <button onClick={() => void run(reload)}>重新连接</button>
-              )}
-            </section>
-          ) : (
+          {state !== "connected" && page !== "设置" && (
+            <div className="notice" role="status">
+              {
+                {
+                  checking: "正在检查云盘连接…",
+                  missing: "安装云盘扩展后，可以在这里打开自己的周历。",
+                  unconfigured: "连接科大云盘后即可读取日程。",
+                  failed: "本次读取失败，请检查云盘连接。",
+                }[state]
+              }
+              <button onClick={() => navigate("设置")}>连接设置</button>
+            </div>
+          )}
+          {page === "本周" && (
             <>
-              {page === "本周" ? (
-                <>
-                  <Week
-                    data={demo ? samples(data, week) : data}
-                    week={week}
-                    selected={selected}
-                    select={select}
-                    edit={openEntry}
-                    add={add}
-                    change={(n) => select(shift(selected, 7 * n))}
-                    demo={demo}
-                    setDemo={setDemo}
-                  />
-                  <div className="below">
-                    <MiniMonth
-                      selected={selected}
-                      week={week}
-                      select={select}
-                    />
-                    <section className="quick">
-                      <h2>整理日程</h2>
-                      <button onClick={() => importFile({ initial: null })}>
-                        <ImagePlus />
-                        <span>
-                          <b>从通知导入</b>
-                          <small>拖入截图，或粘贴一段文字</small>
-                        </span>
-                        <ArrowUpRight />
-                      </button>
-                      <a href="/api/calendar.ics" download>
-                        <ArrowDownToLine />
-                        <span>
-                          <b>导出到日历</b>
-                          <small>将已有日程保存为 ICS 文件</small>
-                        </span>
-                        <ArrowUpRight />
-                      </a>
-                    </section>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <h1>
-                    {page === "日程"
-                      ? "日程清单"
-                      : page === "课程"
-                        ? "我的课程"
-                        : page === "来源"
-                          ? "日程来源"
-                          : "桌面设置"}
-                  </h1>
-                  {page === "日程" ? (
-                    <List
-                      data={data}
-                      date={selected}
-                      setDate={select}
-                      edit={openEntry}
-                      run={run}
-                    />
-                  ) : page === "课程" ? (
-                    <Courses data={data} run={run} />
-                  ) : page === "来源" ? (
-                    <Sources data={data} run={run} />
-                  ) : (
-                    <Settings data={data} run={run} />
-                  )}
-                </>
-              )}
-              <footer>
-                <span>
-                  <Wifi size={14} />
-                  {offline ? "服务连接中断" : "本机服务已连接"}
-                </span>
-                <span>
-                  <MapPin size={14} />
-                  上海时间
-                </span>
-              </footer>
-              {editor && (
-                <Editor {...editor} close={() => edit(null)} run={run} />
-              )}
-              {importing && (
-                <Importer
-                  {...importing}
-                  model={data.model}
-                  jobs={data.jobs}
-                  close={() => importFile(null)}
-                  run={run}
-                  settings={() => {
-                    importFile(null);
-                    navigate("设置");
-                  }}
-                />
-              )}
+              <Week
+                data={demo ? samples(data, week) : data}
+                week={week}
+                selected={selected}
+                select={select}
+                edit={openEntry}
+                add={add}
+                change={(n) => select(shift(selected, n * 7))}
+                demo={demo}
+                setDemo={setDemo}
+              />
+              <div className="below">
+                <MiniMonth selected={selected} week={week} select={select} />
+                <section className="quick">
+                  <h2>整理日程</h2>
+                  <button
+                    onClick={() => {
+                      navigate("日程");
+                      setDemo(false);
+                    }}
+                  >
+                    <ListChecks />
+                    <span>
+                      <b>查看全部日程</b>
+                      <small>搜索日程、修改时间或标记完成</small>
+                    </span>
+                    <ArrowUpRight />
+                  </button>
+                  <button
+                    disabled={state !== "connected"}
+                    onClick={() => exportCalendar(data)}
+                  >
+                    <ArrowDownToLine />
+                    <span>
+                      <b>导出到日历</b>
+                      <small>下载 ICS 日历文件</small>
+                    </span>
+                    <ArrowUpRight />
+                  </button>
+                </section>
+              </div>
             </>
           )}
+          {page === "日程" && (
+            <>
+              <h1>日程清单</h1>
+              <List
+                data={data}
+                date={selected}
+                setDate={select}
+                edit={openEntry}
+                run={run}
+              />
+            </>
+          )}
+          {page === "课程" && (
+            <>
+              <h1>我的课程</h1>
+              <section className="panel">
+                {!data.courses.length && (
+                  <p>云盘中尚无课程，可在手机端刷新课程并同步。</p>
+                )}
+                {data.courses.map((c) => (
+                  <details key={c.id}>
+                    <summary>
+                      {c.name} · {c.term || c.code}
+                    </summary>
+                    {data.sections
+                      .filter((s) => s.id.startsWith(c.id + "/"))
+                      .map((s) => (
+                        <section key={s.id}>
+                          <h3>{s.id.slice(c.id.length + 1)}</h3>
+                          {s.rows.map((row, i) => (
+                            <p key={i}>
+                              <b>{row.title}</b> {row.meta}
+                              <br />
+                              {row.text}
+                            </p>
+                          ))}
+                        </section>
+                      ))}
+                  </details>
+                ))}
+              </section>
+            </>
+          )}
+          {page === "来源" && (
+            <>
+              <h1>已同步的来源</h1>
+              <section className="panel">
+                {!data.sources.length && <p>云盘中尚无订阅来源。</p>}
+                {data.sources.map((s) => (
+                  <p key={s.id}>
+                    <b>{s.name || s.type}</b>
+                    <br />
+                    {s.address}
+                  </p>
+                ))}
+              </section>
+            </>
+          )}
+          {page === "设置" && (
+            <>
+              <h1>网页设置</h1>
+              {connection}
+              <section className="panel">
+                <label>
+                  外观
+                  <select
+                    value={theme}
+                    onChange={(e) => {
+                      const v = e.target.value as Theme;
+                      setTheme(v);
+                      chooseTheme(v);
+                    }}
+                  >
+                    <option value="light">浅色</option>
+                    <option value="dark">深色</option>
+                    <option value="system">跟随系统</option>
+                  </select>
+                </label>
+              </section>
+            </>
+          )}
+          <footer>
+            <span>
+              <Wifi size={14} />
+              {state === "connected" ? "已连接科大云盘" : "云盘未连接"}
+            </span>
+            <span>
+              <MapPin size={14} />
+              上海时间
+            </span>
+          </footer>
+          {editor && <Editor {...editor} close={() => edit(null)} run={run} />}
         </div>
       </main>
     </div>

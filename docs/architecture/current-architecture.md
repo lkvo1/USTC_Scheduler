@@ -2,11 +2,11 @@
 
 这份文档描述仓库里已经实现的代码，合并了原来的 `architecture.md`（接口约定）、`core-rules.md`（提取和安排规则）、`platform-integration.md`（Android 平台模块）和 `chat-assistant.md`（聊天辅助，2026-10-16 整个删除）。要做的新设计写在 [目标架构](target-architecture.md)，Kotlin 迁移的步骤写在 [Kotlin 迁移方案](kotlin-migration.md)，各功能模块的设计写在 [模块文档](../modules/README.md)。
 
-## 0.19.0 的两端和数据边界
+## 手机和网页版的数据边界
 
-Android 由 Compose 和系统服务负责提醒、通知和日历。桌面服务位于 `:desktop:server`，只监听本机回环地址，向浏览器提供 React 页面和本地 API。两端共用 `:core:campus`、`:core:rules`、`:core:triage` 和 `:core:mail`。桌面使用独立 SQLite 数据库。
+Android 由 Compose 和系统服务负责提醒、通知和日历。网页版使用 React，静态文件由更新站点的 Nginx 经 Sakura FRP 提供。Chrome 或 Edge 扩展从浏览器直接读写科大云盘。
 
-启用跨设备同步后，两端各向科大云盘的同一 WebDAV 资料库写一个 JSON 文件。共享模块中的 `Replica` 按字段合并修改，单独记录删除。各设备保存自己的同步基线和上次成功上传的摘要。单设备文件上限为 32 MiB。附件、登录会话、模型密钥和待识别图片留在各自设备。恢复桌面备份会暂停这台电脑的同步。[桌面数据与恢复](../web/desktop.md#数据与恢复)
+两端读取同一资料库中的设备副本，按字段时钟合并日程、状态、订阅和课程摘要。各设备写入自己的文件，单个文件上限为 32 MiB。WebDAV 凭据由手机和浏览器分别保存。[网页版数据流](../web/workspace.md#数据流)
 
 ## Android 概况
 
@@ -46,7 +46,7 @@ flowchart LR
         DRIVE["DriveSync<br/>本机合并状态"]
     end
 
-    DESK["桌面浏览器与本机服务<br/>React · Kotlin · SQLite"]
+    DESK["网页与云盘扩展<br/>React · WebDAV"]
     subgraph NET["外部服务"]
         USTC["统一身份认证<br/>教务 · 第二课堂 · BB · 助教"]
         MAILS["科大邮箱 IMAP"]
