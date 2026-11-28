@@ -19,7 +19,7 @@ data class BbNoticeEntry(val course: BbCourse, val notice: BbAnnouncement) {
     }
 
     internal fun encode(): JSONObject = JSONObject()
-        .put("course", course.id).put("code", course.courseId).put("name", course.name)
+        .put("course", course.id).put("code", course.courseId).put("name", course.name).put("role", course.courseRole)
         .put("id", notice.id).put("title", notice.title).put("body", notice.text)
         .put("posted", notice.posted?.toString()).put("label", notice.dateLabel).put("day", notice.dateOnly)
         .put("files", JSONArray().apply {
@@ -30,7 +30,7 @@ data class BbNoticeEntry(val course: BbCourse, val notice: BbAnnouncement) {
         internal fun decode(obj: JSONObject): BbNoticeEntry {
             val title = obj.getString("title")
             val files = obj.optJSONArray("files") ?: JSONArray()
-            return BbNoticeEntry(BbCourse(obj.getString("course"), obj.optString("code"), obj.optString("name")),
+            return BbNoticeEntry(BbCourse(obj.getString("course"), obj.optString("code"), obj.optString("name"), courseRole = obj.optString("role")),
                 BbAnnouncement(obj.getString("id"), title, obj.optString("body"),
                     obj.optStringOrNull("posted")?.let(LocalDateTime::parse), obj.optStringOrNull("label"),
                     (0 until files.length()).map { i -> files.getJSONObject(i).let {

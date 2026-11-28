@@ -97,6 +97,7 @@ object MailRepository {
             val secrets = SecretStore(app)
             val sameAddress = address == prefs.getString("address", null)
             if (password.isEmpty() && (!sameAddress || secrets.get(SecretStore.MAIL_PASSWORD).isEmpty())) return "请填写客户端专用密码"
+            if (!sameAddress) forgetSyncedAddress(app)
             generation++
             prefs.edit(commit = true) {
                 // Another mailbox starts over: its UIDs and Message-IDs have nothing to do with the old one.
@@ -113,10 +114,26 @@ object MailRepository {
         return null
     }
 
+    internal fun applySyncedAddress(context: Context, address: String) = synchronized(lock) {
+        load(context)
+        if (mutableState.value.address == address) return@synchronized
+        generation++
+        SecretStore(context).put(SecretStore.MAIL_PASSWORD,"")
+        prefs(context).edit(commit=true) { clear(); putString("address",address) }
+        mutableState.value=read(context)
+    }
+
+    private fun forgetSyncedAddress(app: Context) {
+        val previous = prefs(app).getString("address", null) ?: return
+        val id = cn.edu.ustc.scheduler.sync.fingerprint("mail:$previous")
+        app.getSharedPreferences("sync_attributes", Context.MODE_PRIVATE).edit().remove("source/$id").apply()
+    }
+
     /** Forgets the account, password and sync state. Tasks already imported stay. */
     fun clear(context: Context) {
         val app = context.applicationContext
         synchronized(lock) {
+            forgetSyncedAddress(app)
             generation++
             prefs(app).edit(commit = true) { clear() }
             SecretStore(app).put(SecretStore.MAIL_PASSWORD, "")

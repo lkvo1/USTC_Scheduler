@@ -78,7 +78,7 @@ object RecurringTasks {
             check(written)
         }
         val effective = same ?: rule
-        syncRule(store, effective, now())
+        syncRule(context,store, effective, now())
         Saved(same == null, effective.next(now()))
     }
 
@@ -100,13 +100,41 @@ object RecurringTasks {
     @JvmStatic
     fun sync(context: Context, store: TaskStore) = synchronized(lock) {
         val now = now()
-        rules(context).forEach { syncRule(store, it, now) }
+        rules(context).forEach { syncRule(context,store, it, now) }
     }
 
-    private fun syncRule(store: TaskStore, rule: RecurringRule, now: LocalDateTime) {
+    internal fun <T> lockedForSync(block: () -> T) = synchronized(lock, block)
+
+    internal fun replaceFromSync(context: Context, store: TaskStore, rule: RecurringRule) = synchronized(lock) {
+        val rules=rules(context)
+        val prefix=KEY_PREFIX+rule.id+":"
+        store.removeExternal(prefix) { key, done, due ->
+            val time=runCatching { LocalDateTime.parse(key.removePrefix(prefix)) }.getOrNull()
+            !done && due>System.currentTimeMillis() && time!=null && (!rule.occursOn(time.toLocalDate()) || time.toLocalTime()!=rule.time)
+        }
+        check(preferences(context).edit().putString("rules",RecurringRule.toJson(rules.filterNot { it.id==rule.id }+rule)).commit())
+        syncRule(context, store, rule, now(), refreshExisting = true)
+    }
+
+    private fun syncRule(context: Context, store: TaskStore, rule: RecurringRule, now: LocalDateTime, refreshExisting: Boolean = false) {
         val times = rule.occurrences(now, now.plusDays(HORIZON_DAYS)).ifEmpty { listOfNotNull(rule.next(now)) }
-        val missing = times.filter { store.getExternal(key(rule, it)) == null }
-        if (missing.isNotEmpty()) store.upsertExternal(missing.map { occurrence(rule, it) }, missing.map { key(rule, it) })
+        val pending = times.filter { time ->
+            val existing = store.getExternal(key(rule, time))
+            existing == null || (refreshExisting && !existing.completed)
+        }
+        if (pending.isEmpty()) return
+        val mirror = context.getSharedPreferences("sync_attributes", Context.MODE_PRIVATE)
+        val attrs = mirror.getString("event/${rule.id}", null)?.let { org.json.JSONObject(it) }
+        val tasks = pending.map { time ->
+            occurrence(rule, time).apply {
+                eventDurationMillis = (attrs?.optLong("minutes") ?: 0) * 60000
+                eventLocation = attrs?.optString("location").orEmpty()
+                val state = mirror.getString("state/${rule.id}@${time.toLocalDate()}", null)
+                completed = state != null && org.json.JSONObject(state).optString("state") in setOf("skip", "done")
+                if (completed) completedAt = System.currentTimeMillis()
+            }
+        }
+        store.upsertExternal(tasks, pending.map { key(rule, it) })
     }
 
     fun key(rule: RecurringRule, at: LocalDateTime): String = KEY_PREFIX + rule.id + ":" + at.format(KEY_TIME)

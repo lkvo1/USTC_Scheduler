@@ -115,6 +115,9 @@ export function Editor({
               value={v.repeat}
               onChange={(e) => field("repeat", e.target.value)}
             >
+              {v.repeat === "custom" && (
+                <option value="custom">按已同步的重复规则</option>
+              )}
               <option value="none">不重复</option>
               <option value="daily">每天</option>
               <option value="weekly">每周</option>

@@ -76,6 +76,10 @@ class CourseTab(private val activity: ComponentActivity) {
 
     private fun download(files: List<BbResource>) {
         if (!model.queueDownload(files)) return
+        chooseDirectory()
+    }
+
+    private fun chooseDirectory() {
         try {
             directory.launch(null)
         } catch (_: android.content.ActivityNotFoundException) {
@@ -89,6 +93,8 @@ class CourseTab(private val activity: ComponentActivity) {
         val account by CampusRepository.state.collectAsState()
         val version = CampusRepository.accountVersion
         LaunchedEffect(active, version, account.loggedIn, account.autoLogin) { if (active) model.resume() }
+        val cacheVersion by cn.edu.ustc.scheduler.feature.sync.DriveSync.courseChanges.collectAsState()
+        LaunchedEffect(active, cacheVersion) { if (active && cacheVersion>0) model.updateFromCache() }
         val state by model.state.collectAsState()
         val colors = UstcTheme.colors
         val settings = remember { activity.getSharedPreferences("course_browser", Context.MODE_PRIVATE) }
@@ -101,7 +107,7 @@ class CourseTab(private val activity: ComponentActivity) {
         key(version) {
             val holder = rememberSaveableStateHolder()
             Column(Modifier.fillMaxSize().background(colors.background)) {
-                ShellTopBar(preview?.name ?: course?.name?.ifBlank { course.courseId } ?: "课程",
+                ShellTopBar(preview?.name ?: course?.let { listOfNotNull(it.name.ifBlank { it.courseId }, it.staffLabel).joinToString(" · ") } ?: "课程",
                     onBack = if (course == null) null else ({ model.back(); Unit }), underStatusBar = false, actions = {
                         if (course != null && item == null && preview == null) {
                             IconToggleButton(checked = sidebar, onCheckedChange = { enabled ->
@@ -141,6 +147,7 @@ class CourseTab(private val activity: ComponentActivity) {
                         (if (item is BbItem.Notice) item.value.id else (item as BbItem.Homework).value.assignment.id)) {
                         ItemDetail(item, state.busy != null, onFile = model::preview, onSave = { download(listOf(it)) },
                             saving = state.transfer != null, onShare = { title, body -> BbFiles.sendText(activity, title, body) },
+                            onCollect = if (course?.canCollectSubmissions == true) ({ a -> if (model.queueSubmissions(a)) chooseDirectory() }) else null,
                             onSubmit = { a -> submissionForm.launch(Intent(activity, BbSubmissionActivity::class.java)
                                 .putExtra("course", course?.id).putExtra("content", a.contentId).putExtra("title", a.title)
                                 .putExtra("sourceType", a.sourceType).putExtra("grade", a.id)
@@ -167,8 +174,8 @@ private fun CourseIndex(courses: List<BbCourse>, open: (BbCourse) -> Unit) {
     val colors = UstcTheme.colors
     val today = java.time.LocalDate.now(CAMPUS_ZONE)
     val matches = remember(courses, query, today) {
-        courses.filter { listOf(it.name, it.courseId, it.term?.name.orEmpty()).any { name -> name.contains(query.trim(), true) } }
-            .sortedWith(compareByDescending<BbCourse> { it.term?.start }.thenByDescending { it.courseId.substringAfterLast('.') }.thenBy { it.name })
+        courses.filter { listOf(it.name, it.courseId, it.term?.name.orEmpty(), it.staffLabel.orEmpty()).any { name -> name.contains(query.trim(), true) } }
+            .sortedWith(courseListOrder)
             .groupBy { it.period(today) }
     }
     var showHistory by rememberSaveable { mutableStateOf(false) }
@@ -198,6 +205,7 @@ private fun CourseIndex(courses: List<BbCourse>, open: (BbCourse) -> Unit) {
                         FileGlyph(BbGlyph.FOLDER, 36.dp)
                         Column {
                             Text(course.name.ifBlank { course.courseId }, color = colors.onSurface, style = UstcTheme.typography.titleSmall)
+                            course.staffLabel?.let { Text(it, color = colors.primary, style = UstcTheme.typography.labelMedium) }
                             val subtitle = listOfNotNull(course.term?.name, course.courseId).filter(String::isNotBlank).joinToString(" · ")
                             if (subtitle.isNotBlank()) Text(subtitle, color = colors.onSurfaceVariant, style = UstcTheme.typography.numerals)
                         }
@@ -232,7 +240,8 @@ private fun CourseFinder(state: BbLibraryState, model: BbLibraryModel, sidebar: 
     var filter by rememberSaveable { mutableIntStateOf(0) }
     var selecting by rememberSaveable { mutableStateOf(false) }
     val options = listOf("全部", "未提交", "已提交", "待确认")
-    val filtered = state.assignments.filter { item -> when (filter) {
+    val grading = state.course?.canCollectSubmissions == true
+    val filtered = if (grading) state.assignments else state.assignments.filter { item -> when (filter) {
         1 -> item.submitted == false; 2 -> item.submitted == true; 3 -> item.submitted == null; else -> true
     } }
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -268,7 +277,7 @@ private fun CourseFinder(state: BbLibraryState, model: BbLibraryModel, sidebar: 
                         Text(if (selecting) "完成" else "选择")
                     }
                 }
-                if (state.section == BbSection.HOMEWORK) {
+                if (state.section == BbSection.HOMEWORK && !grading) {
                     Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         options.forEachIndexed { index, label -> FilterChip(selected = filter == index, onClick = { filter = index }, label = { Text(label) }) }
                     }
@@ -294,7 +303,10 @@ private fun CourseFinder(state: BbLibraryState, model: BbLibraryModel, sidebar: 
                             BbSection.GRADES -> "BB 暂无可见的成绩项目。"
                         })
                     }
-                    if (state.section == BbSection.GRADES) LazyColumn {
+                    if (state.section == BbSection.MATERIALS && state.files.isEmpty() && state.cachedMaterialNames.isNotEmpty()) LazyColumn {
+                        item { Caption("已同步的资源目录 · 连接 BB 后可下载附件") }
+                        items(state.cachedMaterialNames) { Caption(it) }
+                    } else if (state.section == BbSection.GRADES) LazyColumn {
                         items(state.grades, key = { it.id }) { grade ->
                             Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -314,7 +326,7 @@ private fun CourseFinder(state: BbLibraryState, model: BbLibraryModel, sidebar: 
                                 FinderTile(n.title, n.dateText(), BbGlyph.NOTICE) { model.notice(n) }
                             }
                             BbSection.HOMEWORK -> gridItems(filtered, key = { it.id }) { a ->
-                                FinderTile(a.title, submission(a.submitted), if (a.submitted == true) BbGlyph.SUBMITTED else BbGlyph.HOMEWORK) { model.homework(a) }
+                                FinderTile(a.title, if (grading) "学生作业" else submission(a.submitted), if (a.submitted == true) BbGlyph.SUBMITTED else BbGlyph.HOMEWORK) { model.homework(a) }
                             }
                             BbSection.MATERIALS -> gridItems(state.files, key = { it.path }) { file ->
                                 val glyph = BbGlyph.file(file)
@@ -382,7 +394,7 @@ private fun FinderTile(title: String, subtitle: String?, glyph: BbGlyph, selecte
 }
 
 @Composable
-private fun ItemDetail(item: BbItem, loading: Boolean, onFile: (BbResource) -> Unit, onSave: (BbResource) -> Unit, saving: Boolean, onShare: (String, String) -> Unit, onSubmit: (BbAssignment) -> Unit) {
+private fun ItemDetail(item: BbItem, loading: Boolean, onFile: (BbResource) -> Unit, onSave: (BbResource) -> Unit, saving: Boolean, onShare: (String, String) -> Unit, onCollect: ((BbAssignment) -> Unit)?, onSubmit: (BbAssignment) -> Unit) {
     val notice = (item as? BbItem.Notice)?.value
     val work = (item as? BbItem.Homework)?.value
     val a = work?.assignment
@@ -396,10 +408,11 @@ private fun ItemDetail(item: BbItem, loading: Boolean, onFile: (BbResource) -> U
             Spacer(Modifier.height(8.dp))
             SelectionContainer { Text(title, Modifier.semantics { heading() }, color = colors.onSurface, style = UstcTheme.typography.titleLarge) }
             val meta = if (notice != null) listOfNotNull("课程公告", notice.dateText()).joinToString(" · ")
-                else listOfNotNull(submission(a?.submitted), a?.due?.let { "截止 " + it.format(minute) }).joinToString(" · ")
+                else listOfNotNull(if (onCollect == null) submission(a?.submitted) else null, a?.due?.let { "截止 " + it.format(minute) }).joinToString(" · ")
             Text(meta, Modifier.padding(vertical = 8.dp), style = UstcTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             Row(Modifier.horizontalScroll(rememberScrollState())) {
-                if (a != null) FilledTonalButton(onClick = { onSubmit(a) }, enabled = !loading) {
+                if (a != null && onCollect != null) FilledTonalButton(onClick = { onCollect(a) }, enabled = !saving) { Text("批量下载学生作业") }
+                else if (a != null) FilledTonalButton(onClick = { onSubmit(a) }, enabled = !loading) {
                     Text(if (a.submitted == true) "查看提交记录" else "提交作业")
                 }
                 TextButton(onClick = { onShare(title, body) }) { Text("转发正文") }

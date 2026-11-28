@@ -1,5 +1,12 @@
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
+  --surface: #f8faf6;
+  --on-brand: #fff;
+  --on-warm: #2e1f00;
+  --urgent: #b3261e;
+  --on-rail: #eef4ef;
+  --rail-muted: #b9cec2;
+  --rail-selected: #2f6352;
   --ground: #eef2ec;
   --paper: #fbfcf9;
   --ink: #18201c;
@@ -67,10 +74,18 @@ svg {
   stroke-width: 1.65;
 }
 .primary {
-  background: var(--sun);
-  color: #2e1f00;
-  border-color: #bb934a;
+  background: var(--brand);
+  color: var(--on-brand);
+  border-color: var(--brand);
+  border-radius: 20px;
   font-weight: 650;
+}
+.tonalAction {
+  background: var(--mint);
+  border-color: transparent;
+  border-radius: 20px;
+  color: var(--ink);
+  font-weight: 600;
 }
 .icon {
   padding: 6px;
@@ -87,7 +102,7 @@ svg {
   text-decoration: none;
 }
 .danger {
-  color: #ac3430;
+  color: var(--urgent);
 }
 .app {
   --rail-width: 180px;
@@ -99,7 +114,7 @@ svg {
   --rail-width: 68px;
 }
 .rail {
-  color: #eef4ef;
+  color: var(--on-rail);
   background: var(--rail);
   position: sticky;
   top: 0;
@@ -132,7 +147,7 @@ svg {
   letter-spacing: 0.07em;
 }
 .collapse {
-  color: #c9d9ce;
+  color: var(--rail-muted);
   align-self: flex-end;
   background: none;
   border: none;
@@ -149,7 +164,7 @@ svg {
 }
 .rail nav button {
   background: transparent;
-  color: #e0ebe3;
+  color: var(--on-rail);
   border: 0;
   min-height: 45px;
   justify-content: start;
@@ -158,7 +173,7 @@ svg {
   position: relative;
 }
 .rail nav button[aria-current] {
-  background: #346151;
+  background: var(--rail-selected);
   color: white;
   font-weight: 650;
 }
@@ -176,7 +191,7 @@ svg {
   border-radius: 100%;
 }
 .rail nav button:hover {
-  background: #2f594a;
+  background: var(--rail-selected);
 }
 .railFoot {
   margin-top: auto;
@@ -185,7 +200,7 @@ svg {
   gap: 10px;
   padding: 14px 10px 0;
   border-top: 1px solid #47705f;
-  color: #c7d8cd;
+  color: var(--rail-muted);
   font-size: 12px;
 }
 .collapsed .rail nav span,
@@ -205,7 +220,7 @@ svg {
   align-items: center;
   padding: 0 clamp(18px, 3vw, 48px);
   border-bottom: 1px solid var(--line);
-  background: var(--paper);
+  background: var(--surface);
 }
 .breadcrumb,
 .tools,
@@ -454,18 +469,18 @@ time,
   gap: 13px;
 }
 .deadline {
-  background: var(--rail);
-  color: #fff;
+  background: var(--warm);
+  color: var(--on-warm);
   border-radius: 13px;
   padding: 17px 18px;
 }
 .deadline > svg {
-  color: var(--sun);
+  color: var(--gold);
   vertical-align: middle;
 }
 .deadline small {
   display: inline;
-  color: #ecdfba;
+  color: var(--gold);
   margin-left: 7px;
 }
 .deadline h3 {
@@ -474,7 +489,7 @@ time,
 .deadline p {
   font-size: 12px;
   margin: 0;
-  color: #d6e3da;
+  color: var(--on-warm);
 }
 .agenda {
   padding: 16px;
@@ -659,6 +674,36 @@ footer span {
   margin: 6px 0;
   padding: 14px;
 }
+.courseGroup {
+  margin: 24px 0;
+}
+.courseGroup h2, .courseGroup h2 button {
+  font-size: 16px;
+  color: var(--brand);
+}
+.courseGroup h2 button {
+  justify-content: space-between;
+  width: 100%;
+  background: transparent;
+  padding: 4px 0;
+  border: 0;
+  font-weight: inherit;
+}
+.courseGroup h2 button span {
+  font-weight: 400;
+  color: var(--muted);
+}
+.courseRole {
+  display: inline-block;
+  vertical-align: middle;
+  margin-left: 9px;
+  padding: 2px 8px;
+  border-radius: 12px;
+  background: var(--mint);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+}
 .courseItem p {
   white-space: pre-line;
 }
@@ -806,22 +851,27 @@ label.drop {
 .busy {
   background: var(--mint);
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --ground: #0f1512;
-    --paper: #1d2621;
-    --ink: #e6eee7;
-    --muted: #bbc9bf;
-    --line: #435449;
-    --soft: #263a2e;
-    --mint: #29483a;
-    --warm: #4b391a;
-    --brand: #88d3b9;
-    --gold: #e2b665;
-  }
-  .rail {
-    background: #193d31;
-  }
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ground: #0f1512;
+  --surface: #151c18;
+  --paper: #1d2621;
+  --ink: #dce5df;
+  --muted: #afbdb4;
+  --line: #2e3a33;
+  --soft: #243029;
+  --mint: #26372f;
+  --warm: #3d2e12;
+  --on-warm: #ffdda6;
+  --brand: #86d4b6;
+  --on-brand: #00382a;
+  --gold: #f0be62;
+  --rail: #163329;
+  --on-rail: #dceae2;
+  --rail-muted: #a9c2b5;
+  --rail-selected: #2a4a3e;
+  --sun: #f0be62;
+  --urgent: #ffb4ab;
 }
 @media (max-width: 1100px) {
   .app {
@@ -1073,3 +1123,8 @@ time,
     visibility: hidden;
   }
 }
+
+.driveTitle { display: flex; align-items: center; gap: .35rem; }
+.driveTitle h2 { margin: 0; }
+.driveTitle .icon { min-width: 40px; min-height: 40px; }
+.driveGuide { display: block; width: 100%; height: auto; border-radius: 8px; }

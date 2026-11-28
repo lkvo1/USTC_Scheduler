@@ -34,6 +34,7 @@ internal class Service(
     private val workers = Executors.newCachedThreadPool()
     private val background = Executors.newScheduledThreadPool(2)
     private val secrets = Secrets(db.directory)
+    private val drive = DeviceSync(db, secrets)
     private val imports = Imports(db, secrets)
     private val campus = Campus(db, secrets)
     private val sources = Sources(db, secrets)
@@ -57,6 +58,8 @@ internal class Service(
                     if (e.status == 401 || e.status == 403) "模型鉴权失败，请检查个人密钥和模型权限"
                     else "模型服务未完成请求，请检查服务地址、模型名称和网络"
                 exchange.error(502, message)
+            } catch (e: cn.edu.ustc.scheduler.campus.CampusException) {
+                exchange.error(502, e.message ?: "BB 读取失败")
             } catch (_: org.json.JSONException) {
                 exchange.error(400, "数据格式无效")
             } catch (e: Exception) {
@@ -68,6 +71,7 @@ internal class Service(
             }
         }
         server.start()
+        background.scheduleWithFixedDelay({ runCatching { drive.sync() } }, 10, 60, TimeUnit.SECONDS)
         background.scheduleWithFixedDelay(
             { runCatching { imports.process() } },
             1,
@@ -101,8 +105,9 @@ internal class Service(
             "states" to JSONArray(db.list("states")),
             "jobs" to JSONArray(imports.jobs()),
             "sources" to JSONArray(db.list("sources")),
-            "courses" to JSONArray(db.list("courses")),
+            "courses" to JSONArray(campus.courseList()),
             "model" to imports.publicSettings(),
+            "drive" to drive.status(),
             "campus" to
                 obj(
                     "connected" to campus.connected(),
@@ -199,9 +204,19 @@ internal class Service(
                 path == "/api/updates" -> updates(x)
                 path.startsWith("/api/archive/") -> {
                     val file = campus.archive(path.substringAfterLast('/'))
+                    val name =
+                        cn.edu.ustc.scheduler.campus.CampusHttp.queryParam(
+                                x.requestURI.toString(),
+                                "name",
+                            )
+                            ?.takeIf { it.endsWith(".zip") }
+                            ?.map { if (it.isISOControl() || it in "/\\:*?\"<>|") '_' else it }
+                            ?.joinToString("")
+                            ?.takeLast(150) ?: "woke-course.zip"
                     x.responseHeaders.set(
                         "Content-Disposition",
-                        "attachment; filename=woke-course.zip",
+                        "attachment; filename*=UTF-8''" +
+                            URLEncoder.encode(name, Charsets.UTF_8).replace("+", "%20"),
                     )
                     x.responseHeaders.set("Content-Type", "application/zip")
                     x.sendResponseHeaders(200, Files.size(file))
@@ -287,6 +302,8 @@ internal class Service(
                         val receipt = db.importRows(a.getJSONArray("rows").objects())
                         db.put("receipts", UUID.randomUUID().toString(), receipt)
                     }
+                "/api/drive/setup" -> drive.configure(a)
+                "/api/drive/sync" -> drive.sync()
                 "/api/model" -> imports.configure(a)
                 "/api/models" -> imports.models()
                 "/api/image" -> imports.enqueue(a)
@@ -318,6 +335,7 @@ internal class Service(
                 }
                 "/api/campus/check" -> campus.checkNetwork()
                 "/api/campus/sync" -> campus.sync()
+                "/api/course/submissions" -> campus.submissions(id, a.getString("column"))
                 "/api/campus/roster" -> campus.roster()
                 "/api/course" ->
                     if (a.optBoolean("cacheOnly"))
@@ -351,7 +369,7 @@ internal class Service(
         var previous = ""
         repeat(60) {
             val current =
-                obj("jobs" to JSONArray(imports.jobs()), "login" to campus.loginStatus).toString()
+                obj("jobs" to JSONArray(imports.jobs()), "login" to campus.loginStatus, "drive" to drive.status()).toString()
             val message = if (current != previous) "data: $current\n\n" else ": online\n\n"
             x.responseBody.write(message.toByteArray())
             x.responseBody.flush()
@@ -388,6 +406,7 @@ internal class Service(
                 "css" -> "text/css"
                 "ttf" -> "font/ttf"
                 "png" -> "image/png"
+                "webp" -> "image/webp"
                 "svg" -> "image/svg+xml"
                 else -> "application/octet-stream"
             }

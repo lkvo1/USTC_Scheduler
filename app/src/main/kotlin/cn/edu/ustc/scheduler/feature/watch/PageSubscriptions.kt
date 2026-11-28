@@ -8,7 +8,7 @@ import org.json.JSONObject
 
 internal data class Watch(
     val id: Int, val revision: Long, val name: String, val url: String, val hours: Int, val enabled: Boolean,
-    val checkedAt: Long, val status: String, val jobFailed: Boolean,
+    val checkedAt: Long, val status: String, val jobFailed: Boolean, val minutes: Int = hours * 60,
 )
 
 internal data class WatchBaseline(val hashes: Set<String>?, val validators: PageValidators)
@@ -21,7 +21,7 @@ internal object PageSubscriptions {
 
     private fun read(json: JSONObject) = Watch(json.getInt("id"), json.getLong("rev"), json.getString("name"),
         json.getString("url"), json.getInt("hours"), json.getBoolean("enabled"), json.optLong("at"), json.optString("status"),
-        json.optBoolean("job_failed"))
+        json.optBoolean("job_failed"),json.optInt("minutes",json.getInt("hours")*60))
 
     fun get(context: Context, id: Int): Watch? = prefs(context).getString(key(id), null)?.let { read(JSONObject(it)) }
 
@@ -29,9 +29,9 @@ internal object PageSubscriptions {
         .filter { it.key.startsWith("watch/") }.map { read(JSONObject(it.value as String)) }.sortedBy { it.id }.toList()
 
     @Synchronized
-    fun save(context: Context, previous: Watch?, label: String, input: String, hours: Int, enabled: Boolean): Watch {
+    fun save(context: Context, previous: Watch?, label: String, input: String, hours: Int, enabled: Boolean, minutes: Int = if(previous?.hours == hours) previous.minutes else hours*60): Watch {
         val url = CoursePage.address(input).toASCIIString()
-        require(hours in intervals)
+        require(hours in intervals && minutes in 15..10080)
         require(all(context).none { it.id != previous?.id && it.url == url }) { "该网址已在监听列表中" }
         val prefs = prefs(context)
         val old = previous?.let { get(context, it.id) }
@@ -40,7 +40,7 @@ internal object PageSubscriptions {
         val changedUrl = old?.url != url
         val data = JSONObject().put("id", id).put("rev", (old?.revision ?: 0L) + 1)
             .put("name", label.trim().ifBlank { CoursePage.address(url).host }.take(80))
-            .put("url", url).put("hours", hours).put("enabled", enabled)
+            .put("url", url).put("hours", hours).put("minutes",minutes).put("enabled", enabled)
             .put("job_failed", enabled && old?.jobFailed == true)
             .put("at", if (changedUrl) 0L else old?.checkedAt ?: 0L)
             .put("status", if (changedUrl) "等待首次读取" else old?.status.orEmpty())

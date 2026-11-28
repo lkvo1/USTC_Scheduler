@@ -10,6 +10,8 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { api, Course, Data, Run } from "./data";
+import { currentTheme, setTheme, Theme } from "./theme";
+import { DriveSettings } from "./DriveSettings";
 import { Modal } from "./dialogs";
 
 export function Account({ data, run }: { data: Data; run: Run }) {
@@ -193,6 +195,7 @@ export function Sources({ data, run }: { data: Data; run: Run }) {
   );
 }
 export function Settings({ data, run }: { data: Data; run: Run }) {
+  const [appearance, setAppearance] = useState(currentTheme);
   const [m, set] = useState(data.model),
     [key, setKey] = useState(""),
     [models, list] = useState<string[]>([]),
@@ -290,6 +293,25 @@ export function Settings({ data, run }: { data: Data; run: Run }) {
         </form>
       </section>
       <div>
+        <DriveSettings data={data} run={run} />
+        <section className="panel">
+          <h2>外观</h2>
+          <label>
+            界面主题
+            <select
+              value={appearance}
+              onChange={(event) => {
+                const theme = event.target.value as Theme;
+                setTheme(theme);
+                setAppearance(theme);
+              }}
+            >
+              <option value="light">浅色</option>
+              <option value="system">跟随系统</option>
+              <option value="dark">深色</option>
+            </select>
+          </label>
+        </section>
         <section className="panel">
           <h2>数据与备份</h2>
           <p className="muted">备份包含日程、重复规则、来源配置和导入记录。</p>
@@ -390,6 +412,8 @@ interface Section {
   rows: CourseRow[];
   partial: boolean;
 }
+const coursePeriods = ["当前学期", "历史学期", "即将开始", "学期未标注"];
+
 export function Courses({ data, run }: { data: Data; run: Run }) {
   const termName = (course: Course) =>
     course.term ||
@@ -400,8 +424,19 @@ export function Courses({ data, run }: { data: Data; run: Run }) {
     .reverse();
   const [query, search] = useState(""),
     [period, filter] = useState("全部"),
+    [showHistory, setShowHistory] = useState(false),
     [course, choose] = useState<Course | null>(null),
     [tab, pick] = useState("公告");
+  const searchText = query.trim().toLowerCase();
+  const matchingCourses = data.courses.filter(
+    (c) =>
+      (period === "全部" ||
+        period === c.period ||
+        period === "term:" + termName(c)) &&
+      [c.name, c.code, termName(c), c.staffLabel || ""].some((value) =>
+        value.toLowerCase().includes(searchText),
+      ),
+  );
   const [section, show] = useState<Section | null>(null),
     [file, select] = useState<FileRow | null>(null),
     [err, error] = useState(""),
@@ -544,6 +579,31 @@ export function Courses({ data, run }: { data: Data; run: Run }) {
     }
     setBusy(false);
   }
+  async function collectSubmissions(row: CourseRow) {
+    if (!course || !row.id || busy) return;
+    const generation = request.current;
+    setBusy(true);
+    setBatch("正在准备「" + row.title + "」的学生作业…");
+    try {
+      const result = await api<{ url: string; attempts: number }>(
+        "course/submissions",
+        { id: course.id, column: row.id },
+      );
+      if (request.current !== generation) return;
+      const link = document.createElement("a");
+      link.download = row.title + "-学生作业.zip";
+      link.href = result.url + "?name=" + encodeURIComponent(link.download);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setBatch("已准备 " + result.attempts + " 次提交，正在下载 ZIP。");
+    } catch (e) {
+      if (request.current === generation)
+        setBatch(e instanceof Error ? e.message : "下载失败，请重试");
+    } finally {
+      setBusy(false);
+    }
+  }
   function fileButton(f: FileRow) {
     return (
       <button
@@ -570,7 +630,7 @@ export function Courses({ data, run }: { data: Data; run: Run }) {
               aria-label="搜索课程"
               value={query}
               onChange={(e) => search(e.target.value)}
-              placeholder="搜索课名或课堂号"
+              placeholder="搜索课名、课堂号、学期或身份"
             />
           </label>
           <select
@@ -578,11 +638,9 @@ export function Courses({ data, run }: { data: Data; run: Run }) {
             value={period}
             onChange={(e) => filter(e.target.value)}
           >
-            {["全部", "当前学期", "历史学期", "即将开始", "学期未标注"].map(
-              (x) => (
-                <option key={x}>{x}</option>
-              ),
-            )}
+            {["全部", ...coursePeriods].map((x) => (
+              <option key={x}>{x}</option>
+            ))}
             {terms.length > 0 && (
               <optgroup label="具体学期">
                 {terms.map((term) => (
@@ -603,36 +661,61 @@ export function Courses({ data, run }: { data: Data; run: Run }) {
             刷新课程
           </button>
         </div>
-        {data.courses
-          .filter(
-            (c) =>
-              (period === "全部" ||
-                period === c.period ||
-                period === "term:" + termName(c)) &&
-              (c.name + c.code).toLowerCase().includes(query.toLowerCase()),
-          )
-          .map((c) => (
-            <button
-              className="courseLine"
-              key={c.id}
-              onClick={(e) => {
-                courseButton.current = e.currentTarget;
-                scroll.current = window.scrollY;
-                choose(c);
-                pick("公告");
-                refresh(0);
-              }}
-            >
-              <BookOpen />
-              <span>
-                <b>{c.name}</b>
-                <small>
-                  {c.code} · {c.term || c.period}
-                </small>
-              </span>
-              <ArrowUpRight />
-            </button>
-          ))}
+        {coursePeriods.map((group) => {
+          const rows = matchingCourses.filter(
+            (c) => (c.period || "学期未标注") === group,
+          );
+          if (!rows.length) return null;
+          const collapsible =
+            group === "历史学期" && !searchText && period === "全部";
+          const heading = group + "（" + rows.length + "）";
+          return (
+            <section className="courseGroup" key={group}>
+              <h2>
+                {collapsible ? (
+                  <button
+                    aria-expanded={showHistory}
+                    onClick={() => setShowHistory(!showHistory)}
+                  >
+                    {heading}
+                    <span>{showHistory ? "收起" : "展开"}</span>
+                  </button>
+                ) : (
+                  heading
+                )}
+              </h2>
+              {(!collapsible || showHistory) &&
+                rows.map((c) => (
+                  <button
+                    className="courseLine"
+                    key={c.id}
+                    onClick={(e) => {
+                      courseButton.current = e.currentTarget;
+                      scroll.current = window.scrollY;
+                      choose(c);
+                      pick("公告");
+                      refresh(0);
+                    }}
+                  >
+                    <BookOpen />
+                    <span>
+                      <b>{c.name}</b>
+                      {c.staffLabel && (
+                        <span className="courseRole">{c.staffLabel}</span>
+                      )}
+                      <small>
+                        {c.code} · {c.term || c.period}
+                      </small>
+                    </span>
+                    <ArrowUpRight />
+                  </button>
+                ))}
+            </section>
+          );
+        })}
+        {!!data.courses.length && !matchingCourses.length && (
+          <p>没有匹配的课程。</p>
+        )}
         {!data.courses.length && (
           <>
             <Account data={data} run={run} />
@@ -654,7 +737,12 @@ export function Courses({ data, run }: { data: Data; run: Run }) {
           <button ref={backButton} onClick={back}>
             ‹ 返回课程列表
           </button>
-          <h2>{course.name}</h2>
+          <h2>
+            {course.name}
+            {course.staffLabel && (
+              <span className="courseRole">{course.staffLabel}</span>
+            )}
+          </h2>
           <div className="courseWorkspace">
             <nav aria-label="课程栏目" className="courseTabs tabs">
               {["公告", "作业", "资源", "成绩"].map((t) => (
@@ -680,8 +768,14 @@ export function Courses({ data, run }: { data: Data; run: Run }) {
                 <div className={file && !compact ? "courseSplit" : ""}>
                   <section className="panel">
                     {section.partial && <p>部分项目读取失败，可以刷新重试。</p>}
-                    {!section.rows.length && <p>本栏目暂无内容。</p>}
-                    {tab === "资源" && !!section.rows.length && (
+                    {!section.rows.length && (
+                      <p>
+                        {tab === "作业"
+                          ? "BB 尚未列出这门课的作业。"
+                          : "本栏目暂无内容。"}
+                      </p>
+                    )}
+                    {tab === "资源" && section.rows.some((r) => r.id) && (
                       <>
                         <button
                           disabled={busy}
@@ -689,7 +783,9 @@ export function Courses({ data, run }: { data: Data; run: Run }) {
                             download(
                               (failed.length
                                 ? failed
-                                : section.rows) as FileRow[],
+                                : section.rows.filter(
+                                    (r) => r.id,
+                                  )) as FileRow[],
                             )
                           }
                         >
@@ -702,10 +798,18 @@ export function Courses({ data, run }: { data: Data; run: Run }) {
                         ))}
                       </>
                     )}
+                    {tab === "作业" && batch && <p role="status">{batch}</p>}
+                    {tab === "资源" && section.rows.some((r) => !r.id) && (
+                      <p>连接 BB 后刷新本栏，即可在此设备下载附件。</p>
+                    )}
                     {section.rows.map((r, i) => (
                       <article className="courseItem" key={r.id || i}>
                         {tab === "资源" ? (
-                          fileButton(r as FileRow)
+                          r.id ? (
+                            fileButton(r as FileRow)
+                          ) : (
+                            <b>{r.title}</b>
+                          )
                         ) : (
                           <>
                             <b>{r.title}</b>
@@ -716,7 +820,17 @@ export function Courses({ data, run }: { data: Data; run: Run }) {
                         )}
                         <p>{r.text}</p>
                         {r.files?.map(fileButton)}
-                        {r.url && (
+                        {tab === "作业" && course.canCollect && r.id && (
+                          <button
+                            className="tonalAction"
+                            disabled={busy || !data.campus.connected}
+                            onClick={() => collectSubmissions(r)}
+                          >
+                            <ArrowDownToLine size={16} />
+                            批量下载学生作业
+                          </button>
+                        )}
+                        {r.url && !course.canCollect && (
                           <a
                             href={r.url}
                             target="_blank"

@@ -157,6 +157,7 @@ fun SettingsScreen(
     TabPage(title = "设置", horizontalPadding = 0.dp, scrollState = position.scroll) {
         Column {
             SettingsGroup(position, Glyph.Campus, "账号", "课程和作业用校园账号同步，邮件用科大邮箱同步。") {
+                SettingsLink(Glyph.Web, "跨设备同步", subtitle = "科大云盘") { open(cn.edu.ustc.scheduler.feature.sync.DriveActivity::class.java) }
                 SettingsLink(Glyph.Shield, "统一身份认证", if (state.loggedIn) "已登录" else "未登录") { open(CampusAccountActivity::class.java) }
                 SettingsLink(Glyph.Campus, "助教管理", subtitle = "课程与工作安排") { open(TeachingAssistantActivity::class.java) }
                 SettingsLink(Glyph.Mail, "科大邮箱", state.mail) { open(MailAccountActivity::class.java) }

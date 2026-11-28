@@ -47,6 +47,7 @@ val buildWeb by tasks.registering(Exec::class) {
     dependsOn(installWeb)
     workingDir(web)
     inputs.files(fileTree(web) { exclude("node_modules/**", "dist/**") })
+    inputs.file(rootProject.file("app/src/main/res/drawable-nodpi/cloud_drive_guide.webp"))
     outputs.dir(web.dir("dist"))
     commandLine(npm + listOf("run", "build"))
 }

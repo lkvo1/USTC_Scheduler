@@ -44,6 +44,7 @@ internal class Sources(
     fun check(id: String) {
         val generation = db.generation
         val row = db.get("sources", id) ?: return
+        if (!row.optBoolean("enabled",true)) return
         val now = System.currentTimeMillis()
         try {
             val saved = db.get("sourceCache", id) ?: JSONObject()

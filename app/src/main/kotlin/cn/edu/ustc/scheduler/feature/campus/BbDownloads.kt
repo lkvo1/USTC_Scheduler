@@ -4,6 +4,8 @@ import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
+import cn.edu.ustc.scheduler.campus.BbCourse
+import cn.edu.ustc.scheduler.campus.BbAssignment
 import cn.edu.ustc.scheduler.campus.BbLibrary
 import cn.edu.ustc.scheduler.campus.BbResource
 import java.io.File
@@ -35,6 +37,18 @@ internal class BbDownloads(context: Context, tree: Uri) {
             checkActive()
             val details = BbFiles.describe(file, header, temp)
             return copyToFolder(temp, details.name, details.mime, checkActive)
+        } finally {
+            temp.delete()
+        }
+    }
+
+    fun saveSubmissions(library: BbLibrary, course: BbCourse, assignment: BbAssignment, check: () -> Unit,
+                        progress: (Int, Int) -> Unit): Int {
+        val temp = File.createTempFile("bb-submissions-", ".part", app.cacheDir)
+        try {
+            val count = temp.outputStream().use { library.submissions.write(course, assignment.id, it, check, progress) }
+            copyToFolder(temp, assignment.title.take(90) + "-学生作业.zip", "application/zip", check)
+            return count
         } finally {
             temp.delete()
         }

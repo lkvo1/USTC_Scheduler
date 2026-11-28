@@ -176,6 +176,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
     @Override protected void onResume(){
         super.onResume();
+        cn.edu.ustc.scheduler.feature.sync.DriveSync.foreground(this);
         if(!registered){
             IntentFilter f=new IntentFilter("cn.edu.ustc.scheduler.TASKS_CHANGED");
             if(Build.VERSION.SDK_INT>=33)registerReceiver(changes,f,Context.RECEIVER_NOT_EXPORTED);else registerLegacyChanges(f);
@@ -200,7 +201,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         prefs().edit().putBoolean(ReminderReceiver.NOTIFICATION_ACCESS_LAST_SEEN,allowed).apply();
         if(allowed&&!previouslyAllowed)worker.execute(()->store.rescheduleReminders());
     }
-    @Override protected void onPause(){super.onPause();if(registered){unregisterReceiver(changes);registered=false;}}
+    @Override protected void onPause(){cn.edu.ustc.scheduler.feature.sync.DriveSync.background();super.onPause();if(registered){unregisterReceiver(changes);registered=false;}}
     @android.annotation.SuppressLint("UnspecifiedRegisterReceiverFlag")
     private void registerLegacyChanges(IntentFilter filter){
         // Only called below API 33. A signature permission protects the legacy receiver.

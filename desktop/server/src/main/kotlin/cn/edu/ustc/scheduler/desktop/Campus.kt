@@ -232,20 +232,29 @@ internal class Campus(
     fun roster(): JSONObject {
         val read = client().enrolledCourses()
         db.transaction {
-            if (!read.incomplete)
-                db.list("courses").forEach { db.remove("courses", it.getString("id")) }
+            val previous = db.list("courses").associateBy { it.getString("id") }
+            if (!read.incomplete) previous.keys.forEach { db.remove("courses", it) }
+            for (c in read.courses) {
+                if (previous[c.id]?.optBoolean("canCollect") != c.canCollectSubmissions)
+                    db.remove("sections", c.id + "/作业")
+            }
             for (c in read.courses) db.put(
                 "courses",
                 c.id,
                 obj(
                     "name" to c.name,
                     "code" to c.courseId,
+                    "role" to c.courseRole,
+                    "canCollect" to c.canCollectSubmissions,
                     "term" to c.term?.name.orEmpty(),
+                    "termStart" to c.term?.start?.toString(),
+                    "termEnd" to c.term?.end?.toString(),
+                    "datedRoster" to true,
                     "period" to c.period(LocalDate.now(zone)).label,
                 ),
             )
         }
-        return obj("rows" to JSONArray(db.list("courses")), "partial" to read.incomplete)
+        return obj("rows" to JSONArray(courseList()), "partial" to read.incomplete)
     }
 
     private fun resource(r: BbResource): JSONObject {
@@ -264,9 +273,30 @@ internal class Campus(
         return obj("id" to id, "title" to r.name, "text" to r.section)
     }
 
-    fun section(id: String, tab: String): JSONObject {
+    private fun course(id: String): BbCourse {
         val row = db.get("courses", id) ?: error("课程不存在")
-        val c = BbCourse(id, row.getString("code"), row.getString("name"))
+        return row.asCourse()
+    }
+
+    private fun JSONObject.asCourse() = BbCourse(
+        getString("id"), optString("code"), optString("name"),
+        BbTerm(optString("term"), optString("termStart").takeIf { it.isNotBlank() }?.let(LocalDate::parse),
+            optString("termEnd").takeIf { it.isNotBlank() }?.let(LocalDate::parse)),
+        optString("role"),
+    )
+
+    fun courseList(today: LocalDate = LocalDate.now(zone)): List<JSONObject> =
+        db.list("courses").map { row -> row.asCourse() to row }
+            .sortedWith(compareBy(courseListOrder) { it.first })
+            .map { (course, row) ->
+                val period = course.period(today)
+                if (period != CoursePeriod.UNKNOWN || row.optBoolean("datedRoster") || row.optString("period").isBlank())
+                    row.put("period", period.label)
+                row.put("staffLabel", course.staffLabel)
+            }
+
+    fun section(id: String, tab: String): JSONObject {
+        val c = course(id)
         val bb = client()
         var partial = false
         val cached = db.get("sections", id + "/" + tab)?.optJSONArray("rows")?.objects().orEmpty()
@@ -306,6 +336,13 @@ internal class Campus(
                     val items = bb.library.assignments(c, monday) {}
                     partial = items.incomplete
                     items.items.map { a ->
+                        if (c.canCollectSubmissions)
+                            return@map obj(
+                                "id" to a.id,
+                                "title" to a.title,
+                                "text" to a.instructions,
+                                "due" to a.due?.toString(),
+                            )
                         val detail =
                             try {
                                 bb.library.homework(c, a) {}
@@ -404,6 +441,33 @@ internal class Campus(
 
     fun bundle(ids: List<String>): String {
         require(ids.isNotEmpty() && ids.size <= 5000) { "请选择 1 至 5000 个课程文件" }
+        return createArchive { output ->
+            java.util.zip.ZipOutputStream(output).use { zip ->
+                for ((index, key) in ids.distinct().withIndex()) {
+                    val (path, name) = file(key)
+                    val safe =
+                        name
+                            .map { if (it.isISOControl() || it in "/\\:*?\"<>|") '_' else it }
+                            .joinToString("")
+                            .take(160)
+                    zip.putNextEntry(java.util.zip.ZipEntry("${index+1}-$safe"))
+                    Files.newInputStream(path).use { it.copyTo(zip) }
+                    zip.closeEntry()
+                }
+            }
+        }
+    }
+
+    fun submissions(id: String, column: String): JSONObject {
+        val course = course(id)
+        var attempts = 0
+        val key = createArchive { output ->
+            attempts = client().library.submissions.write(course, column, output)
+        }
+        return obj("url" to "/api/archive/$key", "attempts" to attempts)
+    }
+
+    private fun createArchive(write: (java.io.OutputStream) -> Unit): String {
         val dir = Files.createDirectories(db.directory.resolve("exports"))
         val now = System.currentTimeMillis()
         Files.list(dir).use { paths ->
@@ -414,21 +478,7 @@ internal class Campus(
         val id = nonce()
         val archive = dir.resolve(id)
         try {
-            java.util.zip
-                .ZipOutputStream(Files.newOutputStream(archive, StandardOpenOption.CREATE_NEW))
-                .use { zip ->
-                    for ((index, key) in ids.distinct().withIndex()) {
-                        val (path, name) = file(key)
-                        val safe =
-                            name
-                                .map { if (it.isISOControl() || it in "/\\:*?\"<>|") '_' else it }
-                                .joinToString("")
-                                .take(160)
-                        zip.putNextEntry(java.util.zip.ZipEntry("${index+1}-$safe"))
-                        Files.newInputStream(path).use { it.copyTo(zip) }
-                        zip.closeEntry()
-                    }
-                }
+            Files.newOutputStream(archive, StandardOpenOption.CREATE_NEW).use(write)
         } catch (e: Exception) {
             Files.deleteIfExists(archive)
             throw e

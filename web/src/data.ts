@@ -8,6 +8,13 @@ export interface Entry {
   source: string;
   notes: string;
   repeat: string;
+  pattern?: {
+    days: number[];
+    start: string;
+    end?: string;
+    anchor: string;
+    every: number;
+  };
 }
 export interface Occurrence extends Entry {
   date: string;
@@ -37,6 +44,8 @@ export interface Source {
   last?: number;
 }
 export interface Course {
+  canCollect?: boolean;
+  staffLabel?: string;
   id: string;
   name: string;
   code: string;
@@ -44,6 +53,13 @@ export interface Course {
   period: string;
 }
 export interface Data {
+  drive?: {
+    user?: string;
+    library?: string;
+    last?: number;
+    enabled?: boolean;
+    message?: string;
+  };
   events: Entry[];
   states: { event: string; date: string; state: string }[];
   jobs: Job[];
@@ -100,19 +116,31 @@ export function occurrence(data: Data, e: Entry, date: string): Occurrence {
     "open";
   return { ...e, date, status };
 }
+function occurs(e: Entry, date: string) {
+  const start = e.start.slice(0, 10);
+  if (!start || date < start) return false;
+  if (e.repeat === "custom" && e.pattern) {
+    const p = e.pattern;
+    const weeks = Math.round(
+      (dateOf(monday(date)).getTime() - dateOf(monday(p.anchor)).getTime()) /
+        604800000,
+    );
+    return (
+      (!p.end || date <= p.end) &&
+      p.days.includes(dateOf(date).getUTCDay() || 7) &&
+      weeks % p.every === 0
+    );
+  }
+  return (
+    date === start ||
+    e.repeat === "daily" ||
+    (e.repeat === "weekly" &&
+      dateOf(start).getUTCDay() === dateOf(date).getUTCDay())
+  );
+}
 export function onDate(data: Data, date: string): Occurrence[] {
   return data.events
-    .filter((e) => {
-      const start = e.start.slice(0, 10);
-      return (
-        start &&
-        (date === start ||
-          (date > start &&
-            (e.repeat === "daily" ||
-              (e.repeat === "weekly" &&
-                dateOf(start).getUTCDay() === dateOf(date).getUTCDay()))))
-      );
-    })
+    .filter((e) => occurs(e, date))
     .map((e) => occurrence(data, e, date))
     .filter((e) => e.status !== "skip")
     .sort((a, b) => clock(a.start).localeCompare(clock(b.start)));
@@ -126,6 +154,25 @@ export function nextDeadline(data: Data, now: string) {
   const result: Occurrence[] = [];
   for (const e of data.events.filter((e) => e.kind === "截止" && e.start)) {
     let date = e.start.slice(0, 10);
+    if (e.repeat === "custom" && e.pattern) {
+      date = date < now ? now : date;
+      for (
+        let i = 0;
+        i < 14 * (data.states.length + 2) &&
+        (!e.pattern.end || date <= e.pattern.end);
+        i++, date = shift(date, 1)
+      ) {
+        if (
+          occurs(e, date) &&
+          date + "T" + clock(e.start) >= now + "T" + time &&
+          occurrence(data, e, date).status === "open"
+        ) {
+          result.push(occurrence(data, e, date));
+          break;
+        }
+      }
+      continue;
+    }
     if (e.repeat !== "none" && date < now) {
       const distance = Math.round(
         (dateOf(now).getTime() - dateOf(date).getTime()) / 86400000,

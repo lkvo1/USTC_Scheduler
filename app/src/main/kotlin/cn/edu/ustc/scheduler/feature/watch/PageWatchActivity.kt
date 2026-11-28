@@ -89,7 +89,7 @@ class PageWatchActivity : ComponentActivity() {
                     val time = if (watch.checkedAt > 0) DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(watch.checkedAt)) + " · " else ""
                     val status = if (watch.jobFailed) "系统未能安排后台监听，可手动检查或重新启用。\n" else ""
                     GroupedSection(header = watch.name, footer = status + time + watch.status, rows = listOf(
-                        { NavigationRow("主页设置", subtitle = watch.url, value = if (watch.enabled) frequency(watch.hours) else "已暂停",
+                        { NavigationRow("主页设置", subtitle = watch.url, value = when { !watch.enabled -> "已暂停"; watch.minutes != watch.hours*60 -> "每 ${watch.minutes} 分钟"; else -> frequency(watch.hours) },
                             onClick = { editing = watch.id }) },
                         { ActionRow("立即检查", enabled = watch.enabled, onClick = { checkNow(watch); Feedback.show("已安排读取") }) },
                     ))

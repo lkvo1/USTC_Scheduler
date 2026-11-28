@@ -41,7 +41,9 @@ data class BbAssignment(
 )
 
 /** A course of a current term. [id] is Learn's key (`_36136_1`), [courseId] the 课堂号 with term (`011040.01.2026FA`). */
-data class BbCourse(val id: String, val courseId: String, val name: String, val term: BbTerm? = null)
+data class BbCourse(val id: String, val courseId: String, val name: String, val term: BbTerm? = null, val courseRole: String = "") {
+    val canCollectSubmissions get() = courseRole in setOf("TeachingAssistant", "Instructor", "Grader")
+}
 data class BbCourses(val courses: List<BbCourse>, val incomplete: Boolean)
 
 /**
@@ -163,7 +165,7 @@ class BbClient(
      * A course that cannot be read makes [read] incomplete.
      */
     private fun currentCourses(terms: Set<String>?, read: RestRead, checkActive: () -> Unit = {}, periods: Map<String, BbTerm> = emptyMap()): List<BbCourse>? {
-        val ids = ArrayList<String>()
+        val roles = LinkedHashMap<String, String>()
         val memberships = "/learn/api/public/v1/users/me/courses"
         val origin = URI(base)
         var next: String? = "$memberships?limit=100"
@@ -177,7 +179,7 @@ class BbClient(
             for (i in 0 until results.length()) {
                 val m = results.optJSONObject(i) ?: continue
                 if (m.optJSONObject("availability")?.optString("available") == "No") continue
-                m.optStringOrNull("courseId")?.let(ids::add)
+                m.optStringOrNull("courseId")?.let { roles[it] = m.optString("courseRoleId") }
             }
             next = page.optJSONObject("paging")?.optStringOrNull("nextPage")?.let { link ->
                 bbNextPage(origin.resolve(current), link, origin, memberships)?.let { uri ->
@@ -187,14 +189,14 @@ class BbClient(
         }
         val courses = ArrayList<BbCourse>()
         var misses = 0
-        for (id in ids.distinct().sortedByDescending(::numericId)) {
+        for (id in roles.keys.sortedByDescending(::numericId)) {
             checkActive()
             val c = json("/learn/api/public/v1/courses/${CampusHttp.encode(id)}?fields=id,courseId,name,termId,availability")
             if (c == null) read.complete = false
             if (c != null && (terms == null || c.optStringOrNull("termId") in terms)) {
                 misses = 0
                 if (c.optJSONObject("availability")?.optString("available") != "No") {
-                    courses += BbCourse(id, c.optStringOrNull("courseId").orEmpty(), c.optStringOrNull("name").orEmpty(), c.optStringOrNull("termId")?.let(periods::get))
+                    courses += BbCourse(id, c.optStringOrNull("courseId").orEmpty(), c.optStringOrNull("name").orEmpty(), c.optStringOrNull("termId")?.let(periods::get), roles.getValue(id))
                 }
             } else if (terms != null && ++misses >= MAX_OLD_COURSES) {
                 break

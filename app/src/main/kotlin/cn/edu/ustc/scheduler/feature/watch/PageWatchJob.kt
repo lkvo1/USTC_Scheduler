@@ -26,7 +26,7 @@ object PageJobs {
             scheduler.cancel(jobId)
             return
         }
-        val period = TimeUnit.HOURS.toMillis(watch.hours.toLong())
+        val period = TimeUnit.MINUTES.toMillis(watch.minutes.toLong())
         val scheduled = runCatching {
             if (scheduler.getPendingJob(jobId)?.intervalMillis == period) return@runCatching true
             val job = JobInfo.Builder(jobId, ComponentName(app, PageWatchJob::class.java))

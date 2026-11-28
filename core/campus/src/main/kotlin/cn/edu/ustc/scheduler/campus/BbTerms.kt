@@ -21,6 +21,16 @@ enum class CoursePeriod(val label: String) {
     CURRENT("当前学期"), HISTORY("历史学期"), UPCOMING("即将开始"), UNKNOWN("学期未标注")
 }
 
+val courseListOrder: Comparator<BbCourse> = compareByDescending<BbCourse> { it.term?.start }
+    .thenByDescending { it.courseId.substringAfterLast('.') }.thenBy { it.name }.thenBy { it.id }
+
+val BbCourse.staffLabel: String? get() = when (courseRole) {
+    "TeachingAssistant" -> "我是助教"
+    "Instructor" -> "我是教师"
+    "Grader" -> "我是批阅者"
+    else -> null
+}
+
 private val courseCodeTerm = Regex("""(?:^|[.\s_-])(\d{4})(FA|SP|SU)$""", RegexOption.IGNORE_CASE)
 fun BbCourse.period(today: LocalDate): CoursePeriod {
     val start = term?.start

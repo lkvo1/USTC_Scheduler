@@ -138,6 +138,14 @@ public final class TaskStore extends SQLiteOpenHelper {
         synchronized (WRITE_LOCK) { return saveLocked(task); }
     }
 
+    public synchronized void withSyncTransaction(Runnable work) {
+        synchronized (WRITE_LOCK) {
+            SQLiteDatabase db = getWritableDatabase();
+            db.beginTransaction();
+            try { work.run(); db.setTransactionSuccessful(); } finally { db.endTransaction(); }
+        }
+    }
+
     /** A fresh recorder form may match an existing task. Editing a saved task keeps its identity. */
     public synchronized Task saveFromRecorder(Task task) {
         synchronized (WRITE_LOCK) {

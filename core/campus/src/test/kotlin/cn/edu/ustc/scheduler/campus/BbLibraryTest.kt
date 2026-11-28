@@ -30,6 +30,65 @@ class BbLibraryTest {
         } finally { server.stop(0) }
     }
 
+    @Test fun gradingArchiveFollowsPagesAndKeepsEachSubmittedAttemptAndFileSeparate() {
+        val attempts = "/learn/api/public/v2/courses/_1_1/gradebook/columns/g/attempts"
+        val files = "$root/gradebook/attempts/a/files"
+        withServer({ x -> when (x.requestURI.path) {
+            attempts -> if ("offset" in x.requestURI.query) x.reply("""{"results":[{"id":"b","status":"Completed","studentSubmission":"<p>第二份</p>"}]}""")
+                else x.reply("""{"results":[{"id":"a","userId":"u","status":"NeedsGrading"},{"id":"draft","status":"InProgress"}],"paging":{"nextPage":"?offset=2"}}""")
+            files -> x.reply("""{"results":[{"id":"1","name":"../答案.txt"},{"id":"2","name":"../答案.txt"}]}""")
+            "$files/1/download" -> x.reply("A")
+            "$files/2/download" -> x.reply("B")
+            "$root/gradebook/attempts/b/files" -> x.reply("""{"results":[]}""")
+            else -> x.reply("", 404)
+        } }) { library ->
+            val output = ByteArrayOutputStream()
+            assertEquals(2, library.submissions.write(course.copy(courseRole = "TeachingAssistant"), "g", output))
+            val contents = mutableMapOf<String, String>()
+            java.util.zip.ZipInputStream(output.toByteArray().inputStream()).use { zip ->
+                while (true) {
+                    val entry = zip.nextEntry ?: break
+                    contents[entry.name] = zip.readBytes().toString(Charsets.UTF_8)
+                }
+            }
+            assertEquals(setOf("A", "B", "第二份"), contents.values.toSet())
+            assertTrue(contents.keys.all { it.split('/').size == 2 })
+            assertTrue(contents.keys.any { "匿名" in it })
+        }
+    }
+
+    @Test fun studentAndRevokedGraderCannotCollect() {
+        var calls = 0
+        withServer({ x -> calls++; x.reply("{}", 403) }) { library ->
+            for (role in listOf("Student", "TeachingAssistant")) {
+                val failure = runCatching { library.submissions.write(course.copy(courseRole = role), "g", ByteArrayOutputStream()) }
+                assertTrue(failure.exceptionOrNull() is CampusException)
+            }
+            assertEquals(1, calls)
+        }
+    }
+
+    @Test fun originalGradingPageCanSupplyMultipleAttachmentsOnOlderLearn() {
+        withServer({ x -> when {
+            x.requestURI.path.endsWith("/columns/g/attempts") -> x.reply("""{"results":[{"id":"a","userId":"u","status":"Completed"}]}""")
+            x.requestURI.path.endsWith("/attempts/a/files") -> x.reply("", 404)
+            x.requestURI.path.endsWith("/users/u") -> x.reply("""{"id":"m"}""")
+            x.requestURI.path.endsWith("gradeAssignmentRedirector") -> x.reply("""<div id="submissionFiles"><a onclick="inlineView(event, '1')">甲</a><a onclick="inlineView(event, '2')">乙</a></div>""")
+            x.requestURI.path.endsWith("inlineView") -> {
+                val id = CampusHttp.queryParam(x.requestURI.toString(), "file_id")
+                x.reply("""{"fileName":"答案.txt","downloadUrl":"/submission/file/$id"}""")
+            }
+            x.requestURI.path.startsWith("/submission/file/") -> x.reply("file")
+            else -> x.reply("", 404)
+        } }) { library ->
+            val output = ByteArrayOutputStream()
+            assertEquals(1, library.submissions.write(course.copy(courseRole = "Grader"), "g", output))
+            java.util.zip.ZipInputStream(output.toByteArray().inputStream()).use { zip ->
+                assertEquals(2, generateSequence { zip.nextEntry }.count())
+            }
+        }
+    }
+
     @Test fun coursePeriodsRespectPublishedDatesAndAmbiguousClassCodes() {
         val today = java.time.LocalDate.of(2026, 11, 20)
         fun code(value: String) = course.copy(courseId = "MATH.01." + value)

@@ -31,6 +31,7 @@ data class BbResources(val files: List<BbResource>, val incomplete: Boolean)
 class BbLibrary internal constructor(private val http: CampusHttp, base: String) {
     private val origin = URI(base)
 
+    val submissions = BbStudentSubmissions(this, http, origin)
     private val classic = BbClassic(http, origin)
 
     fun announcements(course: BbCourse, checkActive: () -> Unit = {}): List<BbAnnouncement> {
@@ -86,7 +87,7 @@ class BbLibrary internal constructor(private val http: CampusHttp, base: String)
                 if (e.status != 404) incomplete = true
                 return@mapNotNull null
             }
-            if (item.optJSONObject("availability")?.optString("available") == "No") return@mapNotNull null
+            if (!course.canCollectSubmissions && item.optJSONObject("availability")?.optString("available") == "No") return@mapNotNull null
             val body = item.optString("body")
             val set = column.due?.let { LocalDateTime.ofInstant(it, CAMPUS_ZONE) }
             val posted = item.optStringOrNull("created")?.let(BbPostedDate::parse)?.first
@@ -224,7 +225,7 @@ class BbLibrary internal constructor(private val http: CampusHttp, base: String)
         return http.download(uri.toString(), output, file.mime.equals("text/html", ignoreCase = true), checkActive)
     }
 
-    private fun pages(path: String, checkActive: () -> Unit = {}): List<JSONObject> {
+    internal fun pages(path: String, checkActive: () -> Unit = {}): List<JSONObject> {
         val items = ArrayList<JSONObject>()
         val seen = HashSet<URI>()
         var next: URI? = origin.resolve("$path?limit=100")
@@ -254,4 +255,4 @@ internal fun bbNextPage(current: URI, link: String, origin: URI, path: String): 
     runCatching { if (link.startsWith("?")) current.resolve(current.rawPath + link) else current.resolve(link) }
         .getOrNull()?.takeIf { it.scheme == origin.scheme && it.rawAuthority == origin.rawAuthority && it.path == path && it.fragment == null }
 
-private class BbApiStatus(val status: Int) : CampusException("无法读取 BB 课程内容（HTTP $status）")
+internal class BbApiStatus(val status: Int) : CampusException("无法读取 BB 课程内容（HTTP $status）")

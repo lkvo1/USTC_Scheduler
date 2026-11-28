@@ -101,6 +101,7 @@ object CampusRepository {
             prefs(app).edit(commit = true) { remove("auto_login_blocked"); remove("auto_login_error") }
             // The WebView can log in as a different account; never reuse its predecessor's cache.
             cacheFile(app).delete()
+            CourseCache(app).prefs.edit().clear().apply()
             BbFiles.clear(app)
             mutableState.value = CampusState(loggedIn = true, autoLogin = vault.hasAccount())
         }
@@ -118,6 +119,7 @@ object CampusRepository {
             }
             prefs(app).edit(commit = true) { remove("auto_login_blocked"); remove("auto_login_error") }
             cacheFile(app).delete()
+            CourseCache(app).prefs.edit().clear().apply()
             BbFiles.clear(app)
             CookieManager.getInstance().removeAllCookies(null)
             mutableState.value = CampusState()
@@ -183,7 +185,10 @@ object CampusRepository {
             synchronized(accountLock) {
                 // Logout or a new login invalidates in-flight results before they can enter storage.
                 if (generation != accountGeneration) return
-                if (bbEnabled(app)) applyBb(app, snapshot)
+                if (bbEnabled(app)) {
+                    applyBb(app, snapshot)
+                    if (snapshot.bbCourses.isNotEmpty()) CourseCache(app).roster(cn.edu.ustc.scheduler.campus.BbCourses(snapshot.bbCourses, true))
+                }
                 applyExams(app, snapshot)
                 applySecondClass(app, snapshot)
                 val merged = CampusSnapshots.mergeCampus(mutableState.value.snapshot, snapshot)

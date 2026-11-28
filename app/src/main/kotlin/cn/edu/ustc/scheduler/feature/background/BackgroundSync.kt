@@ -71,6 +71,7 @@ object BackgroundSync {
         prefs(app).edit(commit = true) { putLong("started_at", System.currentTimeMillis()) }
 
         // The syncs run on their own workers while this thread sees to the listener.
+        if (!stopped()) cn.edu.ustc.scheduler.feature.sync.DriveSync.automatic(app)
         val campusBefore = CampusRepository.load(app)
         val campusRan = runCatching {
             CampusRepository.refresh(app, force = false, maxAgeMillis = BackgroundPolicy.CAMPUS_MAX_AGE_MILLIS)

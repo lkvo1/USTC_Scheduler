@@ -223,7 +223,7 @@ object SnapshotCodec {
         })
         .put("bbCourses", JSONArray().apply {
             snapshot.bbCourses.forEach { course ->
-                put(JSONObject().put("id", course.id).put("code", course.courseId).put("name", course.name).apply {
+                put(JSONObject().put("id", course.id).put("code", course.courseId).put("name", course.name).put("role", course.courseRole).apply {
                     course.term?.let { put("term", JSONObject().put("name", it.name).put("start", it.start?.toString()).put("end", it.end?.toString())) }
                 })
             }
@@ -281,7 +281,7 @@ object SnapshotCodec {
                 (0 until array.length()).map { array.getJSONObject(it) }.map { row ->
                     val term = row.optJSONObject("term")?.let { t -> BbTerm(t.optString("name"),
                         t.optStringOrNull("start")?.let(LocalDate::parse), t.optStringOrNull("end")?.let(LocalDate::parse)) }
-                    BbCourse(row.getString("id"), row.optString("code"), row.optString("name"), term)
+                    BbCourse(row.getString("id"), row.optString("code"), row.optString("name"), term, row.optString("role"))
                 }
             }.orEmpty(),
             tam = root.optJSONObject("tam")?.let(TamCacheCodec::decode),

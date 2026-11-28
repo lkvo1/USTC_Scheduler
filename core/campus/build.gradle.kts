@@ -18,6 +18,7 @@ kotlin {
 dependencies {
     implementation(project(":core:rules"))
     implementation(libs.jsoup)
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
     // Android ships org.json; bundling it into the APK would duplicate platform classes.
     compileOnly(libs.org.json)
     testImplementation(libs.org.json)

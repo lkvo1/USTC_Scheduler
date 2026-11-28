@@ -130,10 +130,20 @@ internal class Store(val directory: Path) : AutoCloseable {
             require(runCatching { LocalDateTime.parse(start) }.isSuccess) { "日期或时间无效" }
         val interval = data.optString("repeat", "none")
         require(
-            interval in setOf("none", "daily", "weekly") &&
+            interval in setOf("none", "daily", "weekly", "custom") &&
                 (start.isNotEmpty() || interval == "none")
         ) {
             "重复日程需要开始日期"
+        }
+        val pattern = data.optJSONObject("pattern")?.takeIf { interval == "custom" }
+        if (interval == "custom") {
+            require(pattern != null && pattern.getInt("every") in 1..2)
+            val days = pattern.getJSONArray("days")
+            require(
+                days.length() in 1..7 && (0 until days.length()).all { days.getInt(it) in 1..7 }
+            )
+            LocalDate.parse(pattern.getString("anchor"))
+            if (!pattern.isNull("end")) LocalDate.parse(pattern.getString("end"))
         }
         val minutes = data.optInt("minutes")
         require(minutes in 0..10080) { "时长超出范围" }
@@ -149,6 +159,7 @@ internal class Store(val directory: Path) : AutoCloseable {
                 "location" to data.optString("location").take(500),
                 "kind" to kind,
                 "repeat" to interval,
+                "pattern" to pattern,
                 "notes" to data.optString("notes").take(32000),
                 "source" to data.optString("source", "手动记录").take(1024),
                 "updated" to System.currentTimeMillis(),
@@ -235,7 +246,31 @@ internal fun calendar(events: List<JSONObject>, states: List<JSONObject>): ByteA
     events
         .filter { it.optString("start").isNotBlank() }
         .forEach { e ->
-            val start = LocalDateTime.parse(e.getString("start"))
+            val first = LocalDateTime.parse(e.getString("start"))
+            val custom = e.optJSONObject("pattern")?.takeIf { e.optString("repeat") == "custom" }
+            val start =
+                if (custom == null) first
+                else {
+                    val anchor = LocalDate.parse(custom.getString("anchor"))
+                    val days =
+                        custom.getJSONArray("days").let { a -> (0 until a.length()).map(a::getInt) }
+                    val interval = custom.getInt("every")
+                    val until =
+                        if (custom.isNull("end")) null else LocalDate.parse(custom.getString("end"))
+                    (0L until interval * 7L).map(first::plusDays).firstOrNull { occurrence ->
+                        val date = occurrence.toLocalDate()
+                        val week =
+                            date.with(
+                                java.time.temporal.TemporalAdjusters.previousOrSame(
+                                    DayOfWeek.MONDAY
+                                )
+                            )
+                        date.dayOfWeek.value in days &&
+                            (until == null || date <= until) &&
+                            java.time.temporal.ChronoUnit.WEEKS.between(anchor, week) % interval ==
+                                0L
+                    } ?: return@forEach
+                }
             val id = e.getString("id")
             val exceptions =
                 states.filter { it.optString("event") == id && it.optString("state") == "skip" }
@@ -257,8 +292,25 @@ internal fun calendar(events: List<JSONObject>, states: List<JSONObject>): ByteA
                     "LOCATION:${escape(e.optString("location"))}",
                     "DESCRIPTION:${escape(e.optString("notes"))}",
                 )
-            if (e.optString("repeat") in listOf("daily", "weekly")) {
-                lines += "RRULE:FREQ=${e.getString("repeat").uppercase()}"
+            if (e.optString("repeat") in listOf("daily", "weekly", "custom")) {
+                val pattern = e.optJSONObject("pattern")
+                if (e.optString("repeat") == "custom" && pattern != null) {
+                    val days = pattern.getJSONArray("days")
+                    val labels = listOf("MO", "TU", "WE", "TH", "FR", "SA", "SU")
+                    val weekdays =
+                        (0 until days.length()).joinToString(",") { labels[days.getInt(it) - 1] }
+                    val until =
+                        pattern
+                            .optString("end")
+                            .takeIf { !pattern.isNull("end") && it.isNotBlank() }
+                            ?.let {
+                                ";UNTIL=" +
+                                    utc.format(LocalDate.parse(it).atTime(23, 59, 59).atZone(zone))
+                            }
+                            .orEmpty()
+                    lines +=
+                        "RRULE:FREQ=WEEKLY;INTERVAL=${pattern.getInt("every")};BYDAY=$weekdays$until"
+                } else lines += "RRULE:FREQ=${e.getString("repeat").uppercase()}"
                 exceptions.forEach {
                     lines +=
                         "EXDATE:${utc.format(LocalDate.parse(it.getString("date")).atTime(start.toLocalTime()).atZone(zone))}"
