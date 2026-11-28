@@ -37,7 +37,6 @@ class NotificationOcr(private val context: Context) {
                         cn.edu.ustc.scheduler.TaskStore(context).use { store ->
                             val result = AiRetries.picture(context, store, jpeg, source, picture.at, sbn.packageName, group, allowed)
                             OcrSettings.report(context, result.explanation)
-                            if (result.added > 0) cn.edu.ustc.scheduler.ReminderReceiver.notifyImported(context, source, result.added)
                         }
                     } catch (e: InterruptedException) {
                         Thread.currentThread().interrupt()

@@ -158,10 +158,43 @@ internal class Imports(private val db: Store, private val secrets: Secrets) {
             "id" to row.getString("id"),
             "selected" to row.getLong("selected"),
             "status" to row.getString("status"),
+            "candidates" to row.optJSONArray("candidates"),
             "added" to row.optInt("added"),
             "skipped" to row.optInt("skipped"),
             "model" to row.getJSONObject("model").getString("model"),
         )
+
+    fun confirm(id: String, selection: JSONArray): JSONObject =
+        db.transaction {
+            val job = db.get("jobs", id) ?: error("这条识别记录已移除")
+            db.get("receipts", id)?.let {
+                return@transaction it
+            }
+            val rows = job.optJSONArray("candidates") ?: error("这张图片没有待确认的结果")
+            val indices =
+                (0 until selection.length())
+                    .map { selection.get(it) }
+                    .filterIsInstance<Int>()
+                    .distinct()
+            require(
+                indices.isNotEmpty() &&
+                    indices.size == selection.length() &&
+                    indices.all { it in 0 until rows.length() }
+            ) {
+                "请选择要添加的日程"
+            }
+            val receipt = db.importRows(indices.map(rows::getJSONObject))
+            db.put("receipts", id, receipt)
+            job.remove("candidates")
+            db.put(
+                "jobs",
+                id,
+                job.put("added", receipt.getInt("added"))
+                    .put("skipped", receipt.getInt("skipped"))
+                    .put("status", "已完成"),
+            )
+            receipt
+        }
 
     fun process(now: Long = System.currentTimeMillis()) {
         for (job in db.list("jobs").filter { it.has("encrypted") && it.optLong("next") <= now }) {
@@ -188,16 +221,14 @@ internal class Imports(private val db: Store, private val secrets: Secrets) {
                 check(result.error == null)
                 db.transaction {
                     if (db.get("jobs", id) == null) return@transaction
-                    val receipt = db.importRows(result.tasks.map { it.entry() })
-                    db.put("receipts", id, receipt)
                     job.remove("encrypted")
-                    db.put(
-                        "jobs",
-                        id,
-                        job.put("added", receipt.getInt("added"))
-                            .put("skipped", receipt.getInt("skipped"))
-                            .put("status", "已完成"),
-                    )
+                    if (result.tasks.isEmpty()) {
+                        job.put("status", "未识别到日程")
+                    } else {
+                        job.put("candidates", JSONArray(result.tasks.map { it.entry() }))
+                        job.put("status", "待确认")
+                    }
+                    db.put("jobs", id, job)
                 }
             } catch (e: Exception) {
                 db.transaction {

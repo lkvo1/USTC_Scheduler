@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -29,6 +31,8 @@ import cn.edu.ustc.scheduler.feature.recurring.RecurrenceParser
 import cn.edu.ustc.scheduler.feature.triage.OcrImages
 import cn.edu.ustc.scheduler.feature.triage.OcrSettings
 import cn.edu.ustc.scheduler.TaskStore
+import cn.edu.ustc.scheduler.feature.triage.ReviewDialog
+import cn.edu.ustc.scheduler.feature.triage.RetryStore
 import cn.edu.ustc.scheduler.feature.triage.AiRetries
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -62,6 +66,13 @@ internal fun ImageScheduleForm(onDismiss: () -> Unit, header: @Composable () -> 
     var model by remember { mutableStateOf(OcrSettings.load(context).model) }
     var busy by remember { mutableStateOf(false) }
     var status by rememberSaveable { mutableStateOf<String?>(null) }
+    var reviewKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val version by RetryStore.changed.collectAsState()
+    var review by remember(reviewKey) { mutableStateOf<AiRetries.Review?>(null) }
+    LaunchedEffect(reviewKey, version) {
+        val key = reviewKey ?: return@LaunchedEffect
+        if (review == null) review = withContext(Dispatchers.IO) { AiRetries.review(context, key) }
+    }
     val settings = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         model = OcrSettings.load(context).model
     }
@@ -69,14 +80,17 @@ internal fun ImageScheduleForm(onDismiss: () -> Unit, header: @Composable () -> 
         if (uri == null) return@rememberLauncherForActivityResult
         val selectedAt = System.currentTimeMillis()
         busy = true
+        reviewKey = null
         status = null
         scope.launch {
             try {
-                status = withContext(Dispatchers.IO) {
+                val result = withContext(Dispatchers.IO) {
                     val jpeg = OcrImages.readJpeg(context.contentResolver, uri)
-                        ?: return@withContext "读不到这张图片，请重新选择"
-                    TaskStore(context).use { AiRetries.selectedPicture(context, it, jpeg, selectedAt).explanation }
+                        ?: return@withContext null
+                    TaskStore(context).use { AiRetries.selectedPicture(context, it, jpeg, selectedAt) }
                 }
+                reviewKey = result?.first
+                status = result?.second ?: "读不到这张图片，请重新选择"
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -89,12 +103,12 @@ internal fun ImageScheduleForm(onDismiss: () -> Unit, header: @Composable () -> 
     FormLayout(title = "记录任务", onDismiss = onDismiss) {
         header()
         Text(
-            if (model.ready) "所选图片会发给 ${model.model}。识别到的日程会自动添加。"
+            if (model.ready) "所选图片会发给 ${model.model}。识别后可以逐项勾选要添加的日程。"
             else "先在识别设置里选一个支持读图的模型。",
             style = UstcTheme.typography.bodyMedium, color = UstcTheme.colors.onSurfaceVariant,
             modifier = Modifier.padding(top = 16.dp),
         )
-        PillButton(if (busy) "正在识别图片…" else if (model.ready) "选择图片并添加日程" else "设置图片模型",
+        PillButton(if (busy) "正在识别图片…" else if (model.ready) "选择图片并识别" else "设置图片模型",
             enabled = !busy, modifier = Modifier.fillMaxWidth().padding(top = 12.dp), onClick = {
                 if (model.ready) picker.launch("image/*") else settings.launch(Intent(context, TriageSettingsActivity::class.java))
             })
@@ -103,6 +117,12 @@ internal fun ImageScheduleForm(onDismiss: () -> Unit, header: @Composable () -> 
                 style = UstcTheme.typography.bodyMedium, color = UstcTheme.colors.onSurface)
         }
         AnalysisLinks(status) { settings.launch(Intent(context, TriageSettingsActivity::class.java)) }
+    }
+    review?.takeIf { it.key == reviewKey }?.let {
+        ReviewDialog(it, onClose = {
+            reviewKey = null
+            status = "结果已保留，可在「识别设置 → 重新识别」继续选择"
+        }, onResult = { message -> reviewKey = null; status = message })
     }
 }
 

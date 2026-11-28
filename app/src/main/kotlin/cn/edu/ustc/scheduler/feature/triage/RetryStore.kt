@@ -27,6 +27,7 @@ internal class RetryStore private constructor(context: Context) : SQLiteOpenHelp
         return inserted
     }
     fun exists(id: String) = readableDatabase.rawQuery("SELECT 1 FROM jobs WHERE id=?", arrayOf(id)).use { it.moveToFirst() }
+    fun ready(id: String) = readableDatabase.rawQuery("SELECT 1 FROM jobs WHERE id=? AND ready=1", arrayOf(id)).use { it.moveToFirst() }
     fun pending() = readableDatabase.rawQuery("SELECT count(*) FROM jobs WHERE ready=0", null).use { it.moveToFirst(); it.getInt(0) }
     fun ids(ready: Boolean, now: Long = Long.MAX_VALUE): List<String> = readableDatabase.rawQuery(
         "SELECT id FROM jobs WHERE ready=? AND due<=? ORDER BY due,id LIMIT 32", arrayOf(if (ready) "1" else "0", now.toString())

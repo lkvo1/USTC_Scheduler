@@ -38,6 +38,16 @@ object NotificationSchedules {
         val key = TaskStore.deliveryKey(source, text, at)
         if (!allowed.asBoolean) return Delivery(0, "已停止导入")
         if (store.importedDelivery(key)) return Delivery(0, "这条消息已处理")
+        val result = recognize(context, text, source, at, allowed, requireAiSuccess, retry, sourceNotes)
+        if (!allowed.asBoolean) return Delivery(0, "已停止导入")
+        val added = result.rules.count { RecurringTasks.save(context, store, it, automatic = true).added }
+        return Delivery(added + store.finishDelivery(key, result.tasks, text, source), result.explanation)
+    }
+
+    internal data class Candidates(val tasks: List<Task>, val rules: List<RecurringRule>, val explanation: String)
+
+    internal fun recognize(context: Context, text: String, source: String, at: Long, allowed: BooleanSupplier,
+                           requireAiSuccess: Boolean, retry: Boolean, sourceNotes: (String) -> String = { it }): Candidates {
         val repeating = RecurrenceParser.looksRecurring(text)
         val term = if (repeating) RecurringTasks.term(context) else null
         val parts = if (repeating) {
@@ -49,7 +59,7 @@ object NotificationSchedules {
         val tasks = mutableListOf<Task>()
         val explanations = linkedSetOf<String>()
         for (part in parts) {
-            if (!allowed.asBoolean) return Delivery(0, "已停止导入")
+            if (!allowed.asBoolean) return Candidates(emptyList(), emptyList(), "已停止导入")
             val isRepeat = RecurrenceParser.looksRecurring(part)
             val parsedRule = if (isRepeat) rule(part, at, source, term) ?: continue else null
             val decision = TriageService.judge(context, part, source, at, isRepeat, requireAiSuccess, retry)
@@ -62,9 +72,6 @@ object NotificationSchedules {
                 tasks += task
             }
         }
-        if (!allowed.asBoolean) return Delivery(0, "已停止导入")
-        val added = rules.count { RecurringTasks.save(context, store, it, automatic = true).added }
-        return Delivery(added + store.finishDelivery(key, tasks, text, source),
-            explanations.joinToString("；").take(200).ifBlank { "没有可添加的日程" })
+        return Candidates(tasks, rules, explanations.joinToString("；").take(200).ifBlank { "没有可添加的日程" })
     }
 }

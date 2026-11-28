@@ -80,7 +80,7 @@ flowchart LR
 | --- | --- | --- | --- |
 | `MainActivity` | `:app` | Java | 导航（`ShellEmbed`：手机底部导航栏、平板侧边导航栏）、Snackbar 消息层和系统栏颜色；按页签呈现四个 Compose 页面；实现各页的回调接口，经 `TaskDialogs`（`feature.task`，Compose）打开任务表单、详情和删除确认、粘贴提取、早晚计划和提醒时刻；权限请求和系统设置跳转；分享入口（直接打开记录表单的分析模式）和通知跳转。内容根 `shell` 承载对话框宿主和页面容器。已打开的课程页在切换页签时保留 |
 | `feature.schedule.ScheduleModel`、`ScheduleScreen`、`ScheduleEmbed`、`TaskActions` | `:app` | Kotlin + Compose | 日程页：清单按到期时间分组（纯逻辑有单元测试）、月历复用 `CampusCalendarCard`；`TaskActions` 是今天和日程共用的任务回调 |
-| `feature.task.RecordTaskDialog` | `:app` | Kotlin + Compose | 加号打开记录表单，手动记录可开启重复任务，选图交给视觉模型后自动添加日程；系统分享文字可预览后保存 |
+| `feature.task.RecordTaskDialog` | `:app` | Kotlin + Compose | 加号打开记录表单，手动记录可开启重复任务，选图识别后勾选日程并确认添加；系统分享文字可预览后保存 |
 | `feature.settings.SettingsScreen`、`SettingsEmbed`、`SettingsActions`、`SystemStatus` | `:app` | Kotlin + Compose | 设置页分组列表；`SystemStatus` 读通知读取、日历、通知、准时提醒的状态，`missingSetup()` 给首页的“还差 N 步”卡片用；`LegacySettings` 清掉已删除功能留下的旧设置 |
 | `feature.task.TaskDialogs`、`feature.shell.ShellEmbed` | `:app` | Kotlin + Compose | 任务的对话框和底部面板（记录、编辑、详情、删除、提取、过了截止、早晚计划、提醒时刻），一次开一个；导航栏（手机底部、600dp 起侧边） |
 | `feature.recurring.RecurringRule`、`RecurrenceParser`、`RecurringTasks`、`RecurringListActivity` | `:app` | Kotlin + Compose | 重复任务（0.12.0）：一句话识别规则，提前建未来 7 天内的每一次，设置里列出和停止，见 [重复任务](../modules/recurring-tasks.md) |

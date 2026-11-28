@@ -307,6 +307,7 @@ internal class Service(
                 "/api/model" -> imports.configure(a)
                 "/api/models" -> imports.models()
                 "/api/image" -> imports.enqueue(a)
+                "/api/job/confirm" -> imports.confirm(id, a.getJSONArray("indices"))
                 "/api/job/delete" -> {
                     db.remove("jobs", id)
                     obj()

@@ -1128,3 +1128,9 @@ time,
 .driveTitle h2 { margin: 0; }
 .driveTitle .icon { min-width: 40px; min-height: 40px; }
 .driveGuide { display: block; width: 100%; height: auto; border-radius: 8px; }
+
+.imageResult fieldset { border: 0; margin: 0 0 12px; padding: 8px 0; min-width: 0; }
+.imageResult legend { font-weight: 600; }
+.imageCandidate { display: flex; align-items: center; gap: 12px; padding: 8px 4px; cursor: pointer; }
+.imageCandidate input { width: 18px; height: 18px; flex: none; margin: 0; }
+.imageCandidate small { display: block; }

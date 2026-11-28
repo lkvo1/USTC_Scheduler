@@ -165,7 +165,7 @@ class LlmJudge(private val http: JsonHttp, private val zone: ZoneId = ZoneId.sys
             else -> null
         } ?: throw TriageApiException(ROUTE, 200, "模型没有返回有效的任务判断")
         val rows = answer.optJSONArray("tasks")
-        // A selected image is saved without review. An incomplete batch must stay retryable.
+        // Keep an incomplete batch retryable so the review lists every recognized item.
         if (imageInput && (rows == null || isTask != (rows.length() > 0) || rows.length() > 100 ||
                 (0 until rows.length()).any { (rows.optJSONObject(it)?.opt("title") as? String).isNullOrBlank() })) {
             throw TriageApiException(ROUTE, 200, "图片日程列表不完整")

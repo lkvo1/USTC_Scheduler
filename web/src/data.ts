@@ -27,6 +27,7 @@ export interface Model {
   hasKey: boolean;
 }
 export interface Job {
+  candidates?: Pick<Entry, "title" | "start" | "location" | "minutes">[];
   id: string;
   selected: number;
   model: string;

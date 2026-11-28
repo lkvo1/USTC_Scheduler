@@ -346,7 +346,7 @@ export function Importer({
               }}
             >
               <Upload size={16} />
-              识别并添加
+              识别并预览
             </button>
           </div>
         </>
@@ -421,39 +421,109 @@ export function Importer({
           {jobs.length === 0 ? (
             <p>还没有图片识别记录。</p>
           ) : (
-            jobs.map((j) => (
-              <div className="row" key={j.id}>
-                <div>
-                  <b>{j.status}</b>
-                  <small>
-                    {new Date(j.selected).toLocaleString("zh-CN")} · {j.model}
-                  </small>
-                  <small>
-                    新增 {j.added} 项 · 跳过 {j.skipped} 项
-                  </small>
-                </div>
-                {j.status !== "已完成" && (
-                  <button
-                    className="icon"
-                    aria-label="重试"
-                    onClick={() => run(() => api("job/retry", { id: j.id }))}
-                  >
-                    <RotateCw />
-                  </button>
-                )}
-                <button
-                  className="icon"
-                  aria-label="移除记录"
-                  onClick={() => run(() => api("job/delete", { id: j.id }))}
-                >
-                  <Trash2 />
-                </button>
-              </div>
-            ))
+            jobs.map((j) => <ImageResult key={j.id} job={j} run={run} />)
           )}
         </div>
       )}
       {err && <p role="status">{err}</p>}
     </Modal>
+  );
+}
+
+function ImageResult({ job, run }: { job: Job; run: Run }) {
+  const [selected, select] = useState<number[]>([]);
+  const [busy, setBusy] = useState(false);
+  const rows = job.candidates;
+  async function confirm() {
+    setBusy(true);
+    try {
+      await run(() => api("job/confirm", { id: job.id, indices: selected }));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="imageResult">
+      <div className="row">
+        <div>
+          <b>{rows ? `识别到 ${rows.length} 项日程 · 待确认` : job.status}</b>
+          <small>
+            {new Date(job.selected).toLocaleString("zh-CN")} · {job.model}
+          </small>
+          {job.status === "已完成" && (
+            <small>
+              新增 {job.added} 项 · 跳过重复 {job.skipped} 项
+            </small>
+          )}
+        </div>
+        {["等待重试", "模型鉴权失败", "等待模型密钥"].includes(job.status) && (
+          <button
+            className="icon"
+            aria-label="重试"
+            onClick={() => run(() => api("job/retry", { id: job.id }))}
+          >
+            <RotateCw />
+          </button>
+        )}
+        <button
+          disabled={busy}
+          className={rows ? undefined : "icon"}
+          aria-label={rows ? "丢弃识别结果" : "移除记录"}
+          onClick={() => run(() => api("job/delete", { id: job.id }))}
+        >
+          <Trash2 size={16} />
+          {rows && "丢弃结果"}
+        </button>
+      </div>
+      {rows && (
+        <fieldset disabled={busy}>
+          <legend>选择要添加的日程</legend>
+          {rows.map((r, i) => (
+            <label className="imageCandidate" key={i}>
+              <input
+                type="checkbox"
+                checked={selected.includes(i)}
+                onChange={(e) => {
+                  const checked = e.target.checked;
+                  select((prev) =>
+                    checked ? [...prev, i] : prev.filter((j) => j !== i),
+                  );
+                }}
+              />
+              <span>
+                <b>{r.title}</b>
+                <small>
+                  {[
+                    r.start.replace("T", " ") || "时间待确认",
+                    r.minutes > 0 ? r.minutes + " 分钟" : "",
+                    r.location,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </small>
+              </span>
+            </label>
+          ))}
+          <div className="actions">
+            <button
+              onClick={() =>
+                select(
+                  selected.length === rows.length ? [] : rows.map((_, i) => i),
+                )
+              }
+            >
+              {selected.length === rows.length ? "清空选择" : "全选"}
+            </button>
+            <button
+              className="primary"
+              disabled={!selected.length}
+              onClick={confirm}
+            >
+              添加所选（{selected.length}）
+            </button>
+          </div>
+        </fieldset>
+      )}
+    </section>
   );
 }

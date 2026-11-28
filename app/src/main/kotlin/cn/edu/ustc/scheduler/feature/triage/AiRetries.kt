@@ -12,6 +12,8 @@ import cn.edu.ustc.scheduler.feature.listen.ListenApps
 import cn.edu.ustc.scheduler.feature.listen.ListenerConnection
 import cn.edu.ustc.scheduler.feature.mail.MailRepository
 import cn.edu.ustc.scheduler.feature.recurring.NotificationSchedules
+import cn.edu.ustc.scheduler.feature.recurring.RecurringRule
+import cn.edu.ustc.scheduler.feature.recurring.RecurringTasks
 import cn.edu.ustc.scheduler.feature.recurring.NotificationSchedules.Delivery
 import cn.edu.ustc.scheduler.feature.watch.PageChecks
 import cn.edu.ustc.scheduler.feature.watch.PageSubscriptions
@@ -28,7 +30,7 @@ import java.util.function.BooleanSupplier
 object AiRetries {
     private const val WAITING = "已保存，等待 AI 重试"
     private const val SELECTED_PICTURE = "selectedPicture"
-    private const val PICTURE_WAITING = "图片已保存，重试成功后会自动添加日程"
+    private const val PICTURE_WAITING = "图片已保存，重试后可在「任务与图片识别」勾选日程"
     private val working = ConcurrentHashMap.newKeySet<String>()
     private fun input(kind: String, source: String, at: Long, text: String) =
         JSONObject().put("kind", kind).put("source", source).put("at", at).put("text", text)
@@ -61,17 +63,19 @@ object AiRetries {
             .put("requireAi", TriageService.load(context).mode == TriageMode.LLM)
         val key = id(data, photoId(bytes))
         if (store.importedDelivery(key)) return Delivery(0, "图片已识别")
+        if (RetryStore.get(context).ready(key)) return Delivery(0, "识别结果在「任务与图片识别 → 重新识别」中待确认")
         data.put("photo", Base64.encodeToString(bytes, Base64.NO_WRAP))
         return auto(context, store, data, key, allowed)
     }
 
-    fun selectedPicture(context: Context, store: TaskStore, bytes: ByteArray, at: Long): Delivery {
+    internal fun selectedPicture(context: Context, store: TaskStore, bytes: ByteArray, at: Long): Pair<String, String> {
         val key = "$SELECTED_PICTURE/${photoId(bytes)}"
-        if (store.importedDelivery(key)) return Delivery(0, "这张图片已经处理过了")
+        if (store.importedDelivery(key)) return key to "这张图片已经处理过了"
+        if (review(context, key) != null) return key to "请选择要添加的日程"
         val data = input(SELECTED_PICTURE, "图片日程", at, "")
             .put("photo", Base64.encodeToString(bytes, Base64.NO_WRAP))
         TriageService.load(context).firstTeachingMonday?.let { data.put("firstMonday", it.toString()) }
-        return auto(context, store, data, key) { true }
+        return key to auto(context, store, data, key) { true }.explanation
     }
 
     private fun auto(context: Context, store: TaskStore, data: JSONObject, key: String, allowed: BooleanSupplier): Delivery {
@@ -115,7 +119,7 @@ object AiRetries {
         val db = RetryStore.get(context)
         val kind = d.getString("kind")
         if (!allowed.asBoolean) return Delivery(0, "已停止导入")
-        if (kind == SELECTED_PICTURE) return importSelectedPicture(context, store, db, d, key, allowed)
+        if (kind == SELECTED_PICTURE) return recognizeSelectedPicture(context, store, db, d, key, allowed)
         if (kind == "mail" && !d.optBoolean("receiptChecked")) {
             val text = d.getString("text")
             val sender = d.getString("source").substringAfter(" · ")
@@ -153,20 +157,20 @@ object AiRetries {
             val result = TriageService.judgePasted(context, text, source, at, requireAi)
             check(result.error == null)
             check(allowed.asBoolean)
-            d.put("tasks", JSONArray().apply { result.tasks.forEach { t -> put(JSONObject().put("title", t.title).put("due", t.dueAt)
-                .put("notes", t.notes).put("priority", t.priority).put("location", t.eventLocation).put("duration", t.eventDurationMillis)) } })
-            db.replace(key, d, ready = true)
-            return Delivery(0, "识别结果待确认")
+            return saveReview(db, key, d, result.tasks, emptyList(), allowed)
+        }
+        if (kind == "picture") {
+            val candidates = NotificationSchedules.recognize(context, text, source, at, allowed, requireAi || mode == TriageMode.LLM, retry)
+            return saveReview(db, key, d, candidates.tasks, candidates.rules, allowed)
         }
         val result = if (text.isBlank()) Delivery(0, "图片中没有可读文字") else NotificationSchedules.receive(context, store, text, source, at, allowed,
             requireAiSuccess = requireAi || mode == TriageMode.LLM, retry = retry) { listOf(it, d.optString("note")).filter(String::isNotBlank).joinToString("；") }
         check(allowed.asBoolean)
-        if (kind == "picture") store.finishDelivery(key, emptyList(), "", source)
         db.remove(key)
         return result
     }
 
-    private fun importSelectedPicture(context: Context, store: TaskStore, db: RetryStore, input: JSONObject,
+    private fun recognizeSelectedPicture(context: Context, store: TaskStore, db: RetryStore, input: JSONObject,
                                       key: String, allowed: BooleanSupplier): Delivery {
         if (store.importedDelivery(key)) {
             db.remove(key)
@@ -177,19 +181,29 @@ object AiRetries {
             OcrSettings.load(context).model, Base64.decode(input.getString("photo"), Base64.NO_WRAP),
             source, input.getLong("at"), input.optString("firstMonday").takeIf(String::isNotEmpty)?.let(LocalDate::parse),
         )
-        // Clearing the retry queue while a model is answering must also cancel the pending write.
-        val added = synchronized(db) {
-            if (!allowed.asBoolean) return Delivery(0, "已停止导入")
-            store.finishDelivery(key, result.tasks, "", source).also { db.remove(key) }
-        }
+        val delivery = saveReview(db, key, input, result.tasks, emptyList(), allowed)
+        TriageService.record(context, source, result.copy(explanation = delivery.explanation))
+        return delivery
+    }
+
+    private fun saveReview(db: RetryStore, key: String, data: JSONObject, tasks: List<Task>,
+                           rules: List<RecurringRule>, allowed: BooleanSupplier): Delivery = synchronized(db) {
+        if (!allowed.asBoolean) return@synchronized Delivery(0, "已取消识别")
+        data.remove("photo")
+        data.put("tasks", JSONArray().apply {
+            for (t in tasks) put(JSONObject().put("title", t.title).put("due", t.dueAt).put("notes", t.notes)
+                .put("priority", t.priority).put("location", t.eventLocation).put("duration", t.eventDurationMillis)
+                .put("original", t.originalText))
+        })
+        data.put("rules", JSONArray(RecurringRule.toJson(rules)))
+        db.replace(key, data, ready = true)
+        val count = tasks.size + rules.size
         val message = when {
-            result.tasks.isEmpty() -> "图片中没有识别到日程"
-            added == 0 -> "没有新增日程，重复或已移除的事项已跳过"
-            added < result.tasks.size -> "已添加 $added 项日程，跳过 ${result.tasks.size - added} 项"
-            else -> "已添加 $added 项日程"
+            count == 0 -> "没有识别到日程"
+            data.getString("kind") == "picture" -> "识别到 ${count} 项日程，请在「任务与图片识别 → 重新识别」中勾选"
+            else -> "识别到 ${count} 项日程，等待确认"
         }
-        TriageService.record(context, source, result.copy(explanation = message))
-        return Delivery(added, message)
+        Delivery(0, message)
     }
 
     internal fun drain(context: Context, stopped: () -> Boolean) {
@@ -207,6 +221,7 @@ object AiRetries {
         val db = RetryStore.get(context)
         try {
             val data = db.read(key) ?: return
+            if (data.has("tasks")) return
             if (!permitted(context, data)) { db.remove(key); return }
             val result = perform(context, store, data, key, retry = true) { !stopped() && !Thread.currentThread().isInterrupted && db.exists(key) && permitted(context, data) }
             if (result.added > 0) runCatching { ReminderReceiver.notifyImported(context, data.optString("source", "重新识别"), result.added) }
@@ -217,17 +232,55 @@ object AiRetries {
         } finally { working.remove(key) }
     }
 
-    internal data class Review(val key: String, val text: String, val source: String, val tasks: List<Task>)
-    internal fun reviews(context: Context): List<Review> {
+    internal data class Review(val key: String, val text: String, val source: String, val kind: String,
+                               val tasks: List<Task>, val rules: List<RecurringRule>) {
+        val count get() = tasks.size + rules.size
+        val image get() = kind in setOf(SELECTED_PICTURE, "picture", "draftPicture")
+    }
+
+    internal fun reviews(context: Context): List<Review> =
+        RetryStore.get(context).ids(true).mapNotNull { review(context, it) }
+
+    internal fun review(context: Context, key: String): Review? {
         val db = RetryStore.get(context)
-        return db.ids(true).mapNotNull { key ->
-            val d = db.read(key) ?: return@mapNotNull null
-            val rows = d.getJSONArray("tasks")
-            Review(key, d.getString("text"), d.getString("source"), (0 until rows.length()).map { i ->
-                val r = rows.getJSONObject(i)
-                Task().apply { id = java.util.UUID.nameUUIDFromBytes("$key/$i".toByteArray()).toString(); title = r.getString("title"); dueAt = r.getLong("due"); notes = r.optString("notes"); priority = r.optInt("priority", 2)
-                    source = d.getString("source"); originalText = d.getString("text"); eventLocation = r.optString("location"); eventDurationMillis = r.optLong("duration") }
-            })
+        if (!db.ready(key)) return null
+        val d = db.read(key) ?: return null
+        val rows = d.optJSONArray("tasks") ?: return null
+        val tasks = (0 until rows.length()).map { i ->
+            val r = rows.getJSONObject(i)
+            Task().apply {
+                id = java.util.UUID.nameUUIDFromBytes("$key/$i".toByteArray()).toString()
+                title = r.getString("title")
+                dueAt = r.getLong("due")
+                notes = r.optString("notes")
+                priority = r.optInt("priority", 2)
+                source = d.getString("source")
+                originalText = r.optString("original", d.getString("text"))
+                eventLocation = r.optString("location")
+                eventDurationMillis = r.optLong("duration")
+            }
+        }
+        return Review(key, d.getString("text"), d.getString("source"), d.getString("kind"), tasks,
+            RecurringRule.fromJson(d.optJSONArray("rules")?.toString()))
+    }
+
+    internal fun confirm(context: Context, key: String, indices: Set<Int>): Int {
+        val db = RetryStore.get(context)
+        return synchronized(db) {
+            val draft = review(context, key) ?: return@synchronized 0
+            require(indices.isNotEmpty() && indices.all { it in 0 until draft.count })
+            val chosen = draft.tasks.filterIndexed { i, _ -> i in indices }
+            val saved = TaskStore(context).use { store ->
+                val rules = draft.rules.filterIndexed { i, _ -> draft.tasks.size + i in indices }
+                val repeats = rules.count { RecurringTasks.save(context, store, it, automatic = true).added }
+                // A partial manual selection may be revisited by choosing the same photo again.
+                val receipt = if (draft.kind == SELECTED_PICTURE && indices.size < draft.count)
+                    TaskStore.deliveryKey(key, JSONArray(chosen.map { JSONArray().put(it.title).put(it.dueAt) }).toString(), 0) else key
+                repeats + if (draft.image) store.finishDelivery(receipt, chosen, draft.text, draft.source)
+                    else store.importParsedText(chosen, draft.text, draft.source).size
+            }
+            db.remove(key)
+            saved
         }
     }
 }
