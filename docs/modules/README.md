@@ -6,7 +6,7 @@ USTC Scheduler 按功能分成下面这些模块。每篇文档写这个模块�
 | --- | --- | --- | --- |
 | 界面与设计系统 | [ui-design.md](ui-design.md) | 四个页签都已改用 Compose；0.11.0 按 Material 3 重新设计（“蜗壳 · 生长纹”），导航栏和主界面的对话框也是 Compose，手机和平板分别适配；模拟器上 `ui` 通过 | 真机走查新界面；收件箱的“建议加入”；日程的一周日期条和周课表；心情与休息页剩下的 View 对话框 |
 | 首页与每日安排 | [home-and-daily-plan.md](home-and-daily-plan.md) | 首页五张卡片已写好（总结、待确认、时间线、待办、明天），小米平板浅色、深色模式下核对过 | 真实课表下核对；早晚通知和首页用同一句总结；待确认接入分诊队列 |
-| 通知监听 | [notification-listener.md](notification-listener.md) | QQ/微信通知自动提取，群白名单在真机上用合成通知验证过；0.7.2 起打开主界面时自动重连，0.13.0 起后台任务和早晚计划闹钟也会重连，设置页按品牌提示自启动 | 国产系统真机上清理后台后的重连；真实群上验证白名单；免打扰群的“托管免打扰”（见 [调研](../third%20party%20techniques/muted-group-messages.md)）；输出统一的 `RawItem` |
+| 通知监听 | [notification-listener.md](notification-listener.md) | QQ/微信通知自动提取，群白名单在真机上用合成通知验证过；0.7.2 起打开主界面时自动重连，0.13.0 起定期同步和每日后台维护也会重连，设置页按品牌提示自启动 | 国产系统真机上清理后台后的重连；真实群上验证白名单；免打扰群的“托管免打扰”（见 [调研](../third%20party%20techniques/muted-group-messages.md)）；输出统一的 `RawItem` |
 | 智能分诊（任务识别） | [smart-triage.md](smart-triage.md) | 0.4.0：通知是否是任务可选关键词规则、AI 接口或 Jev 三种方式判断；0.10.0 起粘贴和分享的文字也按识别方式判断，可以把所有通知交给 AI | Jev 完整题目集（适用对象、改期识别、建议动作）、校准、待确认队列 |
 | 提醒与弹窗 | [reminders-and-popups.md](reminders-and-popups.md) | 应用提醒、早晚通知 | 按紧急度分渠道，系统闹钟，全屏提醒 |
 | 系统日历 | [calendar.md](calendar.md) | 独立本地日历，单向同步 | 课程写入，按类别设置提醒 |

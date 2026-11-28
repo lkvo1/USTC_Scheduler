@@ -99,7 +99,7 @@ data class RawItem(
 - 群免打扰、正文隐藏、消息折叠、正在前台聊天时，通知里可能没有正文。免打扰的群不发通知，怎么补上见 [免打扰群聊调研](../third%20party%20techniques/muted-group-messages.md)：推荐让 QQ/微信照常发通知，由蜗壳提取后移除，即“托管免打扰”。
 - 跑过主应用的 instrumentation 后监听可能停止回调。0.7.2 起打开主界面时会自动重连，见下一条。
 - 自动重连（0.7.2，`feature/listen/ListenerConnection`）：进程被系统或厂商省电策略杀掉后，很多手机不再自动绑定监听服务，虽然通知使用权还在。现在主界面创建和每次回到前台时，已授权但没连上就先调 `NotificationListenerService.requestRebind`；4 秒后还没连上，就把监听组件停用再恢复，系统会重新绑定，相当于在设置里关掉再打开；8 秒后仍没连上，首页才显示“重新连接通知读取”。30 秒内最多尝试一次。重连期间首页不显示这一步，设置页显示“连接中…”。服务被系统断开时（`onListenerDisconnected`）也会立即请求重新绑定。真机未验证。
-- 不打开应用也重连（0.13.0）：后台任务（见下一节）每次运行都检查一次；早晚计划闹钟发完通知后也检查。两处都在工作线程里调 `ListenerConnection.ensureAndWait`，它和主界面走同一套步骤，只是阻塞等待，免得进程在 4 秒后的组件切换之前就结束：后台任务最多等 9 秒（看到连上或放弃），闹钟只等到切换做完（5 秒），之后由系统去绑定。`ensure` 加了 `synchronized`，主界面和后台同时调用时不会切换两次。
+- 不打开应用也重连（0.13.0）：后台任务每次运行都检查一次，每日维护闹钟也会检查。两处都在工作线程里调 `ListenerConnection.ensureAndWait`，它和主界面走同一套步骤，只是阻塞等待，免得进程在 4 秒后的组件切换之前就结束：后台任务最多等 9 秒（看到连上或放弃），闹钟只等到切换做完（5 秒），之后由系统去绑定。`ensure` 加了 `synchronized`，主界面和后台同时调用时不会切换两次。
 
 ## 后台任务（0.13.0）
 
@@ -150,7 +150,7 @@ object BackgroundPolicy {                                  // JVM 单元测试�
 object ListenerConnection {
     @JvmStatic fun ensure(context: Context)                                    // 主界面，立即返回
     @JvmStatic @WorkerThread fun ensureAndWait(context: Context, maxWaitMs: Long): Boolean
-    const val TOGGLE_WAIT_MS = 5_000L                      // 早晚计划闹钟
+    const val TOGGLE_WAIT_MS = 5_000L                      // 每日维护闹钟
     const val FULL_WAIT_MS = 9_000L                        // 后台任务
 }
 ```

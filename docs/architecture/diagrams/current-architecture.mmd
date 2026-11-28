@@ -7,23 +7,26 @@ flowchart LR
 
     subgraph APP["蜗壳日程（:app）"]
         ML["MessageListener<br/>通知监听 + 群白名单"]
-        MA["MainActivity + Compose 页面<br/>今天 / 日程 / 设置"]
+        MA["MainActivity + Compose 页面<br/>今天 / 日程 / 课程 / 设置"]
         BG["BackgroundSyncService<br/>JobScheduler 每 2 小时"]
         CR["CampusRepository<br/>:core:campus"]
         MR["MailRepository<br/>:core:mail"]
         TRS["TriageService<br/>:core:triage + :core:rules"]
         RT["RecurringTasks"]
-        TS[("TaskStore<br/>SQLite schema 3")]
+        TS[("TaskStore<br/>SQLite schema 5")]
         CB["CalendarBridge"]
         RS["ReminderScheduler"]
-        RR["ReminderReceiver<br/>提醒 · 早晚计划"]
+        RR["ReminderReceiver<br/>提醒 · 后台维护"]
         BR["BootReceiver"]
+        DRIVE["DriveSync<br/>本机合并状态"]
     end
 
+    DESK["桌面浏览器与本机服务<br/>React · Kotlin · SQLite"]
     subgraph NET["外部服务"]
         USTC["统一身份认证<br/>教务 · 第二课堂 · BB · 助教"]
         MAILS["科大邮箱 IMAP"]
         LLM["AI 接口 / Jev（可选）"]
+        DAV["个人科大云盘<br/>WebDAV"]
     end
 
     subgraph SYS["Android 系统"]
@@ -48,6 +51,9 @@ flowchart LR
     CR --> USTC
     MR --> MAILS
     TRS -.-> LLM
+    TS <--> DRIVE
+    DRIVE <-.-> DAV
+    DESK <-.-> DAV
     TS --> CB --> CP
     TS --> RS --> AM --> RR --> NB
     BR --> RS

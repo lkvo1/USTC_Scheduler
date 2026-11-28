@@ -38,17 +38,20 @@ flowchart LR
         MR["MailRepository<br/>:core:mail"]
         TRS["TriageService<br/>:core:triage + :core:rules"]
         RT["RecurringTasks"]
-        TS[("TaskStore<br/>SQLite schema 3")]
+        TS[("TaskStore<br/>SQLite schema 5")]
         CB["CalendarBridge"]
         RS["ReminderScheduler"]
-        RR["ReminderReceiver<br/>提醒 · 早晚计划"]
+        RR["ReminderReceiver<br/>提醒 · 后台维护"]
         BR["BootReceiver"]
+        DRIVE["DriveSync<br/>本机合并状态"]
     end
 
+    DESK["桌面浏览器与本机服务<br/>React · Kotlin · SQLite"]
     subgraph NET["外部服务"]
         USTC["统一身份认证<br/>教务 · 第二课堂 · BB · 助教"]
         MAILS["科大邮箱 IMAP"]
         LLM["AI 接口 / Jev（可选）"]
+        DAV["个人科大云盘<br/>WebDAV"]
     end
 
     subgraph SYS["Android 系统"]
@@ -73,6 +76,9 @@ flowchart LR
     CR --> USTC
     MR --> MAILS
     TRS -.-> LLM
+    TS <--> DRIVE
+    DRIVE <-.-> DAV
+    DESK <-.-> DAV
     TS --> CB --> CP
     TS --> RS --> AM --> RR --> NB
     BR --> RS
@@ -84,18 +90,18 @@ flowchart LR
 
 | 类 | 模块 | 语言 | 做什么 |
 | --- | --- | --- | --- |
-| `MainActivity` | `:app` | Java | 导航（`ShellEmbed`：手机底部导航栏、平板侧边导航栏）、Snackbar 消息层和系统栏颜色；按页签呈现四个 Compose 页面；实现各页的回调接口，经 `TaskDialogs`（`feature.task`，Compose）打开任务表单、详情和删除确认、粘贴提取、早晚计划和提醒时刻；权限请求和系统设置跳转；分享入口（直接打开记录表单的分析模式）和通知跳转。内容根 `shell` 承载对话框宿主和页面容器。已打开的课程页在切换页签时保留 |
+| `MainActivity` | `:app` | Java | 导航（`ShellEmbed`：手机底部导航栏、平板侧边导航栏）、Snackbar 消息层和系统栏颜色；按页签呈现四个 Compose 页面；实现各页的回调接口，经 `TaskDialogs`（`feature.task`，Compose）打开任务表单、详情、删除确认和导入预览；权限请求和系统设置跳转；分享入口（直接打开记录表单的分析模式）和通知跳转。内容根 `shell` 承载对话框宿主和页面容器。已打开的课程页在切换页签时保留 |
 | `feature.schedule.ScheduleModel`、`ScheduleScreen`、`ScheduleEmbed`、`TaskActions` | `:app` | Kotlin + Compose | 日程页：清单按到期时间分组（纯逻辑有单元测试）、月历复用 `CampusCalendarCard`；`TaskActions` 是今天和日程共用的任务回调 |
 | `feature.task.RecordTaskDialog` | `:app` | Kotlin + Compose | 加号打开记录表单，手动记录可开启重复任务，选图识别后勾选日程并确认添加；系统分享文字可预览后保存 |
 | `feature.settings.SettingsScreen`、`SettingsEmbed`、`SettingsActions`、`SystemStatus` | `:app` | Kotlin + Compose | 设置页分组列表；`SystemStatus` 读通知读取、日历、通知、准时提醒的状态，`missingSetup()` 给首页的“还差 N 步”卡片用；`LegacySettings` 清掉已删除功能留下的旧设置 |
-| `feature.task.TaskDialogs`、`feature.shell.ShellEmbed` | `:app` | Kotlin + Compose | 任务的对话框和底部面板（记录、编辑、详情、删除、提取、过了截止、早晚计划、提醒时刻），一次开一个；导航栏（手机底部、600dp 起侧边） |
+| `feature.task.TaskDialogs`、`feature.shell.ShellEmbed` | `:app` | Kotlin + Compose | 任务的对话框和底部面板（记录、编辑、详情、删除、提取、过了截止），一次开一个；导航栏（手机底部、600dp 起侧边） |
 | `feature.recurring.RecurringRule`、`RecurrenceParser`、`RecurringTasks`、`RecurringListActivity` | `:app` | Kotlin + Compose | 重复任务（0.12.0）：一句话识别规则，提前建未来 7 天内的每一次，设置里列出和停止，见 [重复任务](../modules/recurring-tasks.md) |
 | `feature.home.HomeModel` | `:app` | Kotlin | 首页的纯逻辑：一句话总结、时间线、待确认、待办、明日概要，有 JVM 单元测试 |
 | `feature.home.HomeScreen`、`HomeEmbed`、`HomeActions` | `:app` | Kotlin + Compose | “今天”页的界面、给 `MainActivity` 的入口和回调接口；`HomeEmbed.palette` 把设计令牌的颜色交给 Java 的标签栏 |
 | `Task` | `:core:rules` | Java | 任务数据对象 |
 | `TaskStore` | `:app` | Java | SQLite 存储，导入去重，日历和提醒同步，跨实例写锁 |
 | `RuleParser` | `:core:rules` | Java | 从中文文本提取任务和截止时间 |
-| `DailyPlanner` | `:core:rules` | Java | 任务排序，生成早间计划和晚间复盘 |
+| `DailyPlanner` | `:core:rules` | Java | 按截止时间和优先级排列待办 |
 | `MessageListener` | `:app` | Java | NotificationListenerService，只收“监听的应用”里选中的应用（默认 QQ、微信，debug 另收 fixture），遵守群白名单，交给 `TriageService` 判断 |
 | `feature.listen.ListenApps`、`ListenAppsActivity` | `:app` | Kotlin + Compose | 监听哪些应用；应用名作为来源标签 |
 | `campus.CasClient`、`EamsClient`、`ExamParser`、`YoungClient`、`CampusSync` | `:core:campus` | Kotlin | 用 TGC 换票据登录教务和第二课堂；课表、教学周、考试安排、第二课堂活动；`CampusSync` 依次跑各数据源，单个失败保留上次结果 |
@@ -112,7 +118,7 @@ flowchart LR
 | `feature.groups.GroupAllowlistActivity` | `:app` | Kotlin + Compose | 群白名单设置页 |
 | `ui.theme.*`、`ui.components.*` | `:core:designsystem` | Kotlin + Compose | 颜色、字体、尺寸；大标题页、分组列表、开关行等组件 |
 | `CalendarBridge` | `:app` | Java | 写 Calendar Provider，维护独立的本地日历 |
-| `ReminderScheduler` | `:app` | Java | 用 AlarmManager 安排任务提醒和每日早晚通知 |
+| `ReminderScheduler` | `:app` | Java | 用 AlarmManager 安排任务提醒和每日后台维护 |
 | `ReminderReceiver` | `:app` | Java | 闹钟到点后发通知，记录已提醒 |
 | `BootReceiver` | `:app` | Java | 开机、升级、改时间/时区、精确闹钟权限变化后重排提醒，并排上后台任务 |
 | `feature.background.BackgroundSync`、`BackgroundSyncService`、`BackgroundPolicy` | `:app` | Kotlin | 后台任务（0.13.0）：JobScheduler 每 2 小时，校园和邮箱同步、通知监听重连，见 [通知监听](../modules/notification-listener.md#后台任务0130) |
@@ -133,20 +139,21 @@ int priority;   // 1 高，2 中，3 低
 
 `new Task()` 默认生成 UUID，`createdAt` 为当前时间，`calendarEventId=-1`，`priority=2`。`dueAt=0` 表示截止时间待确认。
 
-### SQLite（schema 3）
+### SQLite（schema 5）
 
 | 表 | 内容 |
 | --- | --- |
-| `tasks` | 上面的字段，加 `import_key`（唯一，导入指纹）和 `notification_import`（是否来自自动通知）。索引 `tasks_due(completed, due_at)` |
+| `tasks` | 上面的字段，加 `event_duration`、`event_location`（活动时长和地点）、`import_key`（唯一，导入指纹）和 `notification_import`（是否来自自动通知）。索引 `tasks_due(completed, due_at)` |
 | `pending_calendar_deletes` | 没有日历权限时删掉的任务，对应的事件 ID 留在这里，权限恢复后再删 |
 | `ignored_imports` | 用户删掉的自动导入任务的指纹和删除时间，不存正文 |
+| `import_aliases`、`imported_deliveries` | 保存导入别名和已处理内容的摘要，避免同一安排再次入库。云盘启用时另建 `cloud_replica` 保存合并状态。 |
 
 ### 设置（SharedPreferences `settings`）
 
 | key | 类型 | 默认 | 用途 |
 | --- | --- | --- | --- |
 | `auto_import` | boolean | true | 是否从通知自动提取任务 |
-| `morning_hour` / `evening_hour` | int | 8 / 21 | 早间计划、晚间复盘的时刻 |
+| `morning_hour` / `evening_hour` | 旧版 int | — | 升级时清除这两个设置和旧计划闹钟 |
 | `last_notification_at`、`notification_count`、`imported_count`、`last_reminder_at`、`listener_connected` | 计数/状态 | | 设置页显示用，不含正文 |
 
 聊天辅助用过的 `chat_enabled`、`chat_status`、`cloud_enabled`、`cloud_live_enabled`、`model_endpoint`、`model_name`、`model_key`（明文密钥）已不再使用；`LegacySettings.clear` 在打开应用和升级（`MY_PACKAGE_REPLACED`）时把它们删掉。
@@ -190,9 +197,9 @@ int priority;   // 1 高，2 中，3 低
 
 | key | 类型 | 默认 | 用途 |
 | --- | --- | --- | --- |
-| `gentle_overdue` | boolean | true | 过了截止的任务写“昨天 23:59 截止”，点开先问怎么处理；早晚计划只写数量 |
-| `check_in` | boolean | false | 首页签到卡片和晚间复盘里的签到提醒 |
-| `evening_question` | boolean | false | 晚间复盘末尾的问题 |
+| `gentle_overdue` | boolean | true | 过了截止的任务写“昨天 23:59 截止”，点开先问怎么处理 |
+| `check_in` | boolean | false | 首页的心情签到入口 |
+| `evening_question` | boolean | false | 晚上签到时多问一个问题 |
 | `last_check_in_day`、`recorded_days` | long、int | 无、0 | 签到缓存，首页和通知据此判断，不在主线程开数据库 |
 | `last_help_suggested_at` | long | 0 | “最近几次都不太好”上次出现的时间，14 天冷却 |
 | `week_load` | boolean | false | 首页的本周负荷卡片 |
@@ -213,18 +220,23 @@ sequenceDiagram
     QQ->>NLS: 系统通知（单条 / Inbox / MessagingStyle）
     NLS->>NLS: 包名白名单、群白名单，取会话标题作来源，过滤无正文通知
     NLS->>TR: judge(text, source, 消息时间)
-    TR->>TR: 关键词规则 / AI 接口 / Jev（失败时可退回关键词）
+    TR->>TR: 调用所选识别方式
+    alt AI 暂时不可用
+        TR-->>NLS: 返回待重试状态
+        NLS->>NLS: AiRetries 加密保存，交给系统作业重试
+    else 已得到结果
     TR-->>NLS: TriageResult（tasks 可能为空）
     NLS->>TS: importParsedNotification(tasks, text, source)
     TS->>TS: 计算指纹，查 ignored_imports 和唯一约束
     TS->>CB: sync(task)（有日历权限时）
     TS->>RS: 安排提前 15 分钟的提醒
     TS-->>NLS: 新任务数，发 TASKS_CHANGED 广播
+    end
 ```
 
-### 早晚计划
+### 每日后台维护
 
-`ReminderScheduler.scheduleDaily` 按 `morning_hour`、`evening_hour` 各排一个闹钟，到点由 `ReminderReceiver` 调 `DailyPlanner.summary(tasks, now, evening)` 生成正文并发通知，然后预约第二天。点通知会打开对应的计划对话框。发完通知后，如果通知读取已授权但监听没连上，就请求重连（`ListenerConnection.ensureAndWait`，最多等 5 秒）。
+`ReminderScheduler.scheduleMaintenance` 以次日零点为目标设置非精确闹钟。到点后补建重复日程、按需重连通知监听，再预约下一次维护。0.15.0 起取消了早间计划和晚间复盘推送。
 
 ## 提取规则（RuleParser）
 
@@ -246,7 +258,7 @@ sequenceDiagram
 
 排序分组依次是：已逾期、24 小时内、3 天内、其他有日期的、日期待确认。同组内按截止时间、优先级、创建时间排。文本里有“紧急、必须、尽快”等词设为高优先级，“选做、有空、自愿”为低，其余为中。
 
-早间计划分成逾期、今日截止、明日截止、后续、日期待确认。晚间复盘只统计 `completedAt` 落在本地当天的已完成任务，列出今晚还没完成的任务和明日计划。清单为空或没有完成记录时也会给出说明。
+首页和日程页使用 `DailyPlanner.sorted` 排列尚未完成的任务。
 
 ## Android 平台集成
 
@@ -264,13 +276,13 @@ sequenceDiagram
 
 自动导入按来源、标题、原文、截止时间算 SHA-256 指纹，数据库唯一约束防止并发重复。2026-10-20 起所有导入（通知、邮件、粘贴、分享）存之前还查同名同时间（到分钟）的已有任务，有就跳过（`TaskMatch`、`findDuplicate`）。日历或提醒出错不影响本地保存。
 
-重复任务（`feature.recurring`）：规则存在 SharedPreferences `recurring`，`RecurringTasks.sync` 只把未来 7 天内的每一次（没有就下一次）用 `upsertExternal` 建成普通任务，键 `repeat:<规则 id>:<日期>T<时刻>`；打开应用、回到前台、早晚计划闹钟、开机后都会补建。见 [重复任务](../modules/recurring-tasks.md)。
+重复任务（`feature.recurring`）：规则存在 SharedPreferences `recurring`，`RecurringTasks.sync` 只把未来 7 天内的每一次（没有就下一次）用 `upsertExternal` 建成普通任务，键 `repeat:<规则 id>:<日期>T<时刻>`；打开应用、回到前台、每日后台维护和开机时都会补建。见 [重复任务](../modules/recurring-tasks.md)。
 
 ### 通知监听
 
 只接受“监听的应用”里选中的应用（`ListenApps`，默认 QQ `com.tencent.mobileqq` 和微信 `com.tencent.mm`），debug 构建另外接受 `cn.edu.ustc.scheduler.fixture` 并把来源标成“调试通知（模拟消息）”。支持单条、长正文、Inbox 多行和 Android 11+ 的 MessagingStyle 多条消息。来源取自会话标题，例如 `QQ · 某课程群`。通知里有单条消息时间时，“明天”等相对日期以那条消息的时间为基准。
 
-华为和荣耀设备上，应用进程不在时系统会拒绝绑定监听服务，用户要把应用改成手动启动管理。设置页“后台运行”分组（0.13.0）由 `BackgroundHint` 按 `Build.MANUFACTURER` / `Build.BRAND` 给出本机品牌的做法（华为、荣耀、小米、OPPO、vivo、三星），并能申请不受电池优化限制。监听断开后，打开主界面、后台任务和早晚计划闹钟都会经 `ListenerConnection` 请求重连。
+华为和荣耀设备上，应用进程不在时系统会拒绝绑定监听服务，用户要把应用改成手动启动管理。设置页“后台运行”分组（0.13.0）由 `BackgroundHint` 按 `Build.MANUFACTURER` / `Build.BRAND` 给出本机品牌的做法（华为、荣耀、小米、OPPO、vivo、三星），并能申请不受电池优化限制。监听断开后，打开主界面、定期同步和每日后台维护都会经 `ListenerConnection` 请求重连。
 
 它不读聊天数据库，不扫描服务连上之前已有的通知，不把正文写进日志。纯图片、语音、只显示“N 条新消息”的通知会被过滤。群免打扰、正文隐藏、消息折叠、正在前台聊天时，系统通知里可能根本没有正文。
 
@@ -278,22 +290,22 @@ sequenceDiagram
 
 ### 日历
 
-用 `ACCOUNT_TYPE_LOCAL` 建一个名为“蜗壳日程”的本地日历，只写这个日历，不碰别的。截止时刻作为事件开始，时长 30 分钟只是为了显示。事件描述里带来源、原文和解析说明，提醒提前 15 分钟。完成的任务保留事件并在标题加 `✓`，删除其提醒。没有日期的任务不写日历。需要同时有读写日历权限（`CalendarBridge.hasPermission`）。系统日历里的修改不会同步回应用。
+用 `ACCOUNT_TYPE_LOCAL` 建一个名为“蜗壳日程”的本地日历，只写这个日历，不碰别的。事件从记录的时刻开始，有时长的活动使用其实际时长，其余默认显示 30 分钟。事件描述里带来源、原文和解析说明，提醒提前 15 分钟。完成的任务保留事件并在标题加 `✓`，删除其提醒。没有日期的任务不写日历。需要同时有读写日历权限（`CalendarBridge.hasPermission`）。系统日历里的修改不会同步回应用。
 
 ### 提醒
 
 - 应用自己的提醒提前 15 分钟；导入时离截止已不到 15 分钟，就在截止时刻提醒。过期、无日期、已完成的任务不排提醒。同一截止时刻只提醒一次。
 - 没有精确闹钟权限时退回到非精确闹钟，不保证准点。
 - 提醒恢复走 `TaskStore.rescheduleReminder(id)` / `rescheduleReminders()`，只传 ID，在“实例锁 → 全局写锁”里重读当前任务再排。`ReminderScheduler.scheduleCurrent` / `cancelCurrent` 只能在持有全局写锁时调用。发送提醒的读取、校验、通知和写“已提醒”标记也通过 `withCurrentTask` 进入同一临界区。
-- `scheduleDaily` 是 `static synchronized`，早晚通知的重排串行执行。
+- `scheduleMaintenance` 串行安排每日后台维护。
 - `BootReceiver` 监听 `BOOT_COMPLETED`、`MY_PACKAGE_REPLACED`、`TIME_SET`、`TIMEZONE_CHANGED`、`SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED`。
 - 系统通知被关掉时记下待恢复状态；`MainActivity.onResume` 发现重新允许后重排提醒。
-- 通知点击带 `task_id` 时定位到任务；早晚通知带计划类型。锁屏上只显示“打开应用查看任务提醒”。
+- 点击带 `task_id` 的通知会定位到对应任务。锁屏上只显示“打开应用查看任务提醒”。
 - 应用提醒和系统日历提醒是两条渠道，用户可能收到两次。
 
 ### Manifest 权限
 
-`INTERNET`、`ACCESS_NETWORK_STATE`（0.13.0，带网络条件的后台任务）、`READ_CALENDAR`、`WRITE_CALENDAR`、`POST_NOTIFICATIONS`、`RECEIVE_BOOT_COMPLETED`、`SCHEDULE_EXACT_ALARM`、`REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`（0.13.0，“不受电池优化限制”）、`VIBRATE`、`REQUEST_INSTALL_PACKAGES`（0.7.0，应用内更新），以及自定义的签名级权限 `cn.edu.ustc.scheduler.INTERNAL`（保护内部广播）。`MessageListener` 用 `BIND_NOTIFICATION_LISTENER_SERVICE`，`BackgroundSyncService` 用 `BIND_JOB_SERVICE`；没有无障碍服务。应用禁用备份和数据迁移，禁止明文 HTTP。0.7.0 起有 `network_security_config.xml`：只对更新服务器 `frp-end.com` 额外信任两张固定的自签名证书，见 [应用内更新](../modules/app-update.md)。
+`INTERNET`、`ACCESS_NETWORK_STATE`（0.13.0，带网络条件的后台任务）、`READ_CALENDAR`、`WRITE_CALENDAR`、`POST_NOTIFICATIONS`、`RECEIVE_BOOT_COMPLETED`、`SCHEDULE_EXACT_ALARM`、`REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`（0.13.0，“不受电池优化限制”）、`VIBRATE`、`REQUEST_INSTALL_PACKAGES`（0.7.0，应用内更新），以及自定义的签名级权限 `cn.edu.ustc.scheduler.INTERNAL`（保护内部广播）。`MessageListener` 用 `BIND_NOTIFICATION_LISTENER_SERVICE`，`BackgroundSyncService` 用 `BIND_JOB_SERVICE`；没有无障碍服务。应用禁用系统备份和数据迁移。明文 HTTP 仅对课程订阅使用的 `staff.ustc.edu.cn` 放行。0.7.0 起有 `network_security_config.xml`：只对更新服务器 `frp-end.com` 额外信任两张固定的自签名证书，见 [应用内更新](../modules/app-update.md)。
 
 ## 模块分工（首版开发时的约定）
 
@@ -306,8 +318,8 @@ sequenceDiagram
 
 ## 已知限制
 
-- 通知不是聊天记录接口，拿不到被隐藏、折叠的正文，也拿不到历史消息、语音、图片和附件。
+- 通知监听只处理系统通知提供的正文和图片。隐藏的消息、聊天历史和会话附件仍需在原应用中查看。
 - 日期解析是规则，覆盖面有限；延期通知不会自动改旧任务。
-- 日历单向同步；本地数据没有云同步，卸载即丢失。
+- 系统日历只接收蜗壳写入的事件。启用个人云盘后，手机和电脑可以合并支持的日程与课程数据。只保存在本机的内容会随卸载清除。
 - 心情与休息页（`WellbeingActivity`）的几个对话框和日期、时间选择器还是 View 写的系统对话框，靠 `AppDialog` 主题和 Compose 页面配色一致；主界面的对话框 2026-10-19 起都是 Compose。
-- 页面在每次任务变化时整页重建，今天和日程页的滚动位置会回到顶部；日程页的清单/月历和筛选、设置页的滚动位置（0.13.0）由 `MainActivity` 记住，不会丢。
+- 首页、日程页各筛选及月历、设置页分别保存浏览位置。返回日程详情的上一级时可继续原来的浏览位置。
