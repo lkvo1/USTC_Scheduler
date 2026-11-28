@@ -40,7 +40,7 @@ Windows 默认使用 `%LOCALAPPDATA%\WokeScheduler`，macOS 使用 `~/Library/Ap
 
 ## 从源码运行
 
-使用 JDK 17 或 21 和 `web/.nvmrc` 指定的 Node 版本。从仓库根目录执行以下命令。Windows 使用 `woke.cmd` 代替 `./woke`。
+0.19.0 的三平台验证使用 JDK 21 和 `web/.nvmrc` 指定的 Node 版本。克隆仓库后，从根目录运行以下命令。Windows PowerShell 使用 `.\woke.cmd web start`，其余子命令相同。
 
 ```sh
 ./woke web start

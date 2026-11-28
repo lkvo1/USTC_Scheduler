@@ -47,7 +47,7 @@ jobs:
           $process = Start-Process -FilePath $installer.FullName -ArgumentList '/S' -Wait -PassThru
           if ($process.ExitCode -ne 0) { throw "安装失败 $($process.ExitCode)" }
           $installDir = Join-Path $env:LOCALAPPDATA 'Programs/WokeScheduler'
-          $launcher = [IO.Path]::GetFullPath((Join-Path $installDir '蜗壳日程.exe'))
+          $launcher = [IO.Path]::GetFullPath((Join-Path $installDir 'WokeScheduler.exe'))
           $shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) '蜗壳日程.lnk'
           $target = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut).TargetPath
           if ($target -ne $launcher) { throw '开始菜单快捷方式未指向已安装的程序' }

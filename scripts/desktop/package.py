@@ -37,7 +37,8 @@ def icon_file(system, scratch):
 def build(output, release):
     system = platform.system()
     output.mkdir(parents=True, exist_ok=True)
-    name = "WokeScheduler" if system == "Linux" else "蜗壳日程"
+    # On Windows the JDK native launcher must also find its own .cfg on non-Chinese systems.
+    name = "蜗壳日程" if system == "Darwin" else "WokeScheduler"
     run(ROOT / ("gradlew.bat" if system == "Windows" else "gradlew"), ":desktop:server:installDist")
     libs = MODULE / "build/install/woke/lib"
     with tempfile.TemporaryDirectory(prefix="woke-package-") as scratch:
