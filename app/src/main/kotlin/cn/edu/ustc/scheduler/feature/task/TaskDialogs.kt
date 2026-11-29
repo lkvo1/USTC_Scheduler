@@ -26,6 +26,10 @@ import java.util.function.Consumer
 /** What the task form saves; MainActivity copies it onto the task and stores it on its worker thread. */
 class TaskEdit(@JvmField val title: String, @JvmField val notes: String, @JvmField val dueAt: Long, @JvmField val priority: Int)
 
+fun interface HomeworkChoice {
+    fun choose(bb: Task?, useGroupTime: Boolean, rememberGroup: Boolean)
+}
+
 /**
  * The text analysis result: the tasks to preview, which of them the schedule already
  * has ([existing], the same task at the same time; saving skips those), or why there are none.
@@ -79,6 +83,7 @@ class TaskDialogs {
     internal sealed class Shown(val id: Long)
     internal class Edit(id: Long, val task: Task, val onSave: Consumer<TaskEdit>) : Shown(id)
     internal class Detail(id: Long, val task: Task, val actions: DetailActions) : Shown(id)
+    internal class Homework(id: Long, val review: HomeworkReview, val choice: HomeworkChoice) : Shown(id)
     internal class Delete(id: Long, val offerComplete: Boolean, val repeating: Boolean, val onDelete: Runnable, val onComplete: Runnable) : Shown(id)
     internal class Confirm(id: Long, val title: String, val message: String, val action: String, val onConfirm: Runnable) : Shown(id)
     internal class Overdue(id: Long, val task: Task, val actions: OverdueActions) : Shown(id)
@@ -113,6 +118,8 @@ class TaskDialogs {
     }
 
     fun detail(task: Task, actions: DetailActions) = open(Detail(++ids, task, actions))
+
+    fun homework(review: HomeworkReview, choice: HomeworkChoice) = open(Homework(++ids, review, choice))
 
     /**
      * "删除这项日程？"; with [offerComplete] (a BB assignment) it also offers 标为完成. For one occurrence
@@ -168,6 +175,7 @@ private fun ShownDialog(shown: TaskDialogs.Shown, close: () -> Unit) {
             )
         }
         is TaskDialogs.Detail -> DetailSheet(shown.task, shown.actions, onDismiss = close)
+        is TaskDialogs.Homework -> HomeworkSheet(shown.review, shown.choice, close)
         is TaskDialogs.Delete -> DeleteDialog(shown, onDismiss = close)
         is TaskDialogs.Confirm -> ConfirmDialog(
             title = shown.title, message = shown.message, action = shown.action,

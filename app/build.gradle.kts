@@ -23,8 +23,8 @@ android {
         applicationId = "cn.edu.ustc.scheduler"
         minSdk = 26
         targetSdk = 35
-        versionCode = 34
-        versionName = "0.19.2"
+        versionCode = 35
+        versionName = "0.19.3"
         buildConfigField("String", "UPDATE_PUBLIC_KEY", quoted(providers.gradleProperty("updatePublicKey").getOrElse("")))
     }
 

@@ -38,6 +38,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -69,6 +70,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import cn.edu.ustc.scheduler.Task
+import cn.edu.ustc.scheduler.TaskStore
+import cn.edu.ustc.scheduler.feature.task.HomeworkReview
 import cn.edu.ustc.scheduler.campus.CAMPUS_ZONE
 import cn.edu.ustc.scheduler.campus.CampusEvent
 import cn.edu.ustc.scheduler.campus.EventKind
@@ -107,6 +110,8 @@ import cn.edu.ustc.scheduler.ui.theme.UstcColors
 import cn.edu.ustc.scheduler.ui.theme.UstcDimens
 import cn.edu.ustc.scheduler.ui.theme.UstcTheme
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -119,6 +124,7 @@ interface HomeActions : TaskActions {
     fun setTime(taskId: String)
     /** A task without a date that the user does not need; deleting it also blocks re-import. */
     fun dismiss(taskId: String)
+    fun reviewHomework(review: HomeworkReview)
     fun openAllTasks()
     fun demo()
 }
@@ -152,6 +158,9 @@ object HomeEmbed {
         val firstTask = snapshot.filter { it.createdAt > 0 }.minOfOrNull { it.createdAt }?.let { MoodModel.date(it) }
         setContent {
             UstcTheme {
+                val homework by produceState(emptyList<HomeworkReview>()) {
+                    value = withContext(Dispatchers.IO) { TaskStore(activity).use { it.homeworkReviews() } }
+                }
                 val campus by CampusRepository.state.collectAsState()
                 var now by remember { mutableStateOf(LocalDateTime.now(CAMPUS_ZONE)) }
                 // Countdowns and the shell lip move on without a re-render from Java.
@@ -161,8 +170,10 @@ object HomeEmbed {
                         now = LocalDateTime.now(CAMPUS_ZONE)
                     }
                 }
-                val state = remember(campus, now) {
-                    HomeModel.build(snapshot, campus.snapshot?.events.orEmpty(), campus.snapshot?.semester, campus.loggedIn, now, gentleOverdue = gentle)
+                val state = remember(campus, now, homework) {
+                    val awaiting = homework.mapTo(mutableSetOf()) { it.notice.id }
+                    HomeModel.build(snapshot.filterNot { it.dueAt == 0L && it.id in awaiting }, campus.snapshot?.events.orEmpty(),
+                        campus.snapshot?.semester, campus.loggedIn, now, gentleOverdue = gentle)
                 }
                 val week = remember(campus, now.toLocalDate(), now.hour) {
                     if (!weekOn) null else {
@@ -173,6 +184,7 @@ object HomeEmbed {
                 HomeScreen(
                     state = state,
                     now = now,
+                    homework = homework,
                     week = week,
                     actions = actions,
                     scroll = scroll,
@@ -228,10 +240,26 @@ fun HomeScreen(
     onCheckIn: () -> Unit = {},
     week: WeekLoad? = null,
     scroll: ScrollState = rememberScrollState(),
+    homework: List<HomeworkReview> = emptyList(),
 ) {
     Box(modifier.fillMaxSize()) {
         // Bottom room so the add button never hides the last row.
         TabPage(title = "今天", bottomPadding = 96.dp, maxWidth = PAGE_MAX, scrollState = scroll, header = { TodayHeader(state, now) }) {
+            if (homework.isNotEmpty()) {
+                SurfaceCard(tone = CardTone.Notice) {
+                    Text("确认作业归属", style = UstcTheme.typography.titleMedium)
+                    homework.forEach { review ->
+                        Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { actions.reviewHomework(review) }
+                            .padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(review.notice.source, style = UstcTheme.typography.labelMedium)
+                                Text(review.notice.title, style = UstcTheme.typography.bodyLarge)
+                            }
+                            Text("核对", color = UstcTheme.colors.primary, style = UstcTheme.typography.labelLarge)
+                        }
+                    }
+                }
+            }
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 if (maxWidth >= TWO_COLUMNS) {
                     Row(horizontalArrangement = Arrangement.spacedBy(40.dp)) {
@@ -713,6 +741,7 @@ private fun previewState(): Pair<HomeState, LocalDateTime> {
 }
 
 private object PreviewActions : HomeActions {
+    override fun reviewHomework(review: HomeworkReview) {}
     override fun record() {}
     override fun openTask(taskId: String) {}
     override fun toggleTask(taskId: String, done: Boolean) {}

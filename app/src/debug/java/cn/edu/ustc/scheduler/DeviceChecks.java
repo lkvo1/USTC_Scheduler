@@ -122,6 +122,7 @@ public class DeviceChecks extends Instrumentation {
                 out.append(ImportDeletionChecks.run(c));
             }else if("external_sync".equals(phase)){
                 out.append(ExternalSyncChecks.run(c));
+                out.append(HomeworkImportChecks.run(c));
             }else if("core".equals(phase)){
                 String unique="自动测试"+System.currentTimeMillis();
                 List<Task> imported=store.importText("明天下午3点前提交"+unique+"实验报告","自动测试");

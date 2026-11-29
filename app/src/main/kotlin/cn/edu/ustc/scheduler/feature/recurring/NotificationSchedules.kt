@@ -5,6 +5,10 @@ import cn.edu.ustc.scheduler.Task
 import cn.edu.ustc.scheduler.TaskStore
 import cn.edu.ustc.scheduler.campus.CAMPUS_ZONE
 import cn.edu.ustc.scheduler.feature.triage.TriageService
+import cn.edu.ustc.scheduler.feature.campus.CampusRepository
+import cn.edu.ustc.scheduler.feature.task.HomeworkMatch
+import cn.edu.ustc.scheduler.triage.KeywordJudge
+import cn.edu.ustc.scheduler.triage.TriageMode
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -40,6 +44,20 @@ object NotificationSchedules {
         if (store.importedDelivery(key)) return Delivery(0, "这条消息已处理")
         val result = recognize(context, text, source, at, allowed, requireAiSuccess, retry, sourceNotes)
         if (!allowed.asBoolean) return Delivery(0, "已停止导入")
+        if (result.tasks.isEmpty() && result.rules.isEmpty() && HomeworkMatch.chatSource(source) &&
+            '交' in text && CampusRepository.bbEnabled(context)) {
+            val config = TriageService.load(context)
+            if (config.mode == TriageMode.KEYWORD && config.keyword.requireDate) {
+                // Keep the user's trigger/exclusion rules. Undated homework can supplement BB
+                // in either arrival order without adding unrelated messages to their schedule.
+                val undated = KeywordJudge.judge(config.keyword.copy(requireDate = false), text, source, at, config.firstTeachingMonday)
+                    .tasks.filter { it.dueAt == 0L && HomeworkMatch.isNotice(it) }
+                if (undated.isNotEmpty() && allowed.asBoolean) {
+                    store.finishDelivery(key, undated, text, source, true)
+                    return Delivery(0, "群通知已交给 BB 作业匹配")
+                }
+            }
+        }
         val added = result.rules.count { RecurringTasks.save(context, store, it, automatic = true).added }
         return Delivery(added + store.finishDelivery(key, result.tasks, text, source), result.explanation)
     }
