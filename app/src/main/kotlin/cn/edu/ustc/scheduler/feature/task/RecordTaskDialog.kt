@@ -10,12 +10,15 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import cn.edu.ustc.scheduler.ui.components.FilterChips
 import cn.edu.ustc.scheduler.ui.components.SegmentedControl
 import cn.edu.ustc.scheduler.ui.components.ToggleRow
 
 @Composable
 internal fun RecordTaskDialog(request: TaskDialogs.Record, onDismiss: () -> Unit) {
     var analyze by rememberSaveable { mutableStateOf(request.initial.isNotBlank()) }
+    var processImage by rememberSaveable { mutableStateOf(false) }
+    var text by rememberSaveable { mutableStateOf(request.initial) }
     var repeating by rememberSaveable { mutableStateOf(false) }
     var repeatSentence by rememberSaveable { mutableStateOf("") }
     val title = rememberSaveable { mutableStateOf("") }
@@ -25,20 +28,27 @@ internal fun RecordTaskDialog(request: TaskDialogs.Record, onDismiss: () -> Unit
     FormWindow(onDismissRequest = { if (preview != null) preview = null else onDismiss() }) {
         val controls: @Composable () -> Unit = {
             SegmentedControl(
-                listOf("手动记录", if (request.initial.isBlank()) "AI 图片日程" else "识别文字"), selected = if (analyze) 1 else 0,
+                listOf("手动日程", "AI 处理日程"), selected = if (analyze) 1 else 0,
                 onSelect = {
                     analyze = it == 1
-                    if (!analyze && title.value.isBlank()) title.value = request.initial.trim()
+                    if (!analyze && request.initial.isNotBlank() && title.value.isBlank()) title.value = text.trim()
                 },
             )
-            if (!analyze) {
+            if (analyze) {
+                FilterChips(
+                    listOf("文字处理", "图片处理"), selected = if (processImage) 1 else 0,
+                    onSelect = { processImage = it == 1 }, modifier = Modifier.padding(top = 12.dp),
+                )
+            } else {
                 ToggleRow("重复任务", repeating, { repeating = it }, modifier = Modifier.padding(vertical = 4.dp))
             }
         }
         when {
-            analyze && request.initial.isBlank() -> ImageScheduleForm(onDismiss, controls)
-            analyze -> SharedTextForm(
-                text = request.initial,
+            analyze && processImage -> drafts.SaveableStateProvider("image") {
+                ImageScheduleForm(onDismiss, controls)
+            }
+            analyze -> TextScheduleForm(
+                text = text, onTextChange = { text = it },
                 shown = preview, onPreview = { preview = it }, extractor = request.extractor,
                 onSave = { raw, tasks -> onDismiss(); request.onImport.save(raw, tasks) },
                 onRepeat = { sentence ->

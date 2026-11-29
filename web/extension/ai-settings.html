@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>AI 识别设置 · 蜗壳日程</title>
+    <link rel="stylesheet" href="options.css" />
+  </head>
+  <body>
+    <main>
+      <h1>AI 识别设置</h1>
+      <p>填写支持 Chat Completions 的接口。识别截图需要模型支持图片输入。</p>
+      <form autocomplete="off">
+        <label
+          >API 地址<input
+            type="url"
+            id="endpoint"
+            required
+            spellcheck="false"
+            placeholder="https://api.example.com/v1"
+        /></label>
+        <label
+          >模型名称<input
+            id="model"
+            required
+            spellcheck="false"
+            placeholder="服务商提供的模型 ID"
+        /></label>
+        <label
+          >API 密钥<input type="password" id="key" autocomplete="off"
+        /></label>
+        <p>
+          密钥仅保存在当前浏览器的扩展中。识别时，扩展会把所选内容直接发送至此接口。
+        </p>
+        <button type="submit">保存 API 配置</button>
+        <button type="button" id="clear">清除 API 配置</button>
+      </form>
+      <p role="status" aria-live="polite"></p>
+    </main>
+    <script type="module" src="ai-settings.js"></script>
+  </body>
+</html>

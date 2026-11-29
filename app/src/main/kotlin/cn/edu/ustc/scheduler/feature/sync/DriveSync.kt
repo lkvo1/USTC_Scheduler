@@ -9,6 +9,7 @@ import cn.edu.ustc.scheduler.sync.*
 import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import org.json.JSONObject
 
 internal fun readReplicaState(db: SQLiteDatabase, space: String): JSONObject =
@@ -22,27 +23,40 @@ internal fun readReplicaState(db: SQLiteDatabase, space: String): JSONObject =
 object DriveSync {
     internal val courseChanges = kotlinx.coroutines.flow.MutableStateFlow(0L)
     private val worker = Executors.newSingleThreadScheduledExecutor()
+    private val changeQueued = AtomicBoolean(false)
+    private val applyingPeers = ThreadLocal<Boolean>()
     private var timer: java.util.concurrent.ScheduledFuture<*>? = null
 
     internal fun prefs(app: Context) = app.getSharedPreferences("cloud_drive", Context.MODE_PRIVATE)
 
     @JvmStatic
-    @Synchronized
-    fun foreground(context: Context) {
+    fun foreground(context: Context) = synchronized(worker) {
         val app = context.applicationContext
         if (timer == null)
             timer = worker.scheduleWithFixedDelay({ automatic(app) }, 0, 60, TimeUnit.SECONDS)
     }
 
     @JvmStatic
-    @Synchronized
-    fun background() {
+    fun background() = synchronized(worker) {
         timer?.cancel(false)
         timer = null
     }
 
     fun automatic(context: Context) {
         if (prefs(context).getBoolean("enabled", false)) runCatching { sync(context) }
+    }
+
+    /** Never take the sync lock while a task or subscription store holds its own write lock. */
+    @JvmStatic
+    fun localChange(context: Context) {
+        val app = context.applicationContext
+        if (applyingPeers.get() == true || !prefs(app).getBoolean("enabled", false)) return
+        if (!changeQueued.compareAndSet(false, true)) return
+        worker.schedule({
+            // A write during this upload must schedule another pass.
+            changeQueued.set(false)
+            automatic(app)
+        }, 750, TimeUnit.MILLISECONDS)
     }
 
     @Synchronized
@@ -104,16 +118,21 @@ object DriveSync {
                                 val state = readReplicaState(db, space)
                                 val replica = Replica(device, state)
                                 var cacheChanged = false
-                                replica.reconcile(
-                                    adapter.rows(),
-                                    peers,
-                                    { key, row ->
-                                        adapter.apply(key, row)
-                                        if (key.startsWith("course/") || key.startsWith("section/"))
-                                            cacheChanged = true
-                                    },
-                                    adapter::rows,
-                                )
+                                applyingPeers.set(true)
+                                try {
+                                    replica.reconcile(
+                                        adapter.rows(),
+                                        peers,
+                                        { key, row ->
+                                            adapter.apply(key, row)
+                                            if (key.startsWith("course/") || key.startsWith("section/"))
+                                                cacheChanged = true
+                                        },
+                                        adapter::rows,
+                                    )
+                                } finally {
+                                    applyingPeers.remove()
+                                }
                                 if (cacheChanged) courseChanges.value++
                                 db.execSQL(
                                     "INSERT OR REPLACE INTO cloud_replica VALUES (?,?)",

@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { Entry, Run, Occurrence } from "./data";
 import { request } from "./extension";
+import { AiImport } from "./ai";
 export function Modal({
   title,
   close,
@@ -26,6 +27,7 @@ export function Modal({
   return (
     <dialog
       ref={ref}
+      aria-label={title}
       onCancel={(e) => {
         e.preventDefault();
         close();
@@ -47,15 +49,18 @@ export function Editor({
   occ,
   close,
   run,
+  connection,
 }: {
   value: Entry;
   occ?: Occurrence;
   close: () => void;
   run: Run;
+  connection?: React.ReactNode;
 }) {
   const [v, set] = useState(value);
   const [newId] = useState(() => crypto.randomUUID());
   const [del, confirm] = useState(false);
+  const [ai, chooseAi] = useState(false);
   function field<K extends keyof Entry>(key: K, val: Entry[K]) {
     set({ ...v, [key]: val });
   }
@@ -104,10 +109,35 @@ export function Editor({
   }
   return (
     <Modal title={v.id ? "日程详情" : "新建日程"} close={close}>
+      {!value.id && (
+        <>
+          <div className="segments editorModes" aria-label="添加日程方式">
+            <button
+              type="button"
+              aria-pressed={!ai}
+              onClick={() => chooseAi(false)}
+            >
+              手动日程
+            </button>
+            <button
+              type="button"
+              aria-pressed={ai}
+              onClick={() => chooseAi(true)}
+            >
+              AI 识别日程
+            </button>
+          </div>
+          {connection}
+          <div hidden={!ai}>
+            <AiImport run={run} close={close} connected={!connection} />
+          </div>
+        </>
+      )}
       <form
+        hidden={ai}
         onSubmit={(e) => {
           e.preventDefault();
-          void save();
+          if (!connection) void save();
         }}
       >
         <label>
@@ -234,7 +264,7 @@ export function Editor({
               {del ? "确认删除整项" : "删除"}
             </button>
           )}
-          <button className="primary" type="submit">
+          <button className="primary" type="submit" disabled={!!connection}>
             保存日程
           </button>
         </div>

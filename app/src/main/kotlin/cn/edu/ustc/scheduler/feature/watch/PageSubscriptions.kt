@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.core.content.edit
 import cn.edu.ustc.scheduler.campus.CoursePage
 import cn.edu.ustc.scheduler.campus.PageValidators
+import cn.edu.ustc.scheduler.feature.sync.DriveSync
 import org.json.JSONObject
 
 internal data class Watch(
@@ -50,6 +51,7 @@ internal object PageSubscriptions {
         if (old == null) edit.putInt("last_id", id)
         if (changedUrl) edit.remove("hashes/$id").remove("validators/$id")
         check(edit.commit()) { "网页设置保存失败" }
+        DriveSync.localChange(context)
         return read(data)
     }
 
@@ -58,6 +60,7 @@ internal object PageSubscriptions {
         @Suppress("UseKtx")
         val written = prefs(context).edit().remove(key(id)).remove("hashes/$id").remove("validators/$id").commit()
         check(written)
+        DriveSync.localChange(context)
     }
 
     @Synchronized

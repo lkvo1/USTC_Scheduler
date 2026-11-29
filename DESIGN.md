@@ -385,7 +385,7 @@ Standard Material buttons in the brand palette, quiet and few.
 - **Disabled:** dimmed and ignores taps (e.g. "正在保存…"); busy states change state, not just wording.
 
 ### Floating Add Button
-The page's single floating action: a 56dp honey rounded square (16dp radius) with a 24dp add icon in `on-honey`, 16dp from the bottom-end corner, read as "添加任务". 加号直接打开“记录任务”。顶部切换“手动记录”和“AI 图片日程”。手动表单有“重复任务”开关；图片页显示模型名称和选图主按钮，导入结果显示在按钮下方。
+The page's single floating action: a 56dp honey rounded square (16dp radius) with a 24dp add icon in `on-honey`, 16dp from the bottom-end corner, read as "添加任务". 加号直接打开“记录任务”。顶部切换「手动日程」和「AI 处理日程」。手动表单有「重复任务」开关。AI 页默认以「文字处理」粘贴或编辑通知并预览，也可切到「图片处理」选图并勾选日程。
 
 ### Chips
 - **Style (`FilterChips`, `ToggleChip`):** 32dp tall, 8dp radius, `label` type; unselected is a 1dp `control-outline` border with muted ink text.
@@ -437,7 +437,7 @@ The Today page's vertical axis. Time already lived is hatched with 1dp `growth-l
 
 ### Dialogs and Sheets (`feature.task`)
 MainActivity's task surfaces are Compose, opened one at a time by `TaskDialogs` from a host view that survives the page rebuilds. The form follows how much the task interrupts:
-- **Full-screen form (`FormWindow`):** recording a task ("手动记录" / "AI 图片日程") or editing an existing task. Below 600dp it fills the window: a moss top bar (close icon read as "关闭", `title-large` title, a "保存" text action in on-shell) over the ground, the form padded 16dp, scrolling above the keyboard. From 600dp it floats as a 28dp raised-surface dialog (max 560dp wide, `headline-small` title, "取消" / "保存" text buttons at the bottom end) and shrinks above the keyboard. A tap beside it does nothing, so typed text is never thrown away.
+- **Full-screen form (`FormWindow`):** recording a task ("手动日程" / "AI 处理日程") or editing an existing task. Below 600dp it fills the window: a moss top bar (close icon read as "关闭", `title-large` title, a "保存" text action in on-shell) over the ground, the form padded 16dp, scrolling above the keyboard. From 600dp it floats as a 28dp raised-surface dialog (max 560dp wide, `headline-small` title, "取消" / "保存" text buttons at the bottom end) and shrinks above the keyboard. A tap beside it does nothing, so typed text is never thrown away.
 - **Form fields:** outlined text fields; group headings ("截止时间", "优先级") in brand-green `title-small`; date and time as two 56dp outlined picker fields (the time with tabular figures) with a "暂不设置截止时间" link; priority as the segmented control "高 / 中 / 低" with its meaning below in `body-small`.
 - **Repeating task form:** the sentence field first, the understood result right under it in brand-green `title-small` ("共 11 次，下一次 10月26日 周一 09:45", urgent when something is missing), then name, seven 40dp round weekday toggles (tonal when chosen, outlined otherwise, 48dp touch), the 每周 / 每两周 / 单周 / 双周 segmented control, time and end. Text that repeats gets a notice card (`honey-container`) in the extraction form with a "记成重复任务" pill.
 - **Pickers:** Material 3 `DatePickerDialog` ("选择截止日期") and a 24-hour `TimePicker` dialog ("选择截止时间", sized to the picker, with a keyboard / clock toggle). The dial and the unselected time box sit on the ground color and the selected box is tonal mint, so the three stay apart on the raised surface.

@@ -675,6 +675,7 @@ public final class TaskStore extends SQLiteOpenHelper {
 
     private void changed() {
         app.sendBroadcast(new Intent(ACTION_CHANGED).setPackage(app.getPackageName()));
+        cn.edu.ustc.scheduler.feature.sync.DriveSync.localChange(app);
     }
 
     private static String fingerprint(Task task) {

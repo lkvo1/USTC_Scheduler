@@ -28,6 +28,9 @@ try {
     "options.html",
     "options.css",
     "options.js",
+    "ai-settings.html",
+    "ai-settings.js",
+    "ai-endpoint.js",
   ])
     await cp(path.join(web, "extension", name), path.join(out, name));
   const dist = path.join(web, "dist");

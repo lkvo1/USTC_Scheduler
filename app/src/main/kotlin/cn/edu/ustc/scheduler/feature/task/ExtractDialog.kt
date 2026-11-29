@@ -1,5 +1,6 @@
 package cn.edu.ustc.scheduler.feature.task
 
+import android.content.ClipboardManager
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
@@ -21,6 +23,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -138,8 +141,9 @@ private fun AnalysisLinks(result: String?, openSettings: () -> Unit) {
 }
 
 @Composable
-internal fun SharedTextForm(
+internal fun TextScheduleForm(
     text: String,
+    onTextChange: (String) -> Unit,
     shown: AnalysisPreview?,
     onPreview: (AnalysisPreview?) -> Unit,
     extractor: Extractor,
@@ -168,7 +172,28 @@ internal fun SharedTextForm(
     ) {
         if (shown == null) {
             header()
-            Text(text, style = type.bodyLarge, color = colors.onSurface, modifier = Modifier.padding(top = 12.dp))
+            OutlinedTextField(
+                value = text,
+                onValueChange = { onTextChange(it); problem = null },
+                label = { Text("通知原文") },
+                placeholder = { Text("输入或粘贴要提取日程的文字") },
+                readOnly = judging,
+                minLines = 3,
+                maxLines = 8,
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp).testTag("analysis_text"),
+            )
+            if (text.isBlank()) {
+                LinkText("粘贴通知", onClick = {
+                    val clip = context.getSystemService(ClipboardManager::class.java)?.primaryClip
+                    val pasted = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text
+                    if (pasted.isNullOrBlank()) {
+                        problem = "剪贴板中没有可粘贴的文字"
+                    } else {
+                        onTextChange(pasted.toString())
+                        problem = null
+                    }
+                })
+            }
             Text(analysisNote(mode), style = type.bodySmall, color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
             problem?.let { Text(it, style = type.bodySmall, color = colors.onSurfaceVariant) }
             if (RecurrenceParser.looksRecurring(text)) {
@@ -183,15 +208,16 @@ internal fun SharedTextForm(
             }
             PillButton(
                 if (judging) "正在识别…" else "提取并预览",
-                enabled = !judging,
+                enabled = !judging && text.isNotBlank(),
                 onClick = {
+                    val raw = text.trim()
                     judging = true
                     problem = null
-                    extractor.extract(text) { outcome ->
+                    extractor.extract(raw) { outcome ->
                         if (open[0]) {
                             judging = false
                             if (outcome.tasks.isEmpty()) problem = outcome.problem
-                            else onPreview(AnalysisPreview(text, outcome.tasks, outcome.existing, outcome.note))
+                            else onPreview(AnalysisPreview(raw, outcome.tasks, outcome.existing, outcome.note))
                         }
                     }
                 },

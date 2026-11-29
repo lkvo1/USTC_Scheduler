@@ -101,7 +101,7 @@ object CampusRepository {
             prefs(app).edit(commit = true) { remove("auto_login_blocked"); remove("auto_login_error") }
             // The WebView can log in as a different account; never reuse its predecessor's cache.
             cacheFile(app).delete()
-            CourseCache(app).prefs.edit().clear().apply()
+            CourseCache(app).clear()
             BbFiles.clear(app)
             mutableState.value = CampusState(loggedIn = true, autoLogin = vault.hasAccount())
         }
@@ -119,7 +119,7 @@ object CampusRepository {
             }
             prefs(app).edit(commit = true) { remove("auto_login_blocked"); remove("auto_login_error") }
             cacheFile(app).delete()
-            CourseCache(app).prefs.edit().clear().apply()
+            CourseCache(app).clear()
             BbFiles.clear(app)
             CookieManager.getInstance().removeAllCookies(null)
             mutableState.value = CampusState()

@@ -1,7 +1,12 @@
 import { drive, directory } from "./drive.js";
 import { workspace } from "./replica.js";
+import { hostPermission } from "./ai-endpoint.js";
+import { recognize } from "./recognize.js";
 
-const origin = "https://frp-end.com:11391";
+const origins = new Set([
+  "https://day.openlujiang.top",
+  "https://frp-end.com:11391",
+]);
 const watchers = new Set();
 let queue = Promise.resolve();
 
@@ -9,28 +14,30 @@ function trusted(sender) {
   if (!sender.url || sender.frameId !== 0 || sender.id) return false;
   const page = new URL(sender.url);
   return (
-    page.origin === origin &&
+    origins.has(page.origin) &&
     ["/web/", "/web/index.html"].includes(page.pathname)
   );
 }
-function changed() {
+function changed(message = "connection-changed", sourceTab) {
   for (const port of watchers) {
+    if (sourceTab !== undefined && port.sender?.tab?.id === sourceTab) continue;
     try {
-      port.postMessage("connection-changed");
+      port.postMessage(message);
     } catch {
       watchers.delete(port);
     }
   }
 }
-function respond(work, send) {
-  const task = queue.then(work);
-  queue = task.catch(() => {});
+function respond(work, send, serialized = true) {
+  const task = serialized ? queue.then(work) : work();
+  if (serialized) queue = task.catch(() => {});
   task.then(
     (value) => send({ value }),
     (error) =>
       send({
         error:
-          error instanceof TypeError || error.name === "TimeoutError"
+          serialized &&
+          (error instanceof TypeError || error.name === "TimeoutError")
             ? "无法连接科大云盘，请检查网络后重试。"
             : error.message || "云盘操作失败。",
       }),
@@ -49,6 +56,31 @@ chrome.runtime.onConnectExternal.addListener((port) => {
 });
 chrome.runtime.onMessageExternal.addListener((msg, sender, send) => {
   if (!trusted(sender)) return false;
+  if (["aiSettings", "aiStatus", "recognize"].includes(msg.type)) {
+    return respond(
+      async () => {
+        if (msg.type === "aiSettings") {
+          await chrome.tabs.create({
+            url: chrome.runtime.getURL("ai-settings.html"),
+          });
+          return true;
+        }
+        const { ai } = await chrome.storage.local.get("ai");
+        const url = ai && new URL(ai.endpoint);
+        const ready =
+          ai && (await chrome.permissions.contains(hostPermission(url)));
+        if (msg.type === "aiStatus")
+          return ready
+            ? { origin: url.origin, model: ai.model, revision: ai.revision }
+            : null;
+        if (!ready || msg.revision !== ai.revision)
+          throw Error("API 配置已变更，请核对当前模型后重试。");
+        return recognize(ai, msg);
+      },
+      send,
+      false,
+    );
+  }
   return respond(async () => {
     const { connection } = await chrome.storage.local.get("connection");
     if (msg.type === "options") {
@@ -62,13 +94,15 @@ chrome.runtime.onMessageExternal.addListener((msg, sender, send) => {
       await forget();
       return true;
     }
-    if (!["load", "event", "delete", "mark"].includes(msg.type))
+    if (!["load", "event", "delete", "mark", "import"].includes(msg.type))
       throw Error("未知操作。");
-    return workspace(
+    const data = await workspace(
       drive(connection),
       connection.device,
       msg.type === "load" ? null : msg,
     );
+    if (msg.type !== "load") changed("data-changed", sender.tab?.id);
+    return data;
   }, send);
 });
 chrome.runtime.onMessage.addListener((msg, sender, send) => {

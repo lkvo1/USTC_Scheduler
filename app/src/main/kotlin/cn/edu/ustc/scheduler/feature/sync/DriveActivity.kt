@@ -27,7 +27,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private const val WEB_WORKSPACE_URL = "https://frp-end.com:11391/web/"
+private const val WEB_WORKSPACE_URL = "https://day.openlujiang.top/"
 
 class DriveActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -111,7 +111,7 @@ class DriveActivity : ComponentActivity() {
                         Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Text("手机和电脑网页版使用同一个科大云盘个人资料库，共享日程、完成状态、重复规则、订阅和课程摘要。")
+                        Text("手机和网页版连接同一资料库后，日程、完成状态、重复规则、订阅和课程摘要的改动会自动同步到科大云盘。")
                         Text(WEB_WORKSPACE_URL, style = MaterialTheme.typography.bodyMedium)
                         OutlinedButton(onClick = {
                             val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager

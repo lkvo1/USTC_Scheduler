@@ -10,7 +10,7 @@ type Runtime = {
     id: string,
     options: { name: string },
   ): {
-    onMessage: { addListener(fn: () => void): void };
+    onMessage: { addListener(fn: (message: string) => void): void };
     onDisconnect: { addListener(fn: () => void): void };
     disconnect(): void;
   };
@@ -38,7 +38,7 @@ export function request<T>(message: object): Promise<T> {
     });
   });
 }
-export function watch(change: () => void) {
+export function watch(change: (message: string) => void) {
   const api = runtime();
   if (!api?.connect) return () => {};
   const port = api.connect(extensionId, { name: "workspace" });

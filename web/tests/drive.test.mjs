@@ -152,7 +152,7 @@ test("a corrupt peer aborts the operation before writing", async () => {
   };
   await assert.rejects(workspace(dav, browser, { type: "delete", id }), /格式/);
 });
-test("manifest ID matches the website and permissions are restricted to the drive", async () => {
+test("manifest ID matches the website and only the drive has permanent host access", async () => {
   const manifest = JSON.parse(
     await readFile(new URL("../extension/manifest.json", import.meta.url)),
   );
@@ -168,4 +168,5 @@ test("manifest ID matches the website and permissions are restricted to the driv
   assert.ok(bridge.includes(id));
   assert.deepEqual(manifest.permissions, ["storage"]);
   assert.deepEqual(manifest.host_permissions, ["https://pan.ustc.edu.cn/*"]);
+  assert.deepEqual(manifest.optional_host_permissions, ["https://*/*"]);
 });

@@ -173,7 +173,26 @@ export function replica() {
 export async function workspace(dav, device, op) {
   const merged = replica();
   for (const name of await dav.files()) merged.merge(await dav.get(name));
-  if (op) {
+  if (op?.type === "import") {
+    check(
+      Array.isArray(op.entries) &&
+        op.entries.length > 0 &&
+        op.entries.length <= 64,
+      "请选择要添加的日程。",
+    );
+    const eventKey = (event) =>
+      JSON.stringify([event.title?.trim(), event.start || ""]);
+    const existing = new Set(merged.project().events.map(eventKey));
+    let added = 0;
+    for (const { id, changes } of op.entries) {
+      const key = eventKey(changes);
+      if (existing.has(key)) continue;
+      merged.change(device, { type: "event", id, changes, create: true });
+      existing.add(key);
+      added++;
+    }
+    if (added) await dav.put(device, merged.records);
+  } else if (op) {
     merged.change(device, op);
     await dav.put(device, merged.records);
   }

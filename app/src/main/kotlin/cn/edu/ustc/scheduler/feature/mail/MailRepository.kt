@@ -110,6 +110,7 @@ object MailRepository {
             attemptedAt = 0
             mutableState.value = read(app)
         }
+        cn.edu.ustc.scheduler.feature.sync.DriveSync.localChange(app)
         refresh(app, force = true)
         return null
     }
@@ -141,6 +142,7 @@ object MailRepository {
             mutableState.value = MailState()
             loaded = true
         }
+        cn.edu.ustc.scheduler.feature.sync.DriveSync.localChange(app)
     }
 
     /**

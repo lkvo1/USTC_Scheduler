@@ -6,6 +6,7 @@ import cn.edu.ustc.scheduler.TaskStore
 import cn.edu.ustc.scheduler.campus.CAMPUS_ZONE
 import cn.edu.ustc.scheduler.feature.campus.CampusRepository
 import cn.edu.ustc.scheduler.feature.task.TaskMatch
+import cn.edu.ustc.scheduler.feature.sync.DriveSync
 import java.time.temporal.ChronoUnit
 import java.time.Instant
 import java.time.LocalDateTime
@@ -76,6 +77,7 @@ object RecurringTasks {
             val written = prefs.edit().putString("rules", RecurringRule.toJson(existing + rule))
                 .putStringSet("stopped", stopped - key).commit()
             check(written)
+            DriveSync.localChange(context)
         }
         val effective = same ?: rule
         syncRule(context,store, effective, now())
@@ -94,7 +96,7 @@ object RecurringTasks {
         val written = prefs.edit().putString("rules", RecurringRule.toJson(rules.filter { it.id != ruleId }))
             .putStringSet("stopped", stopped).commit()
         check(written)
-        Unit
+        DriveSync.localChange(context)
     }
 
     @JvmStatic

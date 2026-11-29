@@ -2,11 +2,12 @@ package cn.edu.ustc.scheduler.feature.campus
 
 import android.content.Context
 import cn.edu.ustc.scheduler.campus.*
+import cn.edu.ustc.scheduler.feature.sync.DriveSync
 import java.time.LocalDate
 import org.json.JSONArray
 import org.json.JSONObject
 
-internal class CourseCache(context: Context) {
+internal class CourseCache(private val context: Context) {
     val prefs = context.getSharedPreferences("course_display_cache", Context.MODE_PRIVATE)
 
     fun list() =
@@ -50,6 +51,7 @@ internal class CourseCache(context: Context) {
                 .toString(),
         )
         edit.apply()
+        DriveSync.localChange(context)
     }
 
     private fun key(course: BbCourse, tab: BbSection) =
@@ -63,6 +65,12 @@ internal class CourseCache(context: Context) {
                 JSONObject().put("rows", JSONArray(rows)).put("partial", partial).toString(),
             )
             .apply()
+        DriveSync.localChange(context)
+    }
+
+    fun clear() {
+        prefs.edit().clear().apply()
+        DriveSync.localChange(context)
     }
 
     fun read(course: BbCourse, tab: BbSection) =

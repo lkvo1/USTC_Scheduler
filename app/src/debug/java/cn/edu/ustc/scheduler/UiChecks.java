@@ -35,12 +35,14 @@ public final class UiChecks {
     private static final long POLL_MS = 120;
     private static final String PACKAGE = "cn.edu.ustc.scheduler";
     private static final String MANUAL_SOURCE = "手动记录";
+    private static final String TEXT_SOURCE = "文字识别";
     private static final String SHARE_SOURCE = "分享文字";
     private static final String REPEAT_SOURCE = RecurringTasks.SOURCE;
     // The task form shows a set deadline as two fields, described "截止日期：10月20日 周二" and "截止时间：18:00".
     private static final DateTimeFormatter FORM_DATE = DateTimeFormatter.ofPattern("M月d日 EEE", Locale.CHINA);
     // Compose test tags, reported as view ids by TaskDialogs' forms.
     private static final String TITLE_FIELD = "task_title";
+    private static final String TEXT_FIELD = "analysis_text";
 
     private UiChecks() { }
 
@@ -59,6 +61,7 @@ public final class UiChecks {
         final Instrumentation instrumentation;
         final Context context;
         final String manualMarker = "UI测试" + UUID.randomUUID();
+        final String textMarker = "UI测试" + UUID.randomUUID();
         final String shareMarker = "UI测试" + UUID.randomUUID();
         final String processMarker = "UI测试" + UUID.randomUUID();
         final String repeatMarker = "UI测试" + UUID.randomUUID();
@@ -97,6 +100,7 @@ public final class UiChecks {
                 step = "临时改用关键词规则";
                 triageSwitched = true;
                 TriageDebugChecks.useKeywordRules(context);
+                textFormFlow();
                 shareFlow();
                 selectedTextFlow();
                 repeatingFlow();
@@ -129,7 +133,7 @@ public final class UiChecks {
                 if (store != null) store.close();
             }
             if (failure != null) throw failure;
-            report.append("PASS: UI 回归完成；仅清理本轮手动/分享/重复测试任务，不读真实聊天\n");
+            report.append("PASS: UI 回归完成；仅清理本轮手动/文字/分享/重复测试任务，不读真实聊天\n");
             return report.toString();
         }
 
@@ -149,13 +153,15 @@ public final class UiChecks {
             String title = manualMarker + "手动报告";
             setText(resource(TITLE_FIELD), title, "任务名称输入框");
 
-            select(text("AI 图片日程"), "切换到图片日程", false);
-            awaitNode(node -> text("选择图片并添加日程").matches(node) || text("设置图片模型").matches(node), "选图或设置模型", false);
+            select(text("AI 处理日程"), "切换到 AI 处理日程", false);
+            awaitNode(text("粘贴通知"), "默认打开文字处理", false);
+            select(text("图片处理"), "切换到图片处理", false);
+            awaitNode(node -> text("选择图片并识别").matches(node) || text("设置图片模型").matches(node), "选图或设置模型", false);
             AccessibilityNodeInfo field = find(AccessibilityNodeInfo::isEditable);
             if (field != null) { field.recycle(); throw new UiFailure("图片日程页仍有输入框"); }
             tap(text("查看识别记录"), "查看识别记录", true);
             awaitNode(text("最近的识别记录"), "分析表单内的识别历史", true);
-            select(text("手动记录"), "切回手动记录", true);
+            select(text("手动日程"), "切回手动日程", true);
             tap(text("重复任务"), "开启重复任务", false);
             awaitNode(node -> resource("repeat_title").matches(node) && title.equals(chars(node.getText())), "重复任务沿用名称", true);
             tap(text("重复任务"), "切回单次任务", false);
@@ -257,6 +263,23 @@ public final class UiChecks {
             report.append("PASS: 月历翻月 → 日视图 → 返回保留月份\n");
         }
 
+        void textFormFlow() throws Exception {
+            step = "从加号识别通知文字";
+            tap(description("添加任务"), "添加按钮", false);
+            select(text("AI 处理日程"), "AI 处理日程", false);
+            String raw = "明天18:00前提交" + textMarker + "实验报告";
+            setText(resource(TEXT_FIELD), raw, "通知原文");
+            select(text("图片处理"), "暂时切换到图片处理", true);
+            select(text("文字处理"), "回到文字处理", true);
+            awaitNode(node -> resource(TEXT_FIELD).matches(node) && raw.equals(chars(node.getText())), "通知草稿仍在", false);
+            tap(text("提取并预览"), "预览通知日程", true);
+            awaitNode(text("识别到 1 项日程"), "通知日程预览", false);
+            tap(text("保存日程"), "保存通知日程", true);
+            Task saved = awaitTask(textMarker, TEXT_SOURCE, null, false, true);
+            assertCalendar(saved, saved.title);
+            report.append("PASS: 加号 → 文字处理 → 切换图片后保留通知 → 预览并保存到日历\n");
+        }
+
         void shareFlow() throws Exception {
             step = "ACTION_SEND 分享入口";
             String sharedText = "明天18:00前提交" + shareMarker + "分享报告";
@@ -266,8 +289,8 @@ public final class UiChecks {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
             context.startActivity(share);
             awaitNode(text("记录任务"), "分享文本提取表单", false);
-            awaitNode(node -> !node.isEditable() && sharedText.equals(chars(node.getText())), "本轮分享的原文", false);
-            tap(text("提取并预览"), "提取并预览", false);
+            awaitNode(node -> resource(TEXT_FIELD).matches(node) && sharedText.equals(chars(node.getText())), "本轮分享的原文", false);
+            tap(text("提取并预览"), "提取并预览", true);
 
             step = "分享文本预览与保存";
             awaitNode(text("识别到 1 项日程"), "单任务提取预览", false);
@@ -288,8 +311,8 @@ public final class UiChecks {
                     .putExtra(Intent.EXTRA_PROCESS_TEXT_READONLY,true)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP));
             awaitNode(text("记录任务"),"选中文字后的提取表单",false);
-            awaitNode(node->!node.isEditable()&&selected.equals(chars(node.getText())),"选中文字已传入",false);
-            tap(text("提取并预览"),"无日期文本预览",false);
+            awaitNode(node->resource(TEXT_FIELD).matches(node)&&selected.equals(chars(node.getText())),"选中文字已传入",false);
+            tap(text("提取并预览"),"无日期文本预览",true);
             awaitNode(text("识别到 1 项日程"),"选中文字的单任务预览",false);
             awaitNode(node->chars(node.getText()).contains(processMarker)&&!node.isEditable(),"预览中的选中文字任务",false);
             awaitNode(text("待确认截止时间"),"预览明确披露日期待确认",false);
@@ -312,8 +335,8 @@ public final class UiChecks {
                     + repeatMarker + "周报，到" + end.getMonthValue() + "月" + end.getDayOfMonth() + "日";
             setText(resource("repeat_text"), sentence, "一句话描述");
             awaitNode(node -> chars(node.getText()).startsWith("共 3 次"), "识别出的次数", false);
-            select(text("AI 图片日程"), "暂时切换到图片日程", true);
-            select(text("手动记录"), "返回重复安排", true);
+            select(text("AI 处理日程"), "暂时切换到 AI 处理日程", true);
+            select(text("手动日程"), "返回重复安排", true);
             awaitNode(node -> chars(node.getText()).startsWith("共 3 次"), "保留重复规则草稿", true);
             tap(text("保存"), "保存重复任务", false);
 
@@ -403,6 +426,7 @@ public final class UiChecks {
 
         boolean isOwned(Task task) {
             return MANUAL_SOURCE.equals(task.source) && hasMarker(task, manualMarker)
+                    || TEXT_SOURCE.equals(task.source) && hasMarker(task, textMarker)
                     || SHARE_SOURCE.equals(task.source) && (hasMarker(task, shareMarker)||hasMarker(task,processMarker))
                     || REPEAT_SOURCE.equals(task.source) && hasMarker(task, repeatMarker);
         }
