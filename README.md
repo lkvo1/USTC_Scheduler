@@ -8,7 +8,7 @@
 
 新域名使用 1.2 或更新版本的扩展。可在「设置 → AI 识别」配置自己的 API，再从加号选择「AI 识别日程」，粘贴通知或选择截图，预览后勾选保存。
 
-Android 0.19.1（版本码 33）已发布。在「设置 → 账号 → 跨设备同步」可复制电脑网页版地址并查看云盘连接指引。本次更新可跳过，之后可在「设置 → 关于 → 检查更新」安装。支持 Android 8.0 及以上。[下载正式 APK](https://frp-end.com:11391/apk/ustc-scheduler-0.19.1-33.apk) · [更新与验收记录](docs/log/2026-11-28.md)
+Android 0.19.2（版本码 34）已发布。「记录任务 → AI 处理日程」支持粘贴通知文字和选择截图，连接科大云盘后日程改动会自动同步。本次更新可跳过，之后可在「设置 → 关于 → 检查更新」安装。支持 Android 8.0 及以上。[下载正式 APK](https://github.com/lkvo1/USTC_Scheduler/releases/download/v0.19.2/ustc-scheduler-0.19.2-34.apk) · [更新与验收记录](docs/log/2026-11-29.md#android-0192)
 
 Android 界面使用 Kotlin 和 Jetpack Compose（Material 3），中文日期规则、任务存储、日历和提醒保留了部分 Java 实现。目标 API 为 35。自 0.7.0 起，应用内更新使用正式签名。[历次发布记录](docs/log/README.md)
 
