@@ -8,7 +8,7 @@
 
 新域名使用 1.2 或更新版本的扩展。可在「设置 → AI 识别」配置自己的 API，再从加号选择「AI 识别日程」，粘贴通知或选择截图，预览后勾选保存。
 
-Android 0.19.3（版本码 35）已发布。同一份 BB 作业和群通知可合成一项，保留截止时间和提交要求。升级后会检查已有重复项，需要核对的作业显示在「今天 → 确认作业归属」。可在「设置 → 关于 → 检查更新」安装，也可跳过本次更新。支持 Android 8.0 及以上。[下载正式 APK](https://github.com/lkvo1/USTC_Scheduler/releases/download/v0.19.3/ustc-scheduler-0.19.3-35.apk) · [更新与验收记录](docs/log/2026-11-29.md#android-0193)
+Android 0.19.4（版本码 36）已发布，撤回了 BB 与群通知的作业归并及首页确认入口。已合成一项的作业保留现有截止时间、备注和完成状态。可在「设置 → 关于 → 检查更新」覆盖安装，也可跳过本次更新。支持 Android 8.0 及以上。[下载正式 APK](https://github.com/lkvo1/USTC_Scheduler/releases/download/v0.19.4/ustc-scheduler-0.19.4-36.apk) · [更新与验收记录](docs/log/2026-11-30.md#android-0194)
 
 Android 界面使用 Kotlin 和 Jetpack Compose（Material 3），中文日期规则、任务存储、日历和提醒保留了部分 Java 实现。目标 API 为 35。自 0.7.0 起，应用内更新使用正式签名。[历次发布记录](docs/log/README.md)
 

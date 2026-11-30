@@ -31,6 +31,7 @@
 | 2026-11-28 | [2026-11-28.md](2026-11-28.md#android-0191) | 0.19.1，手机端可复制网页版地址并查看扩展连接指引，可选更新 | `0a9d8dc` |
 | 2026-11-29 | [2026-11-29.md](2026-11-29.md#android-0192) | 0.19.2，通知文字和截图识别、网页新域名、科大云盘自动同步，可选更新 | `c6e1aa3` |
 | 2026-11-29 | [2026-11-29.md](2026-11-29.md#android-0193) | 0.19.3，BB 作业与群通知归并、冲突确认和历史重复项处理，可选更新 | `8e42aff` |
+| 2026-11-30 | [2026-11-30.md](2026-11-30.md#android-0194) | 0.19.4，撤回作业归并，兼容 0.19.3 的已有日程，可选更新 | `b8b24b9` |
 
 ## 证据文件在哪里
 
@@ -42,7 +43,9 @@
 
 | 版本 | versionCode | 文件 | SHA-256 |
 | --- | --- | --- | --- |
-| 0.19.2（当前，release 签名） | 34 | [正式 APK](https://frp-end.com:11391/apk/ustc-scheduler-0.19.2-34.apk) | `48ad7feec3d4354ea92f1c2a63758357bc304b9053eff88993a6b960ac646752` |
+| 0.19.4（当前，release 签名） | 36 | [正式 APK](https://github.com/lkvo1/USTC_Scheduler/releases/download/v0.19.4/ustc-scheduler-0.19.4-36.apk) | `acf22f8645bf301849e15df00f1c121886b3ae9e303a7dd9ba227a359a47f9a7` |
+| 0.19.3（release 签名） | 35 | [正式 APK](https://github.com/lkvo1/USTC_Scheduler/releases/download/v0.19.3/ustc-scheduler-0.19.3-35.apk) | `3ed8bdaf3cf57705dd48e84621378239561a5f36b37a77ece50865b304ccf4e7` |
+| 0.19.2（release 签名） | 34 | [正式 APK](https://frp-end.com:11391/apk/ustc-scheduler-0.19.2-34.apk) | `48ad7feec3d4354ea92f1c2a63758357bc304b9053eff88993a6b960ac646752` |
 | 0.19.1（release 签名） | 33 | [正式 APK](https://frp-end.com:11391/apk/ustc-scheduler-0.19.1-33.apk) | `51eedc7102d0da97db08507d7f77f01d733b24eb8c31821c34cebd430c4b411a` |
 | 0.19.0（release 签名） | 32 | [正式 APK](https://frp-end.com:11391/apk/ustc-scheduler-0.19.0-32.apk) | `73f913fc38eda14ffe1bb1a65408e7662f12f53dbffd019dd3cb15d1c01f20b1` |
 | 0.18.3（release 签名） | 31 | [正式 APK](https://frp-end.com:11391/apk/ustc-scheduler-0.18.3-31.apk) | `1a8f3ba103a7a65693b0485c791135c153f623f7c0a5aa57081f804f431f4157` |
