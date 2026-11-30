@@ -94,6 +94,7 @@ public final class ExternalSyncChecks {
                     Collections.singletonList(legacyKey));
             check(store.getExternal(legacyKey).dueAt == 0, "原两参数接口继续允许来源清空截止日期");
             secondClass(store, marker);
+            checkHomeworkRollback(store, marker, sourceDue);
             return "PASS: 第二课堂复用、改期、撤回和删除抑制；external_sync 隔离库来源键查找、重复去重、手动截止保留、明确新截止更新、"
                     + "完成取消提醒、删除后持久抑制、旧接口行为兼容\n";
         } finally {
@@ -102,6 +103,39 @@ public final class ExternalSyncChecks {
                 check(store.pendingCalendarDeletionCount() == 0, "合成日历事件清理完成；失败时保留隔离数据库");
             } finally { store.close(); }
             check(app.deleteDatabase(databaseName), "清理本轮隔离数据库及忽略记录");
+        }
+    }
+
+    private static void checkHomeworkRollback(TaskStore store, String marker, long due) {
+        for (boolean bbFirst : new boolean[]{true, false}) {
+            String key = "bb:" + marker + bbFirst;
+            String course = "线性代数" + marker + bbFirst;
+            Task bb = source(marker, due, "BB 原说明");
+            bb.title = course + " 第三次作业";
+            bb.source = "BB · " + course;
+            Task notice = source(marker, 0, "纸质版交到教室");
+            notice.title = "提交第三次作业";
+            notice.source = "QQ · " + course;
+            if (bbFirst) sync(store, bb, key, true);
+            Task saved = store.importParsedNotification(Collections.singletonList(notice), notice.title, notice.source).get(0);
+            if (!bbFirst) sync(store, bb, key, true);
+            Task current = store.getExternal(key);
+            check(store.get(saved.id) != null && !saved.id.equals(current.id) && current.notes.equals("BB 原说明"),
+                    "两种到达顺序均保留独立的 BB 和群任务");
+            store.delete(saved.id, false);
+
+            store.getWritableDatabase().execSQL("UPDATE tasks SET accepted_bb_due=?, bb_feed_notes=?, due_at=?, notes=? WHERE id=?",
+                    new Object[]{due, "BB 原说明", due + 60000, "BB 原说明\n\n手写备注\n群要求", current.id});
+            bb.notes = "BB 新说明";
+            sync(store, bb, key, true);
+            current = store.getExternal(key);
+            check(current.dueAt == due + 60000 && current.notes.equals("BB 新说明\n\n手写备注\n群要求"),
+                    "旧归并任务保留所选时间和补充要求");
+            bb.dueAt = due + 120000;
+            sync(store, bb, key, true);
+            check(store.getExternal(key).dueAt == bb.dueAt && sync(store, bb, key, true).unchanged == 1,
+                    "老师再次改期后按新时间同步，重复同步保持稳定");
+            store.delete(current.id, false);
         }
     }
 

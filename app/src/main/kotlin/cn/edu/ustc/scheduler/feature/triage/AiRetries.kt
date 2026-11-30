@@ -250,7 +250,6 @@ object AiRetries {
             val r = rows.getJSONObject(i)
             Task().apply {
                 id = java.util.UUID.nameUUIDFromBytes("$key/$i".toByteArray()).toString()
-                createdAt = d.getLong("at")
                 title = r.getString("title")
                 dueAt = r.getLong("due")
                 notes = r.optString("notes")

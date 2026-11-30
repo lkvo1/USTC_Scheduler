@@ -80,12 +80,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
 
     // 今天 and 日程 call back here for the task dialogs.
     private final HomeActions homeActions=new HomeActions(){
-        @Override public void reviewHomework(cn.edu.ustc.scheduler.feature.task.HomeworkReview review) {
-            dialogs.homework(review, (selected, groupTime, bind) -> saveReporting(() -> {
-                if (!store.resolveHomework(review, selected, groupTime, bind)) return "作业已更新，请重新核对";
-                return selected == null ? "已保留为独立任务" : "已合并作业";
-            }, "没能保存作业归属，请重试"));
-        }
         @Override public void record(){recordTask("", "文字识别");}
         @Override public void openTask(String id){
             Task t=store.get(id);if(t==null)return;
@@ -126,7 +120,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         store=new TaskStore(this);
         courses=new CourseTab(this);
         // Reopening after a user force-stop must recreate alarms from persisted tasks.
-        worker.execute(()->{store.reconcileHomework();store.rescheduleReminders();});
+        worker.execute(()->store.rescheduleReminders());
         schedulePosition=new SchedulePosition(state);
         homeScroll=new androidx.compose.foundation.ScrollState(state==null?0:state.getInt("home_scroll"));
         settingsPosition=new SettingsPosition(state);

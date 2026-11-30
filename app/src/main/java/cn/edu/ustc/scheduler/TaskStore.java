@@ -8,8 +8,6 @@ import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
 
 import cn.edu.ustc.scheduler.feature.task.TaskMatch;
-import cn.edu.ustc.scheduler.feature.task.HomeworkMatch;
-import cn.edu.ustc.scheduler.feature.task.HomeworkReview;
 import cn.edu.ustc.scheduler.feature.campus.CampusTaskMatch;
 
 import java.nio.charset.StandardCharsets;
@@ -32,7 +30,7 @@ public final class TaskStore extends SQLiteOpenHelper {
 
     // Package-private so debug checks can exercise upgrades without touching the user's database.
     TaskStore(Context context, String databaseName) {
-        super(context.getApplicationContext(), databaseName, null, 6);
+        super(context.getApplicationContext(), databaseName, null, 7);
         app = context.getApplicationContext();
     }
 
@@ -48,7 +46,7 @@ public final class TaskStore extends SQLiteOpenHelper {
         createDeletionQueue(db);
         createIgnoredImports(db);
         createImportTracking(db);
-        HomeworkImports.create(db);
+        addLegacyBbColumns(db);
     }
 
     @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
@@ -66,7 +64,20 @@ public final class TaskStore extends SQLiteOpenHelper {
             db.execSQL("ALTER TABLE tasks ADD COLUMN event_location TEXT NOT NULL DEFAULT ''");
         }
         if (oldVersion < 5) createImportTracking(db);
-        if (oldVersion < 6) HomeworkImports.create(db);
+        if (oldVersion < 6) addLegacyBbColumns(db);
+        if (oldVersion == 6) {
+            // These were staging rows filtered out of the task list, calendar and sync.
+            db.delete("tasks", "homework_waiting=1", null);
+            // Only existing BB rows with local notes need protection on future feed refreshes.
+            db.execSQL("UPDATE tasks SET bb_feed_notes='' WHERE import_key GLOB 'bb:*' "
+                    + "AND bb_feed_notes IS NULL AND notes<>''");
+            db.execSQL("UPDATE tasks SET bb_feed_notes=NULL WHERE bb_feed_notes=notes");
+        }
+    }
+
+    private static void addLegacyBbColumns(SQLiteDatabase db) {
+        db.execSQL("ALTER TABLE tasks ADD COLUMN bb_feed_notes TEXT");
+        db.execSQL("ALTER TABLE tasks ADD COLUMN accepted_bb_due INTEGER");
     }
 
     private static void createImportTracking(SQLiteDatabase db) {
@@ -89,7 +100,7 @@ public final class TaskStore extends SQLiteOpenHelper {
 
     public synchronized List<Task> all() {
         List<Task> result = new ArrayList<>();
-        try (Cursor cursor = getReadableDatabase().query("tasks", null, "homework_waiting=0", null,
+        try (Cursor cursor = getReadableDatabase().query("tasks", null, null, null,
                 null, null, "completed ASC, CASE WHEN due_at=0 THEN 1 ELSE 0 END, due_at ASC, created_at DESC")) {
             while (cursor.moveToNext()) result.add(read(cursor));
         }
@@ -163,12 +174,17 @@ public final class TaskStore extends SQLiteOpenHelper {
     }
 
     private Task saveLocked(Task task) {
+        return saveLocked(task, null);
+    }
+
+    private Task saveLocked(Task task, ContentValues feedState) {
         normalize(task);
         SQLiteDatabase db = getWritableDatabase();
         Task previous = get(task.id);
         // A caller may have loaded an older Task before calendar permission was granted.
         if (previous != null) task.calendarEventId = previous.calendarEventId;
         ContentValues values = values(task);
+        if (feedState != null) values.putAll(feedState);
         if (db.update("tasks", values, "id=?", new String[]{task.id}) == 0) {
             db.insertOrThrow("tasks", null, values);
         }
@@ -208,7 +224,6 @@ public final class TaskStore extends SQLiteOpenHelper {
                             + "SELECT import_key,? FROM import_aliases WHERE task_id=?", new Object[]{System.currentTimeMillis(), id});
                 }
                 db.delete("import_aliases", "task_id=?", new String[]{id});
-                db.delete("homework_separate", "notice_id=?", new String[]{id});
                 if (eventId >= 0) {
                     ContentValues values = new ContentValues();
                     values.put("event_id", eventId);
@@ -319,18 +334,19 @@ public final class TaskStore extends SQLiteOpenHelper {
                     db.delete("ignored_imports", "import_key=?", new String[]{key});
                 }
                 String existingId = null;
-                try (Cursor cursor = db.query("tasks", new String[]{"id"}, "import_key=?", new String[]{key}, null, null, null)) {
-                    if (cursor.moveToFirst()) existingId = cursor.getString(0);
-                }
-                normalize(incoming);
-                if (existingId == null && key.startsWith("bb:")) {
-                    Task legacy = getExternal(key);
-                    if (legacy != null && legacy.importKey != null && !legacy.importKey.contains(":")
-                            && HomeworkMatch.isNotice(legacy)) {
-                        HomeworkImports.promoteLegacy(db, legacy, key, incoming);
-                        existingId = legacy.id;
+                String previousFeed = null;
+                Long acceptedDue = null;
+                try (Cursor cursor = db.query("tasks", new String[]{"id", "bb_feed_notes", "accepted_bb_due"},
+                        "import_key=?", new String[]{key}, null, null, null)) {
+                    if (cursor.moveToFirst()) {
+                        existingId = cursor.getString(0);
+                        if (key.startsWith("bb:")) {
+                            previousFeed = cursor.getString(1);
+                            if (!cursor.isNull(2)) acceptedDue = cursor.getLong(2);
+                        }
                     }
                 }
+                normalize(incoming);
                 if (existingId == null) {
                     // An independent source can describe a manually entered or previously imported task.
                     // Store the link so withdrawing that source never deletes the original record.
@@ -362,7 +378,6 @@ public final class TaskStore extends SQLiteOpenHelper {
                     db.delete("import_aliases", "import_key=?", new String[]{key});
                     ContentValues values = values(incoming);
                     values.put("import_key", key);
-                    if (key.startsWith("bb:")) values.put("bb_feed_notes", incoming.notes);
                     values.put("notification_import", 1);
                     if (db.insertWithOnConflict("tasks", null, values, SQLiteDatabase.CONFLICT_IGNORE) == -1) continue;
                     integrate(incoming);
@@ -373,28 +388,41 @@ public final class TaskStore extends SQLiteOpenHelper {
                 if (current == null) continue;
                 long effectiveDue = preserveMissingDeadline && incoming.dueAt == 0
                         ? current.dueAt : incoming.dueAt;
-                String sourceNotes = incoming.notes;
-                if (key.startsWith("bb:")) {
-                    effectiveDue = HomeworkImports.feedDeadline(db, current, incoming.dueAt, effectiveDue);
-                    sourceNotes = HomeworkImports.feedNotes(db, current, incoming.notes);
+                ContentValues feedState = new ContentValues();
+                String notes = incoming.notes;
+                if (previousFeed != null) {
+                    // Keep the editable suffix of a previously combined task, including group requirements.
+                    String prefix = previousFeed.isEmpty() ? incoming.notes : previousFeed;
+                    String local = current.notes.startsWith(prefix) ? current.notes.substring(prefix.length()) : current.notes;
+                    if (!local.isEmpty() && !incoming.notes.isEmpty() && !local.startsWith("\n")) local = "\n\n" + local;
+                    notes = incoming.notes + local;
+                    if (local.isEmpty()) feedState.putNull("bb_feed_notes");
+                    else if (!incoming.notes.equals(previousFeed)) feedState.put("bb_feed_notes", incoming.notes);
+                }
+                if (acceptedDue != null) {
+                    if (acceptedDue == incoming.dueAt) effectiveDue = current.dueAt;
+                    else feedState.putNull("accepted_bb_due");
                 }
                 boolean finishNow = incoming.completed && !current.completed;
                 boolean changed = !current.title.equals(incoming.title) || current.dueAt != effectiveDue
-                        || !current.notes.equals(sourceNotes) || finishNow
+                        || !current.notes.equals(notes) || finishNow
                         || current.eventDurationMillis != incoming.eventDurationMillis
                         || !current.eventLocation.equals(incoming.eventLocation);
-                if (!changed) { result.unchanged++; continue; }
+                if (!changed) {
+                    if (feedState.size() > 0) db.update("tasks", feedState, "id=?", new String[]{existingId});
+                    result.unchanged++;
+                    continue;
+                }
                 current.title = incoming.title;
                 current.dueAt = effectiveDue;
-                current.notes = sourceNotes;
+                current.notes = notes;
                 if (key.equals(incoming.importKey)) current.originalText = incoming.originalText;
                 current.eventDurationMillis = incoming.eventDurationMillis;
                 current.eventLocation = incoming.eventLocation;
                 if (finishNow) { current.completed = true; current.completedAt = System.currentTimeMillis(); }
-                saveLocked(current);
+                saveLocked(current, feedState);
                 result.updated++;
             }
-            if (keys.stream().anyMatch(k -> k != null && k.startsWith("bb:"))) reconcileHomework();
         }
         if (result.added > 0) changed();
         return result;
@@ -514,13 +542,9 @@ public final class TaskStore extends SQLiteOpenHelper {
     }
 
     public synchronized int finishDelivery(String key, List<Task> tasks, String text, String source) {
-        return finishDelivery(key, tasks, text, source, false);
-    }
-
-    public synchronized int finishDelivery(String key, List<Task> tasks, String text, String source, boolean waitingForBb) {
         synchronized (WRITE_LOCK) {
             if (importedDelivery(key)) return 0;
-            return insertLocked(tasks, text, source, true, key, waitingForBb).size();
+            return insertLocked(tasks, text, source, true, key).size();
         }
     }
 
@@ -536,21 +560,15 @@ public final class TaskStore extends SQLiteOpenHelper {
     }
 
     private List<Task> insertLocked(List<Task> parsed, String boundedText, String source, boolean notification) {
-        return insertLocked(parsed, boundedText, source, notification, null, false);
+        return insertLocked(parsed, boundedText, source, notification, null);
     }
 
-    private List<Task> insertLocked(List<Task> parsed, String boundedText, String source, boolean notification, String delivery, boolean waitingForBb) {
+    private List<Task> insertLocked(List<Task> parsed, String boundedText, String source, boolean notification, String delivery) {
         List<Task> inserted = new ArrayList<>();
-        HomeworkImports.Changes merges = new HomeworkImports.Changes();
         SQLiteDatabase db = getWritableDatabase();
         db.beginTransaction();
         try {
-            insertRows(db, parsed, boundedText, source, notification, inserted, waitingForBb);
-            if (notification) {
-                for (Task task : inserted) {
-                    if (HomeworkMatch.isNotice(task)) HomeworkImports.reconcile(db, merges, task.id);
-                }
-            }
+            insertRows(db, parsed, boundedText, source, notification, inserted);
             if (delivery != null) {
                 long now = System.currentTimeMillis();
                 db.execSQL("INSERT OR IGNORE INTO imported_deliveries(digest,saved_at) VALUES (?,?)", new Object[]{delivery, now});
@@ -558,52 +576,29 @@ public final class TaskStore extends SQLiteOpenHelper {
             }
             db.setTransactionSuccessful();
         } finally { db.endTransaction(); }
-        if (waitingForBb) inserted.clear();
-        inserted.removeIf(task -> merges.getRemoved().stream().anyMatch(old -> old.id.equals(task.id)));
-        finishHomeworkChanges(merges);
-        for (Task task : inserted) {
-            if (!merges.getUpdated().contains(task.id)) integrate(task);
-        }
+        for (Task task : inserted) integrate(task);
         if (!inserted.isEmpty()) changed();
         return inserted;
     }
 
-    private void insertRows(SQLiteDatabase db, List<Task> parsed, String boundedText, String source, boolean notification,
-                            List<Task> inserted, boolean waitingForBb) {
+    private void insertRows(SQLiteDatabase db, List<Task> parsed, String boundedText, String source, boolean notification, List<Task> inserted) {
         for (Task task : parsed) {
             if (task == null || inserted.size() >= 100) continue;
             normalize(task);
             if (task.originalText.isEmpty()) task.originalText = boundedText;
             if (task.source.isEmpty()) task.source = safe(source);
-            String legacyKey = fingerprint(task);
-            String key = legacyKey;
-            if (notification && HomeworkMatch.isNotice(task)) {
-                // The parser may only return the action sentence. Keep the rest of a single-task message.
-                if (parsed.size() == 1 && boundedText.contains(task.originalText)) {
-                    task.originalText = boundedText;
-                    key = fingerprint(task);
-                }
-                if (task.dueAt == 0) {
-                    // A teacher can send exactly the same undated reminder for next week's assignment.
-                    Task legacy = getExternal(key);
-                    if (legacy != null && HomeworkMatch.receivedDay(legacy) == HomeworkMatch.receivedDay(task)) continue;
-                    key = digest(key + "/" + HomeworkMatch.receivedDay(task));
-                }
-                if (getExternal(key) != null) continue;
-                // BB and chat evidence are matched after insertion against every candidate.
-                if (duplicateLocked(task.title, task.dueAt, null, true) != null
-                        || CampusTaskMatch.existing(app, task.title, task.dueAt) != null) continue;
-            } else if (duplicateLocked(task.title, task.dueAt) != null) continue;
+            // The same task at the same time is already here (from another group, a paste or BB): keep one.
+            if (duplicateLocked(task.title, task.dueAt) != null) continue;
+            String key = fingerprint(task);
             if (notification) {
                 try (Cursor ignored = db.query("ignored_imports", new String[]{"import_key"},
-                        "import_key IN (?,?)", new String[]{key, legacyKey}, null, null, null)) {
+                        "import_key=?", new String[]{key}, null, null, null)) {
                     if (ignored.moveToFirst()) continue;
                 }
             }
             ContentValues values = values(task);
             values.put("import_key", key);
             values.put("notification_import", notification ? 1 : 0);
-            values.put("homework_waiting", waitingForBb ? 1 : 0);
             // SQLite's UNIQUE index also protects against two listener callbacks racing.
             long rowId = db.insertWithOnConflict("tasks", null, values, SQLiteDatabase.CONFLICT_IGNORE);
             if (rowId == -1) continue;
@@ -627,24 +622,16 @@ public final class TaskStore extends SQLiteOpenHelper {
     }
 
     private Task duplicateLocked(String title, long dueAt, String externalKey) {
-        return duplicateLocked(title, dueAt, externalKey, false);
-    }
-
-    private Task duplicateLocked(String title, long dueAt, String externalKey, boolean chatHomework) {
         // Separate IDs within an authoritative feed can be two different classes' same-named assignments.
         String family = externalKey != null && externalKey.contains(":") && !externalKey.startsWith("repeat:")
                 ? externalKey.substring(0, externalKey.indexOf(':') + 1) : null;
         long minute = TaskMatch.minute(dueAt);
         String from = String.valueOf(minute * 60_000L);
         String to = String.valueOf(minute == 0 ? 0 : minute * 60_000L + 59_999L);
-        try (Cursor cursor = getReadableDatabase().query("tasks", null, "homework_waiting=0 AND due_at BETWEEN ? AND ?",
+        try (Cursor cursor = getReadableDatabase().query("tasks", null, "due_at BETWEEN ? AND ?",
                 new String[]{from, to}, null, null, null)) {
             while (cursor.moveToNext()) {
                 Task existing = read(cursor);
-                if (chatHomework && ((existing.importKey != null && existing.importKey.startsWith("bb:"))
-                        || (cursor.getInt(cursor.getColumnIndexOrThrow("notification_import")) != 0 && HomeworkMatch.isNotice(existing)))) continue;
-                if (externalKey != null && externalKey.startsWith("bb:") && HomeworkMatch.isNotice(existing)
-                        && cursor.getInt(cursor.getColumnIndexOrThrow("notification_import")) != 0) continue;
                 if (!TaskMatch.same(title, dueAt, existing.title, existing.dueAt)) continue;
                 if (family != null) {
                     if (existing.importKey != null && existing.importKey.startsWith(family)) continue;
@@ -658,51 +645,6 @@ public final class TaskStore extends SQLiteOpenHelper {
             }
         }
         return null;
-    }
-
-    /** Reconcile stored notifications after an upgrade and after the complete BB batch is visible. */
-    public synchronized void reconcileHomework() {
-        synchronized (WRITE_LOCK) {
-            SQLiteDatabase db = getWritableDatabase();
-            HomeworkImports.Changes changes = new HomeworkImports.Changes();
-            db.beginTransaction();
-            try {
-                HomeworkImports.reconcile(db, changes, null);
-                db.setTransactionSuccessful();
-            } finally { db.endTransaction(); }
-            if (changes.getRemoved().isEmpty() && changes.getUpdated().isEmpty()) retryCalendarDeletes();
-            finishHomeworkChanges(changes);
-        }
-    }
-
-    public synchronized List<HomeworkReview> homeworkReviews() {
-        synchronized (WRITE_LOCK) { return HomeworkImports.reviews(getReadableDatabase(), null); }
-    }
-
-    public synchronized boolean resolveHomework(HomeworkReview review, Task selected, boolean noticeTime, boolean rememberGroup) {
-        synchronized (WRITE_LOCK) {
-            SQLiteDatabase db = getWritableDatabase();
-            HomeworkImports.Changes changes = new HomeworkImports.Changes();
-            boolean resolved;
-            db.beginTransaction();
-            try {
-                resolved = HomeworkImports.decide(db, review, selected, noticeTime, rememberGroup, changes);
-                db.setTransactionSuccessful();
-            } finally { db.endTransaction(); }
-            finishHomeworkChanges(changes);
-            if (resolved && selected == null) changed();
-            return resolved;
-        }
-    }
-
-    private void finishHomeworkChanges(HomeworkImports.Changes changes) {
-        if (changes.getRemoved().isEmpty() && changes.getUpdated().isEmpty()) return;
-        for (Task notice : changes.getRemoved()) {
-            try { ReminderScheduler.cancelCurrent(app, notice); } catch (RuntimeException ignored) { }
-        }
-        retryCalendarDeletes();
-        for (String id : changes.getUpdated()) integrate(get(id));
-        changed();
     }
 
     /** Call after granting calendar or exact-alarm access and after changing reminder settings. */
@@ -840,7 +782,7 @@ public final class TaskStore extends SQLiteOpenHelper {
         return values;
     }
 
-    static Task read(Cursor cursor) {
+    private static Task read(Cursor cursor) {
         Task task = new Task();
         task.id = cursor.getString(cursor.getColumnIndexOrThrow("id"));
         task.title = cursor.getString(cursor.getColumnIndexOrThrow("title"));

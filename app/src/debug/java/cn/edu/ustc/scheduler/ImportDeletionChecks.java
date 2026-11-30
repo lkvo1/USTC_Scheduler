@@ -127,7 +127,7 @@ public final class ImportDeletionChecks {
 
     private static void checkMigration(TaskStore store, String marker) {
         SQLiteDatabase db = store.getReadableDatabase();
-        check(db.getVersion() == 6, "迁移到schema6");
+        check(db.getVersion() == 7, "迁移到schema7");
         String[] sources = sources(marker);
         check(store.all().size() == sources.length, "升级不丢任务");
         check(store.pendingCalendarDeletionCount() == 1, "升级保留待删除日历队列");

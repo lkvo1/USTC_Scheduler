@@ -254,7 +254,7 @@ object HomeModel {
             end = due,
             status = status,
             urgency = Intensity.of(event, now),
-            tentativeTime = due.hour == 23 && due.minute == 59 && task.notes.orEmpty().substringBefore("\n\n").contains(TENTATIVE_NOTE),
+            tentativeTime = task.notes.orEmpty().contains(TENTATIVE_NOTE),
         )
     }
 

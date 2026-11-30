@@ -196,7 +196,7 @@ class TriageSettingsActivity : ComponentActivity() {
                     ToggleRow(
                         "必须包含日期", config.keyword.requireDate,
                         { config = config.copy(keyword = config.keyword.copy(requireDate = it)) },
-                        subtitle = "开启 BB 同步时，无日期的交作业通知可在本机暂存 14 天，用于匹配 BB 作业",
+                        subtitle = "跳过没有日期的消息",
                     )
                 },
                 { Field("任务关键词（逗号或换行分隔）", triggers, { triggers = it }, minLines = 3) },

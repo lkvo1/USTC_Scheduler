@@ -38,7 +38,7 @@ flowchart LR
         MR["MailRepository<br/>:core:mail"]
         TRS["TriageService<br/>:core:triage + :core:rules"]
         RT["RecurringTasks"]
-        TS[("TaskStore<br/>SQLite schema 6")]
+        TS[("TaskStore<br/>SQLite schema 7")]
         CB["CalendarBridge"]
         RS["ReminderScheduler"]
         RR["ReminderReceiver<br/>提醒 · 后台维护"]
@@ -139,7 +139,7 @@ int priority;   // 1 高，2 中，3 低
 
 `new Task()` 默认生成 UUID，`createdAt` 为当前时间，`calendarEventId=-1`，`priority=2`。`dueAt=0` 表示截止时间待确认。
 
-### SQLite（schema 6）
+### SQLite（schema 7）
 
 | 表 | 内容 |
 | --- | --- |
@@ -147,7 +147,8 @@ int priority;   // 1 高，2 中，3 低
 | `pending_calendar_deletes` | 没有日历权限时删掉的任务，对应的事件 ID 留在这里，权限恢复后再删 |
 | `ignored_imports` | 用户删掉的自动导入任务的指纹和删除时间，不存正文 |
 | `import_aliases`、`imported_deliveries` | 保存导入别名和已处理内容的摘要，避免同一安排再次入库。云盘启用时另建 `cloud_replica` 保存合并状态。 |
-| `homework_groups`、`homework_separate` | 用户勾选记住的群与 BB 课程，以及用户选择独立保留的通知和作业组合。已合并的群原文和补充要求随导入别名保存。 |
+
+从 0.19.3 升级时，仅清理尚未显示为任务的待匹配通知。已保存的任务继续使用原 ID。旧作业的 `bb_feed_notes` 和 `accepted_bb_due` 用于在 BB 再次同步时保留手写备注、群要求和用户选定的截止时间。
 
 ### 设置（SharedPreferences `settings`）
 
@@ -275,7 +276,7 @@ sequenceDiagram
 - `pendingCalendarDeletionCount()`：待清理的日历事件数量。
 - 每次变更发包内广播 `TaskStore.ACTION_CHANGED`（`cn.edu.ustc.scheduler.TASKS_CHANGED`）。
 
-普通导入检查内容指纹和同名同分钟的已有任务。BB 和群作业还按课程、作业编号、题目及消息接收时间归并；无日期群提醒的指纹区分接收日期。一个 BB 作业可以关联多条群原文，用户在「今天」核对有歧义的候选。详见[新提取的任务去重](../modules/recurring-tasks.md#新提取的任务去重)。日历或提醒出错不影响本地保存。
+自动导入按来源、标题、原文、截止时间算 SHA-256 指纹，数据库唯一约束防止并发重复。2026-10-20 起所有导入（通知、邮件、粘贴、分享）存之前还查同名同时间（到分钟）的已有任务，有就跳过（`TaskMatch`、`findDuplicate`）。日历或提醒出错不影响本地保存。
 
 重复任务（`feature.recurring`）：规则存在 SharedPreferences `recurring`，`RecurringTasks.sync` 只把未来 7 天内的每一次（没有就下一次）用 `upsertExternal` 建成普通任务，键 `repeat:<规则 id>:<日期>T<时刻>`；打开应用、回到前台、每日后台维护和开机时都会补建。见 [重复任务](../modules/recurring-tasks.md)。
 
